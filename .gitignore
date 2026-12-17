@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+Agent Chat.app/
+Agent-Chat.zip

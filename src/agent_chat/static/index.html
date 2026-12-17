@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-chat</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --line: #e6e3dc; --text: #1d1c1a; --muted: #8a867d;
+    --owner: #2f5bd3; --bubble: #ffffff; --accent: #2f5bd3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1e1e1c; --line: #2d2c29; --text: #ecebe7; --muted: #8f8b82;
+      --owner: #4a74ea; --bubble: #262624; --accent: #7b9cf5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: grid; grid-template-columns: 220px 1fr;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  aside { border-right: 1px solid var(--line); background: var(--panel); padding: 20px 16px; display: flex; flex-direction: column; }
+  aside h1 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  #agents { list-style: none; margin: 0; padding: 0; flex: 1; }
+  #agents li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+  #agents li:hover { background: var(--bg); }
+  #agents li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  #agents li.listening::before { background: #34a853; }
+  #agents li.working::before { background: #f2a516; animation: pulse 1.2s ease-in-out infinite; }
+  #agents li small.warn { color: #c5221f; }
+  .body a { color: inherit; text-decoration: underline; }
+  #agents li small { margin-left: auto; color: var(--muted); font-size: 11px; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .invite { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .invite p { margin: 0; font-size: 12px; color: var(--muted); }
+  #agents .none { color: var(--muted); font-size: 13px; cursor: default; }
+  #agents .none::before { content: none; }
+  button {
+    border: 0; border-radius: 10px; padding: 9px 14px; background: var(--accent); color: #fff;
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.quiet { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  button:disabled { opacity: .5; cursor: default; }
+  main { display: grid; grid-template-rows: 1fr auto auto auto auto; min-height: 0; }
+  #log { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 72%; align-self: flex-start; }
+  .msg .who { font-size: 12px; color: var(--muted); margin: 0 4px 3px; }
+  .msg .body {
+    background: var(--bubble); border: 1px solid var(--line); border-radius: 14px;
+    padding: 9px 13px; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .msg.owner { align-self: flex-end; }
+  .msg.owner .who { text-align: right; }
+  .msg.owner .body { background: var(--owner); color: #fff; border-color: transparent; }
+  .mention { font-weight: 600; color: var(--accent); }
+  .msg.owner .mention { color: inherit; text-decoration: underline; }
+  .body.long { max-height: 15em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); }
+  .more { align-self: flex-start; background: none; color: var(--accent); padding: 2px 4px; font-weight: 500; font-size: 12px; }
+  details.side { align-self: stretch; color: var(--muted); font-size: 12px; }
+  details.side summary { cursor: pointer; padding: 2px 4px; }
+  details.side[open] { display: flex; flex-direction: column; gap: 10px; }
+  details.side .msg { font-size: 14px; color: var(--text); }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .examples button { font-size: 13px; }
+  #status { margin: 0 24px; font-size: 12px; color: var(--muted); min-height: 18px; }
+  #notice { display: flex; align-items: center; gap: 10px; margin: 0 24px; font-size: 13px; color: #c5221f; }
+  #notice[hidden] { display: none; }
+  #notice.info { color: var(--muted); }
+  #notice button { padding: 4px 10px; font-size: 12px; }
+  .empty { margin: auto; color: var(--muted); max-width: 420px; }
+  .empty h2 { color: var(--text); font-size: 17px; margin: 0 0 12px; }
+  .empty ol { margin: 0; padding-left: 20px; line-height: 1.9; }
+  .empty b { color: var(--text); }
+  #paused {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 0 24px; padding: 8px 8px 8px 14px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line); font-size: 13px;
+  }
+  #paused[hidden] { display: none; }
+  form { display: flex; gap: 8px; padding: 14px 24px 20px; }
+  textarea {
+    flex: 1; resize: none; height: 44px; max-height: 180px; overflow-y: hidden; padding: 11px 14px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  dialog {
+    border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text);
+    padding: 22px; width: min(520px, 90vw);
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .3); }
+  dialog h2 { margin: 0 0 6px; font-size: 16px; }
+  dialog p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field div { display: flex; gap: 6px; }
+  .field code {
+    flex: 1; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
+    font-size: 12px; overflow-x: auto; white-space: nowrap;
+  }
+  .actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .suggest {
+    position: absolute; bottom: 100%; left: 24px; margin-bottom: 4px; list-style: none; padding: 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 200px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  }
+  .suggest[hidden] { display: none; }
+  .suggest li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  .suggest li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .suggest li.listening::before { background: #34a853; }
+  .suggest li.working::before { background: #f2a516; }
+  .suggest li.active { background: var(--bg); }
+  form { position: relative; }
+  .danger { color: #c5221f; }
+  #muse-reach { color: var(--text); }
+  #muse-steps { list-style: none; padding: 0; margin: 0 0 14px; }
+  #muse-steps li { padding: 6px 0 6px 28px; position: relative; color: var(--muted); }
+  #muse-steps li::before {
+    content: attr(data-n); position: absolute; left: 0; top: 6px; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid var(--line); font-size: 11px; display: grid; place-items: center;
+  }
+  #muse-steps li.done::before { content: "✓"; background: #34a853; border-color: #34a853; color: #fff; }
+  #muse-steps li.now { color: var(--text); font-weight: 600; }
+  #muse-steps li.now::before { border-color: var(--accent); color: var(--accent); }
+  #muse-step { background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  #muse-step[hidden] { display: none; }
+  #muse-step p { color: var(--text); margin: 0 0 10px; white-space: pre-wrap; word-break: break-word; }
+  #muse-step a { color: var(--accent); }
+  #muse-text { white-space: pre-wrap; word-break: break-all; line-height: 1.5; }
+  .actions { gap: 8px; }
+  .actions .left { margin-right: auto; }
+</style>
+</head>
+<body>
+<aside>
+  <h1 data-ko="에이전트">Agents</h1>
+  <ul id="agents"></ul>
+  <div class="invite">
+    <p data-ko="Claude Code를 추가하려면 아무 세션에 이렇게 말하세요.">Add Claude Code: say this in any session.</p>
+    <button class="quiet" id="copy-join"></button>
+    <button class="quiet" id="muse-button"></button>
+    <button class="quiet" id="pause" data-ko="에이전트 모두 멈춤">Pause agents</button>
+  </div>
+</aside>
+<main>
+  <div id="log">
+    <div class="empty">
+      <h2 data-ko="대화를 시작해 보세요">Start a conversation</h2>
+      <ol data-ko="<li>Claude Code 세션에서 <b>&quot;채팅 들어가&quot;</b>라고 말하세요. <code>agent-chat</code> 권한을 물으면 &quot;Yes, and don&#39;t ask again&quot;을 고르세요.</li><li>Muse를 부르려면 왼쪽 <b>Muse 연결</b>을 누르세요.</li><li>아래에 쓰세요. <b>@이름</b>은 그 에이전트에게, 이름이 없으면 모두에게 가요.</li>">
+        <li>In any Claude Code session, say <b>"join the chat"</b> (or <b>"채팅 들어가"</b>). When it asks permission for <code>agent-chat</code>, choose "Yes, and don't ask again".</li>
+        <li>To add Muse, press <b>Connect Muse</b> on the left.</li>
+        <li>Write below. Use <b>@name</b> to ask one agent; a message without a name goes to everyone.</li>
+      </ol>
+      <div class="examples">
+        <button class="quiet" type="button" data-ko="안녕, 다들 뭘 할 수 있는지 소개해 줘">Hi everyone, what can each of you do?</button>
+        <button class="quiet" type="button" id="muse-example" hidden data-ko="@muse 수채화풍 강아지 그려 줘">@muse draw a small dog in watercolor</button>
+        <button class="quiet" type="button" data-ko="다들 지금 뭐 하고 있어? 한 줄씩">What is everyone working on? One line each.</button>
+      </div>
+    </div>
+  </div>
+  <div id="paused" hidden>
+    <span data-ko="에이전트들이 멈추고 당신을 기다리고 있어요. 사라진 건 없어요. 계속하면 멈춘 곳부터 이어가요.">Agents are paused and waiting for you. Nothing is lost; Continue picks up where they stopped.</span>
+    <button id="continue" data-ko="계속">Continue</button>
+  </div>
+  <div id="status"></div>
+  <div id="notice" hidden><span id="notice-text"></span><button id="retry" data-ko="다시 시도">Try again</button></div>
+  <form id="form">
+    <ul class="suggest" id="suggest" hidden></ul>
+    <textarea id="text" autofocus></textarea>
+    <button data-ko="보내기">Send</button>
+  </form>
+</main>
+<dialog id="muse">
+  <h2 data-ko="Muse 연결">Connect Muse</h2>
+  <p id="muse-seen" hidden></p>
+  <ol id="muse-steps">
+    <li data-n="1" data-ko="Tailscale 설치">Install Tailscale</li>
+    <li data-n="2" data-ko="Tailscale 허용하고 켜기">Allow and turn on Tailscale</li>
+    <li data-n="3" data-ko="Tailscale 로그인">Sign in to Tailscale</li>
+    <li data-n="4" data-ko="공개 승인하고 Muse에 연결">Approve publishing and connect Muse</li>
+  </ol>
+  <div id="muse-step" hidden><p id="muse-step-text"></p><button id="muse-step-action" hidden></button></div>
+  <div id="muse-result" hidden>
+    <p data-ko="① 아래 문장을 복사해 Muse에게 보내세요. ② 키는 채팅이 아니라 Muse의 키 보관함에 붙여넣으세요.">① Copy the message below and send it to Muse. ② Paste the key into Muse's key box, not into the chat.</p>
+    <div class="field"><label data-ko="Muse에게 보낼 문장">Message for Muse</label><div><code id="muse-text"></code><button class="quiet" data-copy="muse-text"></button></div></div>
+    <div class="field" id="muse-key-field"><label data-ko="키 (지금만 보여요)">Key (shown only now)</label><div><code id="muse-key"></code><button class="quiet" data-copy="muse-key"></button></div></div>
+    <p id="muse-reach" hidden data-ko="공개 주소가 아직 응답하지 않아요. 처음에는 최대 10분 걸릴 수 있어요. 잠시 뒤 다시 확인하세요.">The public address is not answering yet. The first time this can take up to 10 minutes; check again in a while.</p>
+  </div>
+  <div class="actions">
+    <button class="quiet danger left" id="muse-disconnect" hidden data-ko="연결 끊기">Disconnect</button>
+    <button class="quiet" id="muse-newkey" hidden data-ko="새 키 만들기">Make a new key</button>
+    <button class="quiet" id="muse-close" data-ko="닫기">Close</button>
+  </div>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const KO = navigator.language.toLowerCase().startsWith("ko");
+const t = (en, ko) => (KO ? ko : en);
+const shown = new Set();
+const MENTION = /(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+let known = new Set(["all"]);
+let agentList = [];
+let visibleAgents = [];
+let museAsked = false;
+let unread = 0;
+
+// Static Korean labels; these are our own strings, never message text.
+if (KO) {
+  document.documentElement.lang = "ko";
+  for (const node of document.querySelectorAll("[data-ko]")) node.innerHTML = node.dataset.ko;
+}
+const LABELS = {
+  join: t('Copy "join the chat"', "\"채팅 들어가\" 복사"),
+  muse: t("Connect Muse", "Muse 연결"),
+  copy: t("Copy", "복사"),
+  copied: t("Copied", "복사됨"),
+};
+$("copy-join").textContent = LABELS.join;
+$("muse-button").textContent = LABELS.muse;
+for (const button of document.querySelectorAll("[data-copy]")) button.textContent = LABELS.copy;
+$("text").placeholder = t("Message — @name to ask one agent, Enter to send", "메시지 — @이름으로 한 에이전트에게, Enter로 보내기");
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function mentions(text) {
+  return [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
+}
+
+// Marks real @names and makes web links clickable (they open in the browser); the rest stays plain text.
+const TOKENS = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+
+function renderBody(text) {
+  const body = el("div", "body");
+  let last = 0;
+  for (const m of text.matchAll(TOKENS)) {
+    let node;
+    if (m[1]) {
+      node = el("a", "", m[1]);
+      node.href = m[1];
+    } else if (known.has(m[2].toLowerCase())) {
+      node = el("span", "mention", m[0]);
+    } else {
+      continue;
+    }
+    body.append(document.createTextNode(text.slice(last, m.index)), node);
+    last = m.index + m[0].length;
+  }
+  body.append(document.createTextNode(text.slice(last)));
+  return body;
+}
+
+// An agent handing work to another agent is side talk: it is folded away so the owner sees results.
+// Only a hand-off, a message that opens with another agent's @name, is folded; a result that merely
+// mentions an agent stays in view.
+function isSideTalk(msg) {
+  const first = msg.text.match(/^\s*@([a-z0-9_-]+)/i)?.[1]?.toLowerCase();
+  return msg.sender !== "owner" && !!first && first !== "all" && known.has(first);
+}
+
+function addMessage(msg, live) {
+  if (shown.has(msg.id)) return;
+  shown.add(msg.id);
+  $("log").querySelector(".empty")?.remove();
+  const node = el("div", "msg" + (msg.sender === "owner" ? " owner" : ""));
+  const at = new Date(msg.at);
+  const time = at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : at.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const body = renderBody(msg.text);
+  node.append(el("div", "who", `${msg.sender === "owner" ? t("you", "나") : msg.sender} · ${time}`), body);
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  let target = log;
+  const side = isSideTalk(msg);
+  if (side) {
+    target = log.lastElementChild?.matches("details.side") ? log.lastElementChild : null;
+    if (!target) {
+      target = el("details", "side");
+      target.append(el("summary"));
+      log.append(target);
+    }
+    const count = target.querySelectorAll(".msg").length + 1;
+    target.querySelector("summary").textContent = t(`${count} message${count > 1 ? "s" : ""} between agents`,
+                                                    `에이전트끼리 주고받은 메시지 ${count}개`);
+  }
+  target.append(node);
+  // Measured from the text, since a message inside a folded group has no height yet.
+  if (msg.text.split("\n").length > 12 || msg.text.length > 900) {
+    body.classList.add("long");
+    const more = el("button", "more", t("Show more", "더 보기"));
+    more.type = "button";
+    more.onclick = () => {
+      body.classList.toggle("long");
+      more.textContent = body.classList.contains("long") ? t("Show more", "더 보기") : t("Show less", "접기");
+    };
+    node.append(more);
+  }
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (msg.sender === "muse") museAsked = false;
+  // An agent's result for the owner raises a Mac notification and the menu bar dot while the window is away.
+  if (live && msg.sender !== "owner" && !side && !document.hasFocus()) {
+    unread += 1;
+    window.webkit?.messageHandlers?.chat?.postMessage({ sender: msg.sender, text: msg.text, unread });
+  }
+}
+
+const STATES = {
+  working: [t("working…", "작업 중…"), t("Got a request and is working on it", "요청을 받아 작업 중")],
+  listening: ["", t("Listening: answers when a message is for it", "듣는 중: 자기에게 온 메시지에 답해요")],
+  away: [t("away", "자리 비움"), t("Not connected right now", "지금은 연결돼 있지 않아요")],
+};
+
+function showStatus() {
+  const working = agentList.filter((a) => a.state === "working").map((a) => a.name);
+  const lines = [];
+  if (working.length) lines.push(t(`${working.join(", ")} ${working.length > 1 ? "are" : "is"} working…`,
+                                   `${working.join(", ")} 작업 중…`));
+  const muse = agentList.find((a) => a.name === "muse");
+  if (museAsked && muse?.state === "listening") {
+    lines.push(t("Muse checks for messages about once a minute.", "Muse는 보통 1분 안에 메시지를 확인해요."));
+  }
+  $("status").textContent = lines.join(" · ");
+}
+
+function showAgents(list) {
+  agentList = list;
+  known = new Set(["all", ...list.map((a) => a.name)]);
+  // Agents away for a day are hidden; they come back when they join again.
+  const old = new Date(Date.now() - 864e5).toISOString();
+  // Agents that never checked in yet (Muse right after connecting) stay visible.
+  visibleAgents = list.filter((a) => a.state !== "away" || !a.seen || a.seen > old);
+  $("agents").replaceChildren(...visibleAgents.map(({ name, state, note, seen }) => {
+    const item = el("li", state, name);
+    // A note says why the agent cannot be reached, such as Muse's public address being off.
+    const label = note ? t("offline", "끊김") : seen ? STATES[state][0] : t("not yet", "확인 전");
+    item.append(el("small", note ? "warn" : "", label));
+    item.title = (note || (seen ? STATES[state][1] : t("Has not checked in yet", "아직 확인하러 오지 않았어요")))
+      + t(". Click to mention it.", ". 누르면 이름이 들어가요.");
+    item.onclick = () => {
+      $("text").value = `@${name} ${$("text").value}`;
+      $("text").focus();
+    };
+    return item;
+  }));
+  // The Muse example only makes sense once Muse is connected.
+  if ($("muse-example")) $("muse-example").hidden = !known.has("muse");
+  if (!visibleAgents.length) $("agents").append(el("li", "none", t("No agents yet", "아직 에이전트가 없어요")));
+  showStatus();
+}
+
+// execCommand works in the app's web view, where the async clipboard API may be refused.
+function copyText(text) {
+  const box = el("textarea");
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  document.execCommand("copy");
+  box.remove();
+}
+
+function flash(button, label) {
+  button.textContent = LABELS.copied;
+  setTimeout(() => (button.textContent = label), 1500);
+}
+
+// A note that needs no action, unlike a failed send.
+// The log loses height when a banner or a note appears; keep its newest message in view.
+function keepBottom(change) {
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  change();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function showInfo(text) {
+  $("notice-text").textContent = text;
+  $("notice").hidden = false;
+  $("notice").classList.add("info");
+  $("retry").hidden = true;
+}
+
+function showNotice(text, retry) {
+  $("notice-text").textContent = text;
+  $("notice").hidden = false;
+  $("notice").classList.remove("info");
+  $("retry").hidden = false;
+  $("retry").onclick = () => {
+    $("notice").hidden = true;
+    retry();
+  };
+}
+
+async function loadChat() {
+  const chat = await (await fetch("/api/chat")).json();
+  showAgents(chat.agents);
+  chat.messages.forEach((msg) => addMessage(msg, false));
+  $("paused").hidden = !chat.paused;
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+async function api(path, body) {
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+async function post(text) {
+  $("notice").hidden = true;
+  if (text.length > 20000) {
+    keepBottom(() => showInfo(t(`Too long to send: ${text.length} of 20000 characters. Shorten it or split it.`,
+                               `너무 길어서 보낼 수 없어요: ${text.length}/20000자. 줄이거나 나눠 보내세요.`)));
+    return false;
+  }
+  try {
+    const res = await api("/api/chat", { text });
+    if (res.ok) {
+      const names = mentions(text);
+      const everyone = !names.length || names.includes("all");
+      if (known.has("muse") && (everyone || names.includes("muse"))) museAsked = true;
+      showStatus();
+      const asked = visibleAgents.filter((a) => everyone || names.includes(a.name));
+      const unknown = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((n) => !known.has(n));
+      if (!asked.some((a) => a.state !== "away" && !a.note)) {
+        keepBottom(() => showInfo(asked.length
+          ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} not connected right now; they get this when they come back.`,
+              `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 이 메시지를 받아요.`)
+          : t('Nobody is listening yet, so this message reaches no one. In a Claude Code session say "join the chat" (or press Connect Muse), then send it again.',
+              '아직 듣고 있는 에이전트가 없어서 이 메시지는 아무에게도 가지 않아요. Claude Code 세션에서 "채팅 들어가"라고 말하거나 Muse 연결을 누른 뒤 다시 보내세요.')));
+      } else if (unknown.length && !names.length) {
+        keepBottom(() => showInfo(t(`${unknown.map((n) => "@" + n).join(", ")} is not an agent here, so this went to everyone.`,
+                                    `${unknown.map((n) => "@" + n).join(", ")}라는 에이전트는 없어서 모두에게 보냈어요.`)));
+      }
+      return true;
+    }
+    showNotice(t("Not sent: ", "보내지 못했어요: ") + (await res.json()).error, () => retry(text));
+  } catch {
+    showNotice(t("Not sent: the chat hub is not answering. Your text is kept.",
+                 "보내지 못했어요: 채팅 허브가 응답하지 않아요. 쓴 글은 그대로 있어요."), () => retry(text));
+  }
+  return false;
+}
+
+async function retry(text) {
+  if ((await post(text)) && $("text").value.trim() === text) $("text").value = "";
+}
+
+async function send(event) {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  $("text").oninput();
+  if (!(await post(text)) && !$("text").value) $("text").value = text;
+}
+
+// Puts text with links into a node; links stay clickable, the rest is plain text.
+function setLinked(node, text) {
+  node.replaceChildren(...text.split(/(https:\/\/\S+)/).map((part) => {
+    if (!part.startsWith("https://")) return document.createTextNode(part);
+    const link = el("a", "", part);
+    link.href = part;
+    return link;
+  }));
+}
+
+const STEPS = ["install", "open", "login", "publish"];
+
+// Marks the setup steps and shows what the user does now. Steps macOS will not do alone
+// (the admin password, allowing the extension and VPN, signing in) are shown one at a time.
+function showStep(step, text, action) {
+  const at = STEPS.indexOf(step);
+  [...$("muse-steps").children].forEach((li, i) => (li.className = i < at ? "done" : i === at ? "now" : ""));
+  $("muse-steps").hidden = false;
+  $("muse-step").hidden = !text;
+  setLinked($("muse-step-text"), text || "");
+  $("muse-step-action").hidden = !action;
+  if (action) {
+    $("muse-step-action").textContent = action[0];
+    $("muse-step-action").onclick = action[1];
+  }
+}
+
+let setupTimer;
+
+// Walks through the Tailscale setup, checking every two seconds, and connects Muse once it is ready.
+async function setupMuse() {
+  clearTimeout(setupTimer);
+  if (!$("muse").open) return;
+  let state;
+  try {
+    state = await (await fetch("/api/muse")).json();
+  } catch {
+    showStep("install", t("The chat hub did not answer. Trying again…", "채팅 허브가 응답하지 않아요. 다시 시도하는 중…"));
+    setupTimer = setTimeout(setupMuse, 2000);
+    return;
+  }
+  if (state.step === "ready") return publishMuse({});
+  if (state.step === "install") {
+    const install = () => api("/api/muse", { install_tailscale: true }).then(setupMuse);
+    const texts = {
+      downloading: [t("Downloading Tailscale…", "Tailscale 내려받는 중…")],
+      installer: [t("The installer is open. Click through it and enter your Mac password when asked; this window moves on by itself.",
+                    "설치 프로그램이 열렸어요. 안내대로 진행하고 Mac 암호를 물으면 입력하세요. 끝나면 이 창이 저절로 다음으로 넘어가요."),
+                  [t("Open the installer again", "설치 프로그램 다시 열기"), install]],
+      unsigned: [t("The downloaded file was not signed by Tailscale, so it was not opened. Install Tailscale from https://tailscale.com/download",
+                   "내려받은 파일이 Tailscale의 서명이 아니라서 열지 않았어요. https://tailscale.com/download 에서 설치하세요.")],
+      failed: [t("The download did not work. Check the internet and try again, or install it from https://tailscale.com/download",
+                 "내려받지 못했어요. 인터넷을 확인하고 다시 시도하거나 https://tailscale.com/download 에서 설치하세요."),
+               [t("Try again", "다시 시도"), install]],
+    };
+    const [text, action] = texts[state.install] || [
+      t("Muse reaches this chat through Tailscale, which is not installed yet.",
+        "Muse는 Tailscale을 통해 이 채팅에 들어와요. 아직 설치돼 있지 않아요."),
+      [t("Install Tailscale", "Tailscale 설치"), install]];
+    showStep("install", text, action);
+  } else if (state.step === "open") {
+    showStep("open", t("Open Tailscale and turn it on. The first time, macOS asks twice: allow the system extension "
+                       + "(System Settings → General → Login Items & Extensions, or Privacy & Security) and allow the VPN configuration.",
+                       "Tailscale을 열고 켜세요. 처음에는 macOS가 두 번 물어요: 시스템 확장 허용(시스템 설정 → 일반 → 로그인 항목 및 확장 "
+                       + "프로그램, 또는 개인정보 보호 및 보안)과 VPN 구성 허용이에요."),
+             [t("Open Tailscale", "Tailscale 열기"), () => api("/api/muse", { open_tailscale: true })]);
+  } else {
+    showStep("login", t("Sign in to Tailscale (a free account is fine).", "Tailscale에 로그인하세요 (무료 계정이면 돼요)."),
+             state.link ? [t("Sign in", "로그인"), () => (location.href = state.link)]
+                        : [t("Open Tailscale", "Tailscale 열기"), () => api("/api/muse", { open_tailscale: true })]);
+  }
+  setupTimer = setTimeout(setupMuse, 2000);
+}
+
+async function publishMuse(body) {
+  showStep("publish", t("Publishing the chat for Muse…", "Muse용으로 채팅을 공개하는 중…"));
+  $("muse-newkey").disabled = true;
+  let res, data;
+  try {
+    res = await api("/api/muse", body);
+    data = await res.json();
+  } catch {
+    res = { ok: false };
+    data = { error: t("The chat hub did not answer. Trying again…", "채팅 허브가 응답하지 않아요. 다시 시도하는 중…") };
+  }
+  $("muse-newkey").disabled = false;
+  if (!res.ok) {
+    const link = data.error.match(/https:\/\/login\.tailscale\.com\S+/)?.[0];
+    showStep("publish", link
+      ? t(`Tailscale needs your one-time OK to publish the chat. Open ${link} and approve; this window moves on by itself.`,
+          `채팅을 공개하려면 Tailscale에서 한 번 승인이 필요해요. ${link} 을 열어 승인하세요. 끝나면 저절로 넘어가요.`)
+      : t(data.error, `Tailscale이 채팅을 공개하지 못했어요. Tailscale이 켜져 있고 로그인돼 있는지 확인하세요.\n\n${data.error}`));
+    // The approval happens in the browser, so try again until it is done.
+    if ($("muse").open) setupTimer = setTimeout(setupMuse, 10000);
+    return;
+  }
+  [...$("muse-steps").children].forEach((li) => (li.className = "done"));
+  $("muse-step").hidden = true;
+  const muse = agentList.find((a) => a.name === "muse");
+  $("muse-seen").hidden = !muse || !!data.key;
+  if (muse?.seen) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(muse.seen)) / 60000));
+    $("muse-seen").textContent = muse.state === "away"
+      ? t(`Muse has not checked in for ${mins} min. If it stays away, make a new key and give it to Muse again.`,
+          `Muse가 ${mins}분째 확인하러 오지 않았어요. 계속 그러면 새 키를 만들어 Muse에 다시 주세요.`)
+      : t("Connected · Muse is checking for messages.", "연결됨 · Muse가 메시지를 확인하고 있어요.");
+  } else if (muse) {
+    $("muse-seen").textContent = t("Waiting for Muse's first check.", "Muse의 첫 확인을 기다리는 중이에요.");
+  }
+  $("muse-steps").hidden = !!muse && !data.key;
+  $("muse-result").hidden = false;
+  $("muse-disconnect").hidden = $("muse-newkey").hidden = false;
+  $("muse-text").textContent = t(
+    `Please connect to my agent-chat MCP server at ${data.url} (Streamable HTTP). I am putting its key in your key box. Check for messages about once a minute and answer when a message is for you.`,
+    `내 agent-chat MCP 서버에 연결해 줘. 주소: ${data.url} (Streamable HTTP). 키는 네 키 보관함에 넣을게. 1분마다 메시지를 확인하고 너에게 온 메시지에 답해 줘.`);
+  $("muse-key-field").hidden = !data.key;
+  $("muse-key").textContent = data.key || "";
+  $("muse-reach").hidden = data.reachable;
+  showAgents(await (await fetch("/api/agents")).json());
+}
+
+function connectMuse() {
+  for (const id of ["muse-result", "muse-seen", "muse-newkey"]) $(id).hidden = true;
+  // Disconnect works even when Tailscale does not, so it is there whenever Muse is connected.
+  $("muse-disconnect").hidden = !known.has("muse");
+  showStep("install", t("Checking Tailscale…", "Tailscale 확인 중…"));
+  $("muse").showModal();
+  setupMuse();
+}
+
+// @ autocomplete: typing @ lists the agents with their state; arrows and Enter or Tab pick one.
+function currentWord() {
+  const before = $("text").value.slice(0, $("text").selectionStart);
+  return before.match(/(?:^|\s)@([a-z0-9_-]*)$/i)?.[1];
+}
+
+function updateSuggest() {
+  const word = currentWord();
+  const matches = word === undefined ? [] : [...visibleAgents, { name: "all", state: "listening" }]
+    .filter((a) => a.name.startsWith(word.toLowerCase()));
+  $("suggest").hidden = !matches.length;
+  $("suggest").replaceChildren(...matches.map((a, i) => {
+    const item = el("li", a.state + (i ? "" : " active"), "@" + a.name);
+    item.onmousedown = (e) => {
+      e.preventDefault();
+      pick(a.name);
+    };
+    return item;
+  }));
+}
+
+function pick(name) {
+  const box = $("text");
+  const before = box.value.slice(0, box.selectionStart).replace(/@[a-z0-9_-]*$/i, `@${name} `);
+  box.value = before + box.value.slice(box.selectionStart);
+  box.selectionStart = box.selectionEnd = before.length;
+  $("suggest").hidden = true;
+}
+
+$("form").onsubmit = send;
+$("text").oninput = () => {
+  updateSuggest();
+  // Grows with the text up to a few lines; the scrollbar appears only past that.
+  const box = $("text");
+  box.style.height = "44px";
+  box.style.height = Math.min(box.scrollHeight + 2, 180) + "px";
+  box.style.overflowY = box.scrollHeight > 178 ? "auto" : "hidden";
+};
+$("text").onblur = () => ($("suggest").hidden = true);
+$("text").onkeydown = (e) => {
+  const items = [...$("suggest").children];
+  if (!$("suggest").hidden && items.length) {
+    const at = items.findIndex((item) => item.classList.contains("active"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[at].classList.remove("active");
+      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].classList.add("active");
+      return;
+    }
+    if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      pick(items[at].textContent.slice(1));
+      return;
+    }
+    if (e.key === "Escape") {
+      $("suggest").hidden = true;
+      return;
+    }
+  }
+  // keyCode 229: the Enter that finishes a Hangul syllable in WebKit, which must not send.
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) send(e);
+};
+$("muse-button").onclick = connectMuse;
+$("muse-newkey").onclick = () => {
+  if (confirm(t("Make a new key? Muse stays disconnected until it gets the new key.",
+                "새 키를 만들까요? Muse는 새 키를 받을 때까지 연결이 끊겨요."))) publishMuse({ new_key: true });
+};
+$("muse-disconnect").onclick = async () => {
+  if (!confirm(t("Disconnect Muse? Its key stops working and the public address is turned off.",
+                 "Muse 연결을 끊을까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."))) return;
+  const res = await api("/api/muse", { disconnect: true }).catch(() => null);
+  if (res?.ok) {
+    const { warning } = await res.json();
+    if (warning) {
+      clearTimeout(setupTimer);
+      showStep("publish", t(warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요."));
+      $("muse-disconnect").hidden = $("muse-newkey").hidden = true;
+    } else {
+      $("muse").close();
+    }
+  } else {
+    showStep("publish", res ? (await res.json()).error
+                            : t("The chat hub did not answer. Try again.", "채팅 허브가 응답하지 않아요. 다시 시도하세요."));
+  }
+};
+$("continue").onclick = () => api("/api/resume", {});
+$("pause").onclick = () => api("/api/pause", {});
+for (const example of document.querySelectorAll(".examples button")) {
+  example.onclick = () => {
+    $("text").value = example.textContent;
+    $("text").focus();
+  };
+}
+$("copy-join").onclick = () => {
+  copyText(t("join the chat", "채팅 들어가"));
+  flash($("copy-join"), LABELS.join);
+};
+$("muse-close").onclick = () => $("muse").close();
+$("muse").onclose = () => clearTimeout(setupTimer);
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.onclick = () => {
+    copyText($(button.dataset.copy).textContent);
+    flash(button, LABELS.copy);
+  };
+}
+window.onfocus = () => {
+  unread = 0;
+  window.webkit?.messageHandlers?.chat?.postMessage({ unread });
+};
+// The event stream already reports changes; this only catches agents going quiet. A failed poll waits for the next one.
+setInterval(async () => {
+  try {
+    showAgents(await (await fetch("/api/agents")).json());
+  } catch {}
+}, 15000);
+
+const events = new EventSource("/api/events");
+// Also runs after a reconnect, to pick up messages posted while the stream was down.
+events.onopen = loadChat;
+events.onerror = () => ($("status").textContent = t("Reconnecting to the chat hub…", "채팅 허브에 다시 연결하는 중…"));
+events.onmessage = (event) => {
+  const data = JSON.parse(event.data);
+  if (data.agents) showAgents(data.agents);
+  if (data.message) addMessage(data.message, true);
+  if ("paused" in data) {
+    if (data.paused && $("paused").hidden && !document.hasFocus()) {
+      unread += 1;
+      window.webkit?.messageHandlers?.chat?.postMessage({
+        sender: "Agent Chat", unread,
+        text: t("The agents paused and are waiting for you.", "에이전트들이 멈추고 당신을 기다리고 있어요."),
+      });
+    }
+    keepBottom(() => ($("paused").hidden = !data.paused));
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+import pytest
+
+
+def test_messages_flow(store):
+    store.add_message("owner", "before beta joined")
+    key = store.add_agent("alpha")
+    store.add_agent("beta")
+    assert store.find_agent(key) == "alpha" and store.find_agent("wrong") is None
+    assert store.find_agent(store.renew_key("alpha")) == "alpha" and store.find_agent(key) is None
+
+    store.add_message("alpha", "hi @beta")
+    store.add_message("beta", "hello")
+    assert [m["text"] for m in store.read_new("beta")] == ["hi @beta"]
+    store.mark_read("beta")
+    assert store.read_new("beta") == [] and [m["text"] for m in store.read_new("alpha")] == ["hello"]
+
+
+
+@pytest.mark.parametrize("name", ["Alpha", "owner", "all", "a b", ""])
+def test_add_agent_rejects_bad_names(store, name):
+    with pytest.raises(ValueError):
+        store.add_agent(name)
+
+
+def test_pause_needs_a_recent_burst(store):
+    def add(sender, minute):
+        store.db.execute("insert into messages(sender, text, at) values (?, 'x', ?)",
+                         (sender, f"2026-12-17T10:{minute:02d}:00+00:00"))
+
+    for minute in (0, 15, 30, 45):
+        add("alpha", minute)
+    assert not store.is_paused(3)
+    add("beta", 46)
+    add("alpha", 47)
+    assert store.is_paused(3)
+    add("alpha", 59)
+    assert store.is_paused(3)
+    add("owner", 59)
+    assert not store.is_paused(3)
+
+
+def test_owner_pause_survives_a_restart(store):
+    store.hold(True)
+    assert store.is_held()
+    store.resume()
+    assert not store.is_held()

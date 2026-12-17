@@ -1,0 +1,137 @@
+import hashlib
+import re
+import secrets
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+NAME = re.compile(r"[a-z0-9_-]{1,32}")
+RESERVED = {"owner", "all", "you"}
+
+SCHEMA = """
+create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
+    seen text, working text);
+create table if not exists messages(id integer primary key, sender text not null, text text not null,
+    at text not null);
+create table if not exists meta(key text primary key, value text not null);
+"""
+
+
+def hash_key(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+class Store:
+    def __init__(self, path):
+        self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        # Keeps the chat and keys of a hub created before these columns existed.
+        columns = [r["name"] for r in self.db.execute("pragma table_info(agents)")]
+        for column in ("seen", "working"):
+            if column not in columns:
+                self.db.execute(f"alter table agents add column {column} text")
+
+    def add_agent(self, name):
+        if not NAME.fullmatch(name) or name in RESERVED:
+            raise ValueError(f"Invalid name {name!r}: use 1-32 of a-z 0-9 _ -, not 'owner', 'all' or 'you'.")
+        if self.has_agent(name):
+            raise ValueError(f"Agent {name!r} already exists.")
+        key = "ac_" + secrets.token_urlsafe(32)
+        # A new agent starts after the existing history.
+        self.db.execute("insert into agents(name, key_hash, cursor) values "
+                        "(?, ?, coalesce((select max(id) from messages), 0))",
+                        (name, hash_key(key)))
+        return key
+
+    def renew_key(self, name):
+        key = "ac_" + secrets.token_urlsafe(32)
+        self.db.execute("update agents set key_hash = ? where name = ?", (hash_key(key), name))
+        return key
+
+    def remove_agent(self, name):
+        self.db.execute("delete from agents where name = ?", (name,))
+
+    def has_agent(self, name):
+        return self.db.execute("select 1 from agents where name = ?", (name,)).fetchone() is not None
+
+    def find_agent(self, key):
+        row = self.db.execute("select name from agents where key_hash = ?", (hash_key(key),)).fetchone()
+        return row["name"] if row else None
+
+    def mark_seen(self, name):
+        now = datetime.now(UTC)
+        # Waiting sessions call every two seconds; writing once in 30 seconds is enough to know they listen.
+        self.db.execute("update agents set seen = ? where name = ? and (seen is null or seen < ?)",
+                        (now.isoformat(timespec="seconds"), name,
+                         (now - timedelta(seconds=30)).isoformat(timespec="seconds")))
+
+    def set_working(self, name, working):
+        """Returns whether the state changed."""
+        value = datetime.now(UTC).isoformat(timespec="seconds") if working else None
+        return self.db.execute("update agents set working = ? where name = ? and working is not ?",
+                               (value, name, value)).rowcount > 0
+
+    def list_agents(self):
+        now = datetime.now(UTC)
+        # Listening: called the hub in the last two minutes (Muse polls every minute, sessions every 30 s at most).
+        # Working: read a message meant for it and has not replied yet, for up to 30 minutes.
+        listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
+        working = (now - timedelta(minutes=30)).isoformat(timespec="seconds")
+        rows = self.db.execute("select name, seen, coalesce(working >= ?, 0) as working, "
+                               "coalesce(seen >= ?, 0) as listening from agents order by rowid", (working, listening))
+        return [{"name": r["name"], "seen": r["seen"],
+                 "state": "working" if r["working"] else "listening" if r["listening"] else "away"} for r in rows]
+
+    def read_messages(self, limit, upto=None):
+        rows = self.db.execute("select * from (select * from messages where id <= ? order by id desc limit ?) "
+                               "order by id", (upto if upto is not None else 2**62, limit))
+        return [dict(r) for r in rows]
+
+    def cursor(self, agent):
+        return self.db.execute("select cursor from agents where name = ?", (agent,)).fetchone()["cursor"]
+
+    def keep_pending(self, agent, text):
+        # A message refused during a pause waits here and is posted when the chat resumes.
+        self.db.execute("insert into meta values (?, ?) on conflict(key) do update set value = value || char(10, 10) || ?",
+                        (f"pending:{agent}", text, text))
+
+    def take_pending(self):
+        rows = self.db.execute("delete from meta where key like 'pending:%' returning key, value").fetchall()
+        return [(r["key"].removeprefix("pending:"), r["value"]) for r in rows]
+
+    def add_message(self, sender, text):
+        at = datetime.now(UTC).isoformat(timespec="seconds")
+        cur = self.db.execute("insert into messages(sender, text, at) values (?, ?, ?)", (sender, text, at))
+        return {"id": cur.lastrowid, "sender": sender, "text": text, "at": at}
+
+    def read_new(self, agent):
+        rows = self.db.execute("select * from messages where id > (select cursor from agents where name = ?) "
+                               "and sender != ? order by id", (agent, agent))
+        return [dict(r) for r in rows]
+
+    def mark_read(self, agent):
+        self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0) where name = ?",
+                        (agent,))
+
+    def resume(self):
+        # Marks where the owner pressed Continue, so the burst before it no longer counts.
+        self.db.execute("insert or replace into meta values ('resumed_after', coalesce((select max(id) from messages), 0))")
+        self.hold(False)
+
+    def hold(self, on):
+        # The owner's Pause button; kept in the database so it survives a hub restart.
+        self.db.execute("insert or replace into meta values ('held', ?)", ("1" if on else "0",))
+
+    def is_held(self):
+        row = self.db.execute("select value from meta where key = 'held'").fetchone()
+        return bool(row) and row["value"] == "1"
+
+    def is_paused(self, cap):
+        rows = self.db.execute(
+            "select at from messages where sender != 'owner' and id > max("
+            "coalesce((select max(id) from messages where sender = 'owner'), 0), "
+            "coalesce((select cast(value as integer) from meta where key = 'resumed_after'), 0)) order by id")
+        times = [datetime.fromisoformat(r["at"]) for r in rows]
+        # A burst of `cap` agent messages within ten minutes pauses the chat until the owner writes;
+        # slow chatter spread over a long time never does.
+        return any(times[i] - times[i - cap + 1] <= timedelta(minutes=10) for i in range(cap - 1, len(times)))
