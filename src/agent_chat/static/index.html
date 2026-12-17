@@ -267,6 +267,8 @@
     opacity: 0; pointer-events: none; transition: opacity var(--duration-fast);
   }
   .msg:hover .tools, .msg .tools:focus-within { opacity: 1; pointer-events: auto; }
+  /* A code block's copy button is always shown, so it always takes the click, hover or not. */
+  .msg pre .tools.pinned { top: var(--space-1); right: var(--space-1); opacity: 1; pointer-events: auto; box-shadow: none; background: transparent; }
   .msg .tools button { width: var(--size-control-sm); height: var(--size-control-sm); }
   .msg.owner .tools { right: calc(var(--space-6) + min(80%, 560px) + var(--space-1)); right: auto; left: var(--space-6); }
 
@@ -871,8 +873,7 @@ function addMessage(msg, live) {
     node.append(time);
   }
   for (const pre of body.querySelectorAll("pre")) {
-    const tools = el("div", "tools");
-    tools.style.cssText = "top: var(--space-1); right: var(--space-1); opacity: 1; box-shadow: none; background: transparent";
+    const tools = el("div", "tools pinned");
     tools.append(copyButton(() => pre.textContent));
     pre.append(tools);
   }

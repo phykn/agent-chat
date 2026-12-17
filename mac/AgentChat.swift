@@ -151,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                (response as? HTTPURLResponse)?.statusCode == 200,
                (try? JSONSerialization.jsonObject(with: data)) is [Any] {
                 hubReady = true
-                webView?.load(URLRequest(url: chatURL))
+                webView?.load(URLRequest(url: chatURL, cachePolicy: .reloadIgnoringLocalCacheData))
                 return
             }
             try? await Task.sleep(for: .milliseconds(300))
@@ -349,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if hubReady {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { webView.load(URLRequest(url: self.chatURL)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { webView.load(URLRequest(url: self.chatURL, cachePolicy: .reloadIgnoringLocalCacheData)) }
         }
     }
 
@@ -367,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if hubReady { webView.load(URLRequest(url: chatURL)) }
+        if hubReady { webView.load(URLRequest(url: chatURL, cachePolicy: .reloadIgnoringLocalCacheData)) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

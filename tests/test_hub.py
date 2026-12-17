@@ -1,8 +1,10 @@
 import asyncio
+import socket
 
 import httpx2
 import pytest
 
+from agent_chat.hub import Hub
 from agent_chat.session import call_tool
 
 
@@ -134,3 +136,24 @@ def test_inbox_after_a_long_absence_brings_the_latest(store, start_hub):
     msgs = asyncio.run(call_tool(f"http://127.0.0.1:{port}/mcp", alpha, "get_new_messages"))
     assert msgs[0]["text"].startswith("10 older messages were skipped")
     assert [m["text"] for m in msgs[1:]] == [f"note {i}" for i in range(10, 60)]
+
+
+def test_a_running_hub_keeps_muses_public_address(store, tmp_path, monkeypatch):
+    hub = Hub({"port": 18001, "max_agent_turns": 10}, store, tmp_path)
+    calls = []
+    monkeypatch.setattr(hub, "set_funnel", lambda on: calls.append(on))
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        monkeypatch.setattr(hub, "funnel_target", lambda: f"http://127.0.0.1:{port}/mcp")
+        hub.claim_funnel()
+        assert calls == [] and str(port) in hub.funnel_error
+        hub.funnel_off_if_mine()
+        assert calls == []
+    # Once that hub is gone the address is taken back, and turned off only while it is ours.
+    hub.claim_funnel()
+    assert calls == [True] and hub.funnel_error == ""
+    monkeypatch.setattr(hub, "funnel_target", lambda: "http://127.0.0.1:18001/mcp")
+    hub.funnel_off_if_mine()
+    assert calls == [True, False]

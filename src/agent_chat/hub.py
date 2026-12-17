@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -62,7 +63,7 @@ def serve(home, stop_on_eof):
         async def on_receive():
             message = await receive()
             if message["type"] == "lifespan.shutdown" and stop_on_eof and hub.store.has_agent("muse"):
-                await asyncio.to_thread(hub.set_funnel, False)
+                await asyncio.to_thread(hub.funnel_off_if_mine)
             return message
         return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
 
@@ -207,15 +208,51 @@ class Hub:
             return "Tailscale needs your OK: press Connect Muse"
         return f"Tailscale: {(done.stdout + done.stderr).strip()[:200]}" if done.returncode else None
 
+    def funnel_target(self):
+        """Where Muse's public address points now, such as http://127.0.0.1:8000/mcp, or None."""
+        tool = find_tailscale()
+        if not tool:
+            return None
+        try:
+            done = subprocess.run([tool, "funnel", "status", "--json"], capture_output=True, text=True, timeout=10)
+            sites = json.loads(done.stdout).get("Web") or {}
+        except (subprocess.TimeoutExpired, ValueError, AttributeError):
+            return None
+        return next((site["Handlers"]["/mcp"].get("Proxy") for site in sites.values()
+                     if "/mcp" in (site.get("Handlers") or {})), None)
+
+    def funnel_taken(self):
+        """The port of another running hub that Muse's public address points to, or None."""
+        target = self.funnel_target()
+        match = re.fullmatch(r"http://127\.0\.0\.1:(\d+)/mcp", target or "")
+        if not match or int(match[1]) == self.cfg["port"]:
+            return None
+        try:
+            socket.create_connection(("127.0.0.1", int(match[1])), timeout=1).close()
+        except OSError:
+            return None
+        return int(match[1])
+
+    def claim_funnel(self):
+        # Two copies of the app with Muse would take the address from each other every five minutes;
+        # one that is running keeps it, and Connect Muse is how the owner moves it on purpose.
+        port = self.funnel_taken()
+        error = f"Another Agent Chat (port {port}) is using Muse's public address" if port else self.set_funnel(True)
+        if (error or "") != self.funnel_error:
+            logging.getLogger("agent_chat").warning("Muse's public address: %s", error or "on")
+        self.funnel_error = error or ""
+
+    def funnel_off_if_mine(self):
+        if self.funnel_target() == f"http://127.0.0.1:{self.cfg['port']}/mcp":
+            return self.set_funnel(False)
+        return None
+
     def keep_funnel(self):
         # Tailscale may not be up yet when the app starts at login, so keep trying while Muse is connected,
         # and set it again every five minutes in case something turned it off.
         for tick in itertools.count():
             if self.store.has_agent("muse") and (self.funnel_error != "" or tick % 10 == 0):
-                error = self.set_funnel(True)
-                if (error or "") != self.funnel_error:
-                    logging.getLogger("agent_chat").warning("Muse's public address: %s", error or "on")
-                self.funnel_error = error or ""
+                self.claim_funnel()
             time.sleep(30)
 
     def agents(self):
@@ -270,7 +307,7 @@ class Hub:
         # Removing the agent revokes the key at once; turning the public address off is best effort.
         self.store.remove_agent("muse")
         self.funnel_error = None
-        error = self.set_funnel(False)
+        error = self.funnel_off_if_mine()
         return {"warning": f"Muse is disconnected, but its public address may still be on. {error}"} if error else {}
 
     def add_tools(self):
@@ -351,7 +388,8 @@ class Hub:
         @self.mcp.custom_route("/", methods=["GET"])
         @local
         async def index(request):
-            return FileResponse(Path(__file__).parent / "static" / "index.html")
+            # Checked every time, so a window opened after an update never shows the old page.
+            return FileResponse(Path(__file__).parent / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
         @self.mcp.custom_route("/api/chat", methods=["GET", "POST"])
         @local
