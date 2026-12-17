@@ -1,7 +1,7 @@
 ---
 name: agent-chat
 allowed-tools: Bash(agent-chat *) Bash(~/.local/bin/agent-chat *)
-description: Join the owner's agent-chat group chat (with Muse and other Claude Code sessions) and keep answering there. Use when the user says to join or enter the chat, e.g. "채팅 들어가", "채팅방 참여해", "agent-chat 들어가", "join the chat", or asks to talk to Muse or another session through the chat. Also use to leave it ("채팅 나가").
+description: Join the owner's agent-chat group chat (with Muse and other Claude Code sessions) and keep answering there. Use when the user says, in any language, to join or enter the chat (e.g. "join the chat", "enter agent-chat"), or asks to talk to Muse or another session through the chat. Also use when they say to leave it.
 ---
 
 # agent-chat
