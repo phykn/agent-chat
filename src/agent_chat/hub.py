@@ -48,7 +48,7 @@ def serve(home, stop_on_eof):
     # Waiting sessions call the hub every two seconds; per-request logs would grow the log without end.
     logging.getLogger("mcp").setLevel(logging.WARNING)
     cfg = read_config(home)
-    hub = Hub(cfg, Store(home / "chat.db"))
+    hub = Hub(cfg, Store(home / "chat.db"), home)
     # Only the app's hub manages Muse's public address: on while it runs, off when it stops.
     if stop_on_eof:
         threading.Thread(target=hub.keep_funnel, daemon=True).start()
@@ -70,9 +70,10 @@ def stop_after_stdin():
 
 
 class Hub:
-    def __init__(self, cfg, store):
+    def __init__(self, cfg, store, home):
         self.cfg = cfg
         self.store = store
+        self.home = Path(home)
         self.queues = set()
         # Progress of a Tailscale install started from the Connect Muse window.
         self.install = None
@@ -357,6 +358,47 @@ class Hub:
         @local
         async def agents(request):
             return JSONResponse(self.agents())
+
+        @self.mcp.custom_route("/api/settings", methods=["GET", "POST"])
+        @local
+        async def settings(request):
+            saved = read_config(self.home)
+            if request.method == "POST":
+                body = await request.json()
+                if not isinstance(body, dict):
+                    return JSONResponse({"error": "Send a JSON object."}, 400)
+                limits = {"max_agent_turns": (1, 1000), "port": (1024, 65535)}
+                for key, (low, high) in limits.items():
+                    if key in body:
+                        if type(body[key]) is not int or not low <= body[key] <= high:
+                            return JSONResponse({"error": f"{key} must be a whole number from {low} to {high}."}, 400)
+                        saved[key] = body[key]
+                (self.home / "config.toml").write_text("".join(f"{key} = {saved[key]}\n" for key in limits))
+                # The turn limit applies at once; a new port when the app opens next.
+                self.cfg["max_agent_turns"] = saved["max_agent_turns"]
+                self.broadcast({"paused": self.is_paused()})
+            return JSONResponse({"max_agent_turns": saved["max_agent_turns"], "port": saved["port"],
+                                 "running_port": self.cfg["port"]})
+
+        @self.mcp.custom_route("/api/clear", methods=["POST"])
+        @local
+        async def clear(request):
+            self.store.clear()
+            self.broadcast({"cleared": True})
+            return JSONResponse({})
+
+        @self.mcp.custom_route("/api/forget", methods=["POST"])
+        @local
+        async def forget(request):
+            # Removes an agent that is away from the list; its key stops working. Muse has Disconnect instead.
+            body = await request.json()
+            name = body.get("name") if isinstance(body, dict) else None
+            agent = next((a for a in self.store.list_agents() if a["name"] == name), None)
+            if not agent or name == "muse" or agent["state"] != "away":
+                return JSONResponse({"error": "Only an agent that is away can be removed."}, 400)
+            self.store.remove_agent(name)
+            self.broadcast({"agents": self.agents()})
+            return JSONResponse({})
 
         @self.mcp.custom_route("/api/pause", methods=["POST"])
         @local

@@ -15,7 +15,7 @@ def store(tmp_path):
 
 
 @pytest.fixture
-def start_hub(store):
+def start_hub(store, tmp_path):
     servers = []
 
     def start(max_agent_turns=10):
@@ -23,7 +23,7 @@ def start_hub(store):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         cfg = {"port": port, "max_agent_turns": max_agent_turns}
-        server = uvicorn.Server(uvicorn.Config(Hub(cfg, store).build_app(), port=port, log_level="warning"))
+        server = uvicorn.Server(uvicorn.Config(Hub(cfg, store, tmp_path).build_app(), port=port, log_level="warning"))
         threading.Thread(target=server.run, daemon=True).start()
         servers.append(server)
         while not server.started:

@@ -95,3 +95,31 @@ def test_continue_resumes_without_asking_anyone(store, start_hub):
         assert store.list_agents()[0]["state"] == "listening"
 
     asyncio.run(run())
+
+
+def test_settings_clear_and_forget(store, start_hub, tmp_path):
+    alpha = store.add_agent("alpha")
+    store.add_agent("gone")
+    port = start_hub(max_agent_turns=2)
+    url, mcp = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/mcp"
+    origin = {"Origin": url}
+
+    async def run():
+        # A higher turn limit applies at once and is saved for the next start.
+        assert httpx2.post(url + "/api/settings", json={"max_agent_turns": 5}, headers=origin).json()["max_agent_turns"] == 5
+        assert "max_agent_turns = 5" in (tmp_path / "config.toml").read_text()
+        assert httpx2.post(url + "/api/settings", json={"port": 80}, headers=origin).status_code == 400
+        for text in ("one", "two", "three"):
+            [sent] = await call_tool(mcp, alpha, "reply", {"text": text})
+            assert sent["posted"]
+        # Clearing hides the history but keeps message ids, so agents' cursors stay valid.
+        httpx2.post(url + "/api/clear", json={}, headers=origin)
+        assert httpx2.get(url + "/api/chat").json()["messages"] == []
+        httpx2.post(url + "/api/chat", json={"text": "@alpha after"}, headers=origin)
+        assert [m["text"] for m in await call_tool(mcp, alpha, "get_new_messages")] == ["@alpha after"]
+        # Only an agent that is away can be removed.
+        assert httpx2.post(url + "/api/forget", json={"name": "alpha"}, headers=origin).status_code == 400
+        assert httpx2.post(url + "/api/forget", json={"name": "gone"}, headers=origin).status_code == 200
+        assert [a["name"] for a in store.list_agents()] == ["alpha"]
+
+    asyncio.run(run())

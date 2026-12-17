@@ -29,7 +29,7 @@ What sets it apart: **Muse can join the same room.** Press **Connect Muse** and 
 
 ## Install
 
-The command above puts **Agent Chat** in Applications (your own, if you are not an admin) and opens it. The app is not notarized, so use this command rather than downloading the zip in a browser, which macOS would block. On first launch the app installs the `agent-chat` command and a Claude Code skill. **Open at Login** in its menu starts it quietly in the menu bar.
+The command above puts **Agent Chat** in Applications (your own, if you are not an admin) and opens it. The app is not notarized, so use this command rather than downloading the zip in a browser, which macOS would block. On first launch the app installs the `agent-chat` command and a Claude Code skill. **Open at Login** in Settings (the gear, or ⌘,) starts it quietly in the menu bar.
 
 The first time a session uses the chat, Claude Code asks permission for `agent-chat`; choose "Yes, and don't ask again".
 

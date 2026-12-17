@@ -211,49 +211,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                                            accessibilityDescription: "Agent Chat")
         let menu = NSMenu()
         menu.addItem(withTitle: t("Open Chat", "채팅 열기"), action: #selector(openChat), keyEquivalent: "o")
-        let login = menu.addItem(withTitle: t("Open at Login", "로그인 시 열기"), action: #selector(toggleLogin(_:)),
-                                 keyEquivalent: "")
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(withTitle: t("Settings…", "설정…"), action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: t("Quit Agent Chat", "Agent Chat 종료"), action: #selector(NSApplication.terminate(_:)),
                      keyEquivalent: "q")
         statusItem.menu = menu
 
-        // A menu-bar app has no visible main menu, but these shortcuts still need one.
+        // A menu-bar app shows no main menu, but the standard shortcuts (copy, paste, close…) come from it.
         let app = NSMenu()
-        app.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        app.addItem(withTitle: "Quit Agent Chat", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        app.addItem(withTitle: t("Settings…", "설정…"), action: #selector(openSettings), keyEquivalent: ",")
+        app.addItem(withTitle: t("Hide Agent Chat", "Agent Chat 가리기"), action: #selector(NSApplication.hide(_:)),
+                    keyEquivalent: "h")
+        app.addItem(withTitle: t("Quit Agent Chat", "Agent Chat 종료"), action: #selector(NSApplication.terminate(_:)),
+                    keyEquivalent: "q")
+        let edit = NSMenu(title: t("Edit", "편집"))
+        edit.addItem(withTitle: t("Undo", "실행 취소"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: t("Redo", "실행 복귀"), action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: t("Cut", "오려두기"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: t("Copy", "복사하기"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: t("Paste", "붙여넣기"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: t("Select All", "전체 선택"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let windowMenu = NSMenu(title: t("Window", "윈도우"))
+        windowMenu.addItem(withTitle: t("Minimize", "최소화"), action: #selector(NSWindow.performMiniaturize(_:)),
+                           keyEquivalent: "m")
+        windowMenu.addItem(withTitle: t("Close", "닫기"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.mainMenu = NSMenu()
-        for submenu in [app, edit] {
+        for submenu in [app, edit, windowMenu] {
             let item = NSMenuItem()
             item.submenu = submenu
             NSApp.mainMenu?.addItem(item)
         }
     }
 
-    @objc func toggleLogin(_ item: NSMenuItem) {
+    @objc func openSettings() {
+        openChat()
+        if hubReady { webView?.evaluateJavaScript("openSettings()") }
+    }
+
+    func setLogin(_ on: Bool) {
         do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             showAlert(t("Could not change Open at Login", "로그인 시 열기를 바꾸지 못했어요"), error.localizedDescription)
         }
-        item.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        sendLoginState()
+    }
+
+    func sendLoginState() {
+        webView?.evaluateJavaScript("setLoginState(\(SMAppService.mainApp.status == .enabled))")
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if hubReady { sendLoginState() }
     }
 
     // The page reports agents' results; while the window is in the background they become
     // Mac notifications and a dot on the menu bar icon.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
+        if let text = body["copy"] as? String {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            return
+        }
+        if let on = body["login"] as? Bool { return setLogin(on) }
         let unread = body["unread"] as? Int ?? 0
         statusItem.button?.image = NSImage(systemSymbolName: unread > 0 ? "bubble.left.and.bubble.right.fill"
                                                                          : "bubble.left.and.bubble.right",
@@ -287,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: t("OK", "확인"))
         alert.addButton(withTitle: t("Cancel", "취소"))
         completionHandler(alert.runModal() == .alertFirstButtonReturn)
     }
@@ -302,6 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
         win.title = "Agent Chat"
+        win.minSize = NSSize(width: 640, height: 420)
         win.contentView = web
         win.isReleasedWhenClosed = false
         win.center()

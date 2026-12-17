@@ -51,6 +51,10 @@ class Store:
     def remove_agent(self, name):
         self.db.execute("delete from agents where name = ?", (name,))
 
+    def clear(self):
+        self.db.execute("insert or replace into meta values ('cleared_after', "
+                        "(select coalesce(max(id), 0) from messages))")
+
     def has_agent(self, name):
         return self.db.execute("select 1 from agents where name = ?", (name,)).fetchone() is not None
 
@@ -83,8 +87,11 @@ class Store:
                  "state": "working" if r["working"] else "listening" if r["listening"] else "away"} for r in rows]
 
     def read_messages(self, limit, upto=None):
-        rows = self.db.execute("select * from (select * from messages where id <= ? order by id desc limit ?) "
-                               "order by id", (upto if upto is not None else 2**62, limit))
+        # Clearing the chat hides older messages; ids keep counting so every agent's cursor stays valid.
+        cleared = self.db.execute("select value from meta where key = 'cleared_after'").fetchone()
+        rows = self.db.execute("select * from (select * from messages where id > ? and id <= ? order by id desc "
+                               "limit ?) order by id",
+                               (int(cleared["value"]) if cleared else 0, upto if upto is not None else 2**62, limit))
         return [dict(r) for r in rows]
 
     def cursor(self, agent):
