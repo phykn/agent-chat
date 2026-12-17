@@ -53,12 +53,13 @@ def busy_names(store):
     # A joined session is either waiting (it calls every few seconds) or marked working, so a name that is
     # neither for 15 minutes belongs to a session that is gone and is free again.
     since = (datetime.now(UTC) - timedelta(minutes=15)).isoformat(timespec="seconds")
-    busy = {a["name"] for a in store.list_agents() if a["state"] == "working" or (a["seen"] or "") >= since}
+    # A session on a long task stays working until it replies, even past the 30 minutes the app shows.
+    busy = {r[0] for r in store.db.execute("select name from agents where working is not null or seen >= ?", (since,))}
     return busy | {"muse", "owner", "all", "you"}
 
 
 def pick_name(store, folder):
-    base = re.sub(r"[^a-z0-9_]+", "-", folder.lower()).strip("-")[:28] or "claude"
+    base = re.sub(r"[^a-z0-9_]+", "-", folder.lower()).strip("-")[:28].strip("-") or "claude"
     busy = busy_names(store)
     name, n = base, 2
     while name in busy:
@@ -84,13 +85,21 @@ class Session:
         current = store.find_agent(self.key_path.read_text()) if self.key_path.exists() else None
         if current and name and current != name:
             raise ValueError(f"This session is already agent {current!r}.")
+        explicit = bool(name)
         if not name:
             name = current or pick_name(store, Path.cwd().name)
         elif not current and name in busy_names(store):
             raise ValueError(f"Agent {name!r} is in use by another session. Pick another name.")
         if not current:
             # Local sessions are trusted, so a new session may take over a name an old one used.
-            key = store.renew_key(name) if store.has_agent(name) else store.add_agent(name)
+            try:
+                key = store.renew_key(name) if store.has_agent(name) else store.add_agent(name)
+            except ValueError:
+                # Another session took this name a moment ago; an unnamed join takes the next free one.
+                if explicit:
+                    raise
+                name = pick_name(store, Path.cwd().name)
+                key = store.add_agent(name)
             # A new session starts fresh instead of acting on what was posted for the old one.
             store.mark_read(name)
             self.key_path.parent.mkdir(exist_ok=True)

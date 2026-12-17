@@ -38,9 +38,13 @@ class Store:
             raise ValueError(f"Agent {name!r} already exists.")
         key = "ac_" + secrets.token_urlsafe(32)
         # A new agent starts after the existing history.
-        self.db.execute("insert into agents(name, key_hash, cursor) values "
-                        "(?, ?, coalesce((select max(id) from messages), 0))",
-                        (name, hash_key(key)))
+        try:
+            self.db.execute("insert into agents(name, key_hash, cursor) values "
+                            "(?, ?, coalesce((select max(id) from messages), 0))",
+                            (name, hash_key(key)))
+        except sqlite3.IntegrityError:
+            # Another session took this name a moment ago.
+            raise ValueError(f"Agent {name!r} already exists.") from None
         return key
 
     def renew_key(self, name):
@@ -99,12 +103,13 @@ class Store:
 
     def keep_pending(self, agent, text):
         # A message refused during a pause waits here and is posted when the chat resumes.
-        self.db.execute("insert into meta values (?, ?) on conflict(key) do update set value = value || char(10, 10) || ?",
-                        (f"pending:{agent}", text, text))
+        # Each message is kept on its own, in the order it was sent.
+        self.db.execute("insert into meta values (?, ?)", (f"pending:{secrets.token_hex(8)}:{agent}", text))
 
     def take_pending(self):
-        rows = self.db.execute("delete from meta where key like 'pending:%' returning key, value").fetchall()
-        return [(r["key"].removeprefix("pending:"), r["value"]) for r in rows]
+        rows = self.db.execute("select key, value from meta where key like 'pending:%' order by rowid").fetchall()
+        self.db.execute("delete from meta where key like 'pending:%'")
+        return [(r["key"].split(":", 2)[2], r["value"]) for r in rows]
 
     def add_message(self, sender, text):
         at = datetime.now(UTC).isoformat(timespec="seconds")

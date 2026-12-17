@@ -24,7 +24,7 @@ def main():
     words = [i for i, word in enumerate(argv) if not word.startswith("-") and (i == 0 or argv[i - 1] != "--home")]
     text = argv[words[0] + 1:] if words and argv[words[0]] == "send" else []
     args = parser.parse_args(argv[:len(argv) - len(text)])
-    args.text = text
+    args.text = text[1:] if text[:1] == ["--"] else text
     try:
         run_command(args)
     except ValueError as e:

@@ -77,11 +77,12 @@ def test_continue_resumes_without_asking_anyone(store, start_hub):
     async def run():
         await call_tool(mcp, alpha, "reply", {"text": "one"})
         await call_tool(mcp, alpha, "reply", {"text": "two"})
-        [kept] = await call_tool(mcp, alpha, "reply", {"text": "result made while paused"})
+        [kept] = await call_tool(mcp, alpha, "reply", {"text": "first while paused"})
         assert kept["kept"] and not kept["posted"]
+        await call_tool(mcp, alpha, "reply", {"text": "result made while paused"})
         httpx2.post(url + "/api/resume", json={}, headers=origin)
-        # The kept message is posted on Continue, so the work is not lost.
-        assert store.read_messages(1)[0]["text"] == "result made while paused"
+        # Kept messages are posted on Continue, each on its own, so the work is not lost.
+        assert [m["text"] for m in store.read_messages(2)] == ["first while paused", "result made while paused"]
         [sent] = await call_tool(mcp, alpha, "reply", {"text": "three"})
         assert sent["posted"]
         # Continue posted nothing, so nobody is asked to reply and nobody shows as working.
@@ -123,3 +124,13 @@ def test_settings_clear_and_forget(store, start_hub, tmp_path):
         assert [a["name"] for a in store.list_agents()] == ["alpha"]
 
     asyncio.run(run())
+
+
+def test_inbox_after_a_long_absence_brings_the_latest(store, start_hub):
+    alpha = store.add_agent("alpha")
+    for i in range(60):
+        store.add_message("owner", f"note {i}")
+    port = start_hub()
+    msgs = asyncio.run(call_tool(f"http://127.0.0.1:{port}/mcp", alpha, "get_new_messages"))
+    assert msgs[0]["text"].startswith("10 older messages were skipped")
+    assert [m["text"] for m in msgs[1:]] == [f"note {i}" for i in range(10, 60)]

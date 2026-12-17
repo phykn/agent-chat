@@ -24,6 +24,7 @@ from .config import read_config
 from .store import Store
 
 # The lookbehind keeps e-mail addresses such as x@all.com from waking agents; Hangul may touch the @.
+INBOX_LIMIT = 50
 MENTION = re.compile(r"(?<![A-Za-z0-9_.])@([a-z0-9_-]+)")
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 TAILSCALE_PKG = "https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg"
@@ -53,10 +54,20 @@ def serve(home, stop_on_eof):
     if stop_on_eof:
         threading.Thread(target=hub.keep_funnel, daemon=True).start()
     # Open live streams from the app would otherwise keep shutdown waiting forever.
-    uvicorn.run(hub.build_app(), host="127.0.0.1", port=cfg["port"], timeout_graceful_shutdown=2,
+    app = hub.build_app()
+
+    async def with_funnel_off(scope, receive, send):
+        # uvicorn re-raises SIGTERM once it has stopped, so code after uvicorn.run never runs;
+        # Muse's public address is turned off during the shutdown step instead.
+        async def on_receive():
+            message = await receive()
+            if message["type"] == "lifespan.shutdown" and stop_on_eof and hub.store.has_agent("muse"):
+                await asyncio.to_thread(hub.set_funnel, False)
+            return message
+        return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
+
+    uvicorn.run(with_funnel_off, host="127.0.0.1", port=cfg["port"], timeout_graceful_shutdown=2,
                 access_log=False)
-    if stop_on_eof and hub.store.has_agent("muse"):
-        hub.set_funnel(False)
 
 
 def find_tailscale():
@@ -273,6 +284,11 @@ class Hub:
                 return []
             msgs = self.mark_replies(agent, self.store.read_new(agent))
             self.store.mark_read(agent)
+            # After a long absence only the latest messages come; read_chat shows the rest.
+            if len(msgs) > INBOX_LIMIT:
+                skipped = len(msgs) - INBOX_LIMIT
+                msgs = [{"id": 0, "sender": "agent-chat", "at": msgs[skipped]["at"], "expects_your_reply": False,
+                         "text": f"{skipped} older messages were skipped; call read_chat to see them."}] + msgs[skipped:]
             # Shows the owner at once that the agent got the request and is on it.
             if any(m["expects_your_reply"] for m in msgs):
                 self.store.set_working(agent, True)
@@ -410,9 +426,10 @@ class Hub:
         @self.mcp.custom_route("/api/resume", methods=["POST"])
         @local
         async def resume(request):
-            # Continue resumes without a new message, so nobody is asked to reply to it.
-            self.store.resume()
+            # Continue resumes without a new message, so nobody is asked to reply to it. Messages kept during
+            # the pause go first, so they do not count toward the next pause.
             self.post_pending()
+            self.store.resume()
             self.broadcast({"paused": self.is_paused()})
             return JSONResponse({})
 
@@ -432,7 +449,7 @@ class Hub:
                                          args=(os.path.join(tempfile.gettempdir(), "Tailscale.pkg"),)).start()
                     return JSONResponse({})
                 if body.get("open_tailscale"):
-                    await asyncio.create_subprocess_exec("open", "-a", "Tailscale")
+                    await (await asyncio.create_subprocess_exec("open", "-a", "Tailscale")).wait()
                     return JSONResponse({})
                 if body.get("disconnect"):
                     result = await asyncio.to_thread(self.disconnect_muse)
@@ -441,7 +458,9 @@ class Hub:
                 result = await self.connect_muse(bool(body.get("new_key")))
                 self.broadcast({"agents": self.agents()})
                 return JSONResponse(result)
-            except ValueError as e:
+            except json.JSONDecodeError:
+                return JSONResponse({"error": "Send a JSON object."}, 400)
+            except (ValueError, OSError) as e:
                 return JSONResponse({"error": str(e)}, 500)
 
         @self.mcp.custom_route("/api/events", methods=["GET"])

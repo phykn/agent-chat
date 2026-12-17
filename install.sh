@@ -6,6 +6,7 @@ set -e
 # A running copy would keep the old version open.
 osascript -e 'quit app "Agent Chat"' 2>/dev/null || true
 tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 curl -fsSL https://github.com/phykn/agent-chat/releases/latest/download/Agent-Chat.zip -o "$tmp/app.zip"
 ditto -x -k "$tmp/app.zip" "$tmp"
 # Accounts that cannot write to /Applications get the app in their own Applications folder.
