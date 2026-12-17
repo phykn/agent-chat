@@ -119,8 +119,8 @@ def test_settings_clear_and_forget(store, start_hub, tmp_path):
         httpx2.post(url + "/api/chat", json={"text": "@alpha after"}, headers=origin)
         assert [m["text"] for m in await call_tool(mcp, alpha, "get_new_messages")] == ["@alpha after"]
         # Only an agent that is away can be removed.
-        assert httpx2.post(url + "/api/forget", json={"name": "alpha"}, headers=origin).status_code == 400
-        assert httpx2.post(url + "/api/forget", json={"name": "gone"}, headers=origin).status_code == 200
+        assert httpx2.post(url + "/api/agents/forget", json={"name": "alpha"}, headers=origin).status_code == 400
+        assert httpx2.post(url + "/api/agents/forget", json={"name": "gone"}, headers=origin).status_code == 200
         assert [a["name"] for a in store.list_agents()] == ["alpha"]
 
     asyncio.run(run())

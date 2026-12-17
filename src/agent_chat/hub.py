@@ -383,7 +383,7 @@ class Hub:
                 body = await request.json()
                 if not isinstance(body, dict):
                     return JSONResponse({"error": "Send a JSON object."}, 400)
-                limits = {"max_agent_turns": (1, 1000), "port": (1024, 65535)}
+                limits = {"max_agent_turns": (1, 100), "port": (1024, 65535)}
                 for key, (low, high) in limits.items():
                     if key in body:
                         if type(body[key]) is not int or not low <= body[key] <= high:
@@ -403,7 +403,7 @@ class Hub:
             self.broadcast({"cleared": True})
             return JSONResponse({})
 
-        @self.mcp.custom_route("/api/forget", methods=["POST"])
+        @self.mcp.custom_route("/api/agents/forget", methods=["POST"])
         @local
         async def forget(request):
             # Removes an agent that is away from the list; its key stops working. Muse has Disconnect instead.
