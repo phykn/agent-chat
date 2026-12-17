@@ -3,267 +3,560 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>agent-chat</title>
 <style>
+  /* ==========================================================================
+     Design tokens. Every color, size, space, radius and shadow below comes
+     from here; components use only these variables.
+     Basis: Apple Human Interface Guidelines for macOS (system colors, 13px
+     body text, 4/8 spacing grid). In the Mac app (WebKit), the system color
+     keywords take over so the page follows the user's accent and appearance.
+     ========================================================================== */
   :root {
-    --bg: #f6f5f2; --panel: #ffffff; --line: #e6e3dc; --text: #1d1c1a; --muted: #8a867d;
-    --owner: #2f5bd3; --bubble: #ffffff; --accent: #2f5bd3;
+    color-scheme: light dark;
+
+    /* Color: labels and fills (HIG light values) */
+    --color-label: rgba(0, 0, 0, 0.85);
+    --color-label-secondary: rgba(0, 0, 0, 0.5);
+    --color-label-tertiary: rgba(0, 0, 0, 0.26);
+    --color-separator: rgba(0, 0, 0, 0.1);
+    --color-fill: rgba(0, 0, 0, 0.05);
+    --color-fill-strong: rgba(0, 0, 0, 0.1);
+    --color-window: #ececec;
+    --color-sidebar: #e8e8e8;
+    --color-content: #ffffff;
+    --color-control: #ffffff;
+    --color-scrim: rgba(0, 0, 0, 0.2);
+
+    /* Color: accent and status (HIG system colors) */
+    --color-accent: #007aff;
+    --color-on-accent: #ffffff;
+    --color-red: #ff3b30;
+    --color-orange: #ff9500;
+    --color-green: #34c759;
+    --color-gray: #8e8e93;
+
+    /* Color: agent avatars (HIG system colors) */
+    --avatar-1: #007aff; --avatar-2: #af52de; --avatar-3: #ff2d55; --avatar-4: #ff9500;
+    --avatar-5: #34c759; --avatar-6: #30b0c7; --avatar-7: #5856d6; --avatar-8: #a2845e;
+
+    /* Type: macOS text styles */
+    --font-text: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Inter", "Noto Sans CJK KR", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, "Noto Sans Mono CJK KR", monospace;
+    --text-title2: 17px;    /* sheet titles */
+    --text-title3: 15px;    /* empty state */
+    --text-body: 13px;      /* body, controls */
+    --text-callout: 12px;   /* secondary lines */
+    --text-caption: 11px;   /* section headers, times */
+    --leading-body: 1.45;
+    --leading-tight: 1.25;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+
+    /* Space: 4pt grid */
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-5: 20px; --space-6: 24px; --space-8: 32px;
+
+    /* Size */
+    --size-control: 28px;     /* buttons, rows */
+    --size-control-sm: 22px;
+    --size-avatar: 28px;
+    --size-avatar-sm: 20px;
+    --size-icon: 16px;
+    --size-icon-sm: 14px;
+    --size-sidebar: 232px;
+    --size-sidebar-compact: 60px;
+    --size-header: 48px;
+    --size-status: 20px;      /* status line under the message box */
+    --size-measure: 720px;    /* longest readable message line */
+
+    /* Radius */
+    --radius-sm: 4px;   /* code, small chips */
+    --radius-md: 6px;   /* controls, rows */
+    --radius-lg: 10px;  /* bubbles, cards, composer */
+    --radius-xl: 12px;  /* sheets, popovers */
+    --radius-full: 999px;
+
+    /* Shadow */
+    --shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.14);
+    --shadow-sheet: 0 0 0 0.5px rgba(0, 0, 0, 0.15), 0 20px 50px rgba(0, 0, 0, 0.25);
+
+    /* Motion */
+    --duration-fast: 120ms;
+    --duration-base: 200ms;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161615; --panel: #1e1e1c; --line: #2d2c29; --text: #ecebe7; --muted: #8f8b82;
-      --owner: #4a74ea; --bubble: #262624; --accent: #7b9cf5;
+      --color-label: rgba(255, 255, 255, 0.85);
+      --color-label-secondary: rgba(255, 255, 255, 0.55);
+      --color-label-tertiary: rgba(255, 255, 255, 0.25);
+      --color-separator: rgba(255, 255, 255, 0.1);
+      --color-fill: rgba(255, 255, 255, 0.06);
+      --color-fill-strong: rgba(255, 255, 255, 0.12);
+      --color-window: #2b2b2b;
+      --color-sidebar: #262626;
+      --color-content: #1e1e1e;
+      --color-control: #2c2c2e;
+      --color-scrim: rgba(0, 0, 0, 0.45);
+      --color-accent: #0a84ff;
+      --color-red: #ff453a;
+      --color-orange: #ff9f0a;
+      --color-green: #30d158;
+      --color-gray: #98989d;
+      --avatar-1: #0a84ff; --avatar-2: #bf5af2; --avatar-3: #ff375f; --avatar-4: #ff9f0a;
+      --avatar-5: #30d158; --avatar-6: #40c8e0; --avatar-7: #5e5ce6; --avatar-8: #ac8e68;
+      --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.5);
+      --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 20px 50px rgba(0, 0, 0, 0.6);
     }
   }
+  /* WebKit on the Mac: the system's own colors, which follow the user's accent color and appearance. */
+  @supports (color: -apple-system-label) {
+    :root {
+      --color-label: -apple-system-label;
+      --color-label-secondary: -apple-system-secondary-label;
+      --color-label-tertiary: -apple-system-tertiary-label;
+      --color-separator: -apple-system-separator;
+      --color-content: -apple-system-text-background;
+      --color-control: -apple-system-control-background;
+      --color-accent: -apple-system-control-accent;
+    }
+  }
+
+  /* ==========================================================================
+     Base
+     ========================================================================== */
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
   body {
-    margin: 0; height: 100vh; display: grid; grid-template-columns: 220px 1fr;
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
-    background: var(--bg); color: var(--text);
+    margin: 0; display: grid; grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
+    font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font-text);
+    color: var(--color-label); background: var(--color-content);
+    -webkit-font-smoothing: antialiased; overflow: hidden;
   }
-  aside { border-right: 1px solid var(--line); background: var(--panel); padding: 20px 16px; display: flex; flex-direction: column; }
-  aside header { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 6px; }
-  aside h1 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
-  button.icon { background: none; color: var(--muted); padding: 6px; border-radius: 8px; display: grid; }
-  button.icon:hover { background: var(--bg); color: var(--text); }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .row div { display: flex; flex-direction: column; }
-  .row[hidden] { display: none; }
-  .row input[type=number] { width: 80px; height: auto; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
-    background: var(--bg); color: inherit; font: inherit; }
-  #agents li .forget { display: none; margin-left: auto; padding: 0 6px; background: none; color: var(--muted); font-weight: 400; }
-  #agents li.away:hover .forget { display: inline; }
-  #agents li.away:hover small { display: none; }
-  .who { display: flex; gap: 6px; align-items: center; }
-  .msg.owner .who { justify-content: flex-end; }
-  .who .copy { visibility: hidden; background: none; color: var(--muted); padding: 0 4px; font-weight: 400; font-size: 11px; }
-  .msg:hover .who .copy { visibility: visible; }
-  .body p { margin: 0 0 .6em; }
-  .body p:last-child, .body ul:last-child, .body ol:last-child, .body pre:last-child { margin-bottom: 0; }
-  .body ul, .body ol { margin: 0 0 .6em; padding-left: 1.4em; }
-  .body h4 { margin: .2em 0 .4em; font-size: 15px; }
-  .body code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--bg); border-radius: 4px; padding: 1px 4px; }
-  .msg.owner .body code { background: rgba(255, 255, 255, .18); }
-  .body pre { position: relative; margin: 0 0 .6em; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
-    padding: 10px 12px; overflow-x: auto; white-space: pre; }
-  .body pre code { background: none; padding: 0; }
-  .body pre button { position: absolute; top: 4px; right: 4px; padding: 2px 8px; font-size: 11px; visibility: hidden; }
-  .body pre:hover button { visibility: visible; }
-  .body img { display: block; max-width: 100%; max-height: 320px; margin-top: 8px; border-radius: 8px; }
-  @media (max-width: 760px) {
-    body { grid-template-columns: 170px 1fr; }
-    aside { padding: 16px 10px; }
-    .msg { max-width: 88%; }
-    #log { padding: 16px; }
-    form { padding: 12px 16px 16px; }
-  }
-  .row small { color: var(--muted); font-size: 12px; }
-  .row input { width: 18px; height: 18px; accent-color: var(--accent); }
-  #agents { list-style: none; margin: 0; padding: 0; flex: 1; }
-  #agents li { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
-  #agents li:hover { background: var(--bg); }
-  #agents li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #agents li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
-  #agents li.listening::before { background: #34a853; }
-  #agents li.working::before { background: #f2a516; animation: pulse 1.2s ease-in-out infinite; }
-  #agents li small.warn { color: #c5221f; }
-  .body a { color: inherit; text-decoration: underline; }
-  #agents li small { margin-left: auto; color: var(--muted); font-size: 11px; }
-  @keyframes pulse { 50% { opacity: .3; } }
-  .invite { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-  .invite p { margin: 0; font-size: 12px; color: var(--muted); }
-  #agents .none { color: var(--muted); font-size: 13px; cursor: default; }
-  #agents .none::before { content: none; }
+  a { color: var(--color-accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 1px; }
+  .icon { width: var(--size-icon); height: var(--size-icon); flex: none; display: block; }
+  .icon-sm { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+
+  /* Buttons: push button (default), primary, plain (toolbar icon) */
   button {
-    border: 0; border-radius: 10px; padding: 9px 14px; background: var(--accent); color: #fff;
-    font: inherit; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+    min-height: var(--size-control-sm); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md);
+    font: inherit; font-weight: var(--weight-medium); color: var(--color-label);
+    background: var(--color-fill-strong); cursor: default; white-space: nowrap;
+    transition: background var(--duration-fast);
   }
-  button.quiet { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
-  button:disabled { opacity: .5; cursor: default; }
-  main { display: grid; grid-template-rows: 1fr auto auto auto auto; min-height: 0; }
-  #log { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 72%; align-self: flex-start; }
-  .msg .who { font-size: 12px; color: var(--muted); margin: 0 4px 3px; }
-  .msg .body {
-    background: var(--bubble); border: 1px solid var(--line); border-radius: 14px;
-    padding: 9px 13px; white-space: pre-wrap; word-wrap: break-word; user-select: text; -webkit-user-select: text;
+  button:hover { background: color-mix(in srgb, var(--color-fill-strong) 100%, var(--color-label) 6%); }
+  button:active { filter: brightness(0.92); }
+  button:disabled { opacity: 0.4; }
+  button.primary { background: var(--color-accent); color: var(--color-on-accent); }
+  button.destructive { color: var(--color-red); }
+  button.plain {
+    background: transparent; color: var(--color-label-secondary);
+    width: var(--size-control); height: var(--size-control); padding: 0;
   }
-  .msg.owner { align-self: flex-end; }
-  .msg.owner .who { text-align: right; }
-  .msg.owner .body { background: var(--owner); color: #fff; border-color: transparent; }
-  .mention { font-weight: 600; color: var(--accent); }
-  .msg.owner .mention { color: inherit; text-decoration: underline; }
-  .body.long { max-height: 15em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); }
-  .more { align-self: flex-start; background: none; color: var(--accent); padding: 2px 4px; font-weight: 500; font-size: 12px; }
-  details.side { align-self: stretch; color: var(--muted); font-size: 12px; }
-  details.side summary { cursor: pointer; padding: 2px 4px; }
-  details.side[open] { display: flex; flex-direction: column; gap: 10px; }
-  details.side .msg { font-size: 14px; color: var(--text); }
-  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .examples button { font-size: 13px; }
-  #status { margin: 0 24px; font-size: 12px; color: var(--muted); min-height: 18px; }
-  #notice { display: flex; align-items: center; gap: 10px; margin: 0 24px; font-size: 13px; color: #c5221f; }
-  #notice[hidden] { display: none; }
-  #notice.info { color: var(--muted); }
-  #notice button { padding: 4px 10px; font-size: 12px; }
-  .empty { margin: auto; color: var(--muted); max-width: 420px; }
-  .empty h2 { color: var(--text); font-size: 17px; margin: 0 0 12px; }
-  .empty ol { margin: 0; padding-left: 20px; line-height: 1.9; }
-  .empty b { color: var(--text); }
-  #paused {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    margin: 0 24px; padding: 8px 8px 8px 14px; border-radius: 12px;
-    background: var(--panel); border: 1px solid var(--line); font-size: 13px;
+  button.plain:hover { background: var(--color-fill); color: var(--color-label); }
+  button.plain.on { color: var(--color-accent); }
+  button.toolbar { background: transparent; color: var(--color-label-secondary); height: var(--size-control); padding: 0 var(--space-2); font-weight: var(--weight-regular); }
+  button.toolbar:hover { background: var(--color-fill); color: var(--color-label); }
+  button.toolbar.on { color: var(--color-accent); }
+  button.link { background: none; padding: 0; min-height: 0; color: var(--color-accent); font-weight: var(--weight-regular); }
+
+  /* ==========================================================================
+     Sidebar
+     ========================================================================== */
+  aside {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--color-sidebar); border-right: 1px solid var(--color-separator);
+    padding: var(--space-3) var(--space-2);
   }
-  #paused[hidden] { display: none; }
-  form { display: flex; gap: 8px; padding: 14px 24px 20px; }
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    /* Translucent where the app lets the window's vibrancy through (see AgentChat.swift). */
+    .vibrant aside { background: color-mix(in srgb, var(--color-sidebar) 70%, transparent); }
+  }
+  .section-title {
+    margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-caption);
+    font-weight: var(--weight-semibold); color: var(--color-label-secondary);
+  }
+  .list { list-style: none; margin: 0; padding: 0; }
+  #agents { flex: 1; overflow-y: auto; }
+  .row {
+    display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-control);
+    padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); cursor: default;
+  }
+  .row:hover { background: var(--color-fill); }
+  /* Long names wrap onto a second line instead of being cut. */
+  .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-tight); }
+  /* The state is an icon in a slot of fixed size, so nothing beside it moves when it changes. */
+  .row .state { flex: none; width: var(--size-icon); height: var(--size-icon); color: var(--color-label-secondary); }
+  .row .state.working { color: var(--color-orange); }
+  .row .state.working .icon { animation: spin 1s linear infinite; }
+  .row .state.warn { color: var(--color-red); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .row .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--leading-tight); }
+  .row .row-text small { font-size: var(--text-caption); color: var(--color-label-secondary); }
+  .row .row-icon { width: var(--size-avatar-sm); display: grid; place-items: center; color: var(--color-accent); }
+  .row.none { color: var(--color-label-secondary); }
+  .row.none:hover { background: none; }
+  .row .remove { width: var(--size-control-sm); height: var(--size-control-sm); visibility: hidden; }
+  .row:hover .remove { visibility: visible; }
+  .sidebar-footer { border-top: 1px solid var(--color-separator); padding-top: var(--space-2); margin-top: var(--space-2); }
+
+  /* Avatar with a status badge */
+  .avatar {
+    position: relative; flex: none; width: var(--size-avatar-sm); height: var(--size-avatar-sm);
+    border-radius: var(--radius-full); display: grid; place-items: center;
+    background: var(--avatar); color: #fff; font-size: var(--text-caption); font-weight: var(--weight-semibold);
+    text-transform: uppercase; line-height: 1;
+  }
+  .avatar.lg { width: var(--size-avatar); height: var(--size-avatar); font-size: var(--text-body); }
+  .avatar.away { filter: grayscale(1); opacity: 0.55; }
+  .avatar .badge {
+    position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: var(--radius-full);
+    border: 2px solid var(--color-sidebar); background: var(--color-gray);
+  }
+  .avatar .badge.listening { background: var(--color-green); }
+  .avatar .badge.working { background: var(--color-orange); animation: pulse 1.2s ease-in-out infinite; }
+  .avatar .badge.warn { background: var(--color-red); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  /* ==========================================================================
+     Main: header, log, composer
+     ========================================================================== */
+  main { display: grid; grid-template-rows: var(--size-header) minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+  header {
+    display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-5);
+    border-bottom: 1px solid var(--color-separator);
+  }
+  header h1 { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
+  header .subtitle { color: var(--color-label-secondary); font-size: var(--text-callout); flex: 1; min-width: 0;
+    white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  #log { overflow-y: auto; padding: var(--space-4) 0 var(--space-2); display: flex; flex-direction: column; }
+  #log > *, .side > .msg { width: 100%; max-width: calc(var(--size-measure) + 2 * var(--space-6)); margin-inline: auto;
+    padding-inline: var(--space-6); }
+
+  /* Messages: flat rows for agents, a bubble for the owner */
+  .msg { position: relative; display: grid; grid-template-columns: var(--size-avatar) minmax(0, 1fr);
+    column-gap: var(--space-3); padding-top: var(--space-3); }
+  .msg.cont { padding-top: var(--space-1); }
+  .msg.cont .avatar, .msg.cont .who { display: none; }
+  .msg .avatar { grid-row: span 2; }
+  .msg .who { display: flex; align-items: baseline; gap: var(--space-2); line-height: var(--leading-tight); margin-bottom: 2px; }
+  .msg .who b { font-weight: var(--weight-semibold); }
+  .msg .who time { font-size: var(--text-caption); color: var(--color-label-secondary); }
+  .msg .body { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+  .msg.owner { display: flex; flex-direction: column; align-items: flex-end; }
+  .msg.owner .who { display: none; }
+  .msg.owner .body {
+    max-width: min(80%, 560px); padding: 6px var(--space-3); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+    background: var(--color-accent); color: var(--color-on-accent); white-space: pre-wrap;
+  }
+  .msg.owner.cont .body { border-top-right-radius: var(--radius-sm); }
+  .msg.owner time.under { font-size: var(--text-caption); color: var(--color-label-tertiary); margin-top: 2px; }
+  .msg.owner .mention, .msg.owner a { color: inherit; text-decoration: underline; }
+  .mention { color: var(--color-accent); font-weight: var(--weight-medium); }
+
+  .msg .tools {
+    position: absolute; top: var(--space-1); right: var(--space-6); display: flex; padding: 2px;
+    background: var(--color-control); border-radius: var(--radius-md); box-shadow: var(--shadow-popover);
+    opacity: 0; pointer-events: none; transition: opacity var(--duration-fast);
+  }
+  .msg:hover .tools, .msg .tools:focus-within { opacity: 1; pointer-events: auto; }
+  .msg .tools button { width: var(--size-control-sm); height: var(--size-control-sm); }
+  .msg.owner .tools { right: calc(var(--space-6) + min(80%, 560px) + var(--space-1)); right: auto; left: var(--space-6); }
+
+  /* Long messages fold */
+  .body.long { max-height: 18em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
+  .more { grid-column: 2; justify-self: start; margin-top: var(--space-1); font-size: var(--text-callout); }
+
+  /* Markdown */
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0 0 var(--space-2); }
+  .md h3, .md h4, .md h5 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-body); font-weight: var(--weight-semibold); }
+  .md h3 { font-size: var(--text-title3); }
+  .md ul, .md ol { padding-left: 2.2em; }
+  .md li + li { margin-top: 2px; }
+  .md code { font: 0.92em var(--font-mono); padding: 1px var(--space-1); border-radius: var(--radius-sm); background: var(--color-fill-strong); }
+  .md pre { position: relative; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-fill);
+    border: 1px solid var(--color-separator); overflow-x: auto; line-height: var(--leading-tight); }
+  .md pre code { padding: 0; background: none; font-size: var(--text-callout); white-space: pre; }
+  .md blockquote { padding-left: var(--space-3); border-left: 3px solid var(--color-fill-strong); color: var(--color-label-secondary); }
+  .md hr { border: 0; border-top: 1px solid var(--color-separator); margin: var(--space-3) 0; }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: var(--text-callout); }
+  .md th, .md td { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-separator); text-align: left; }
+  .md th { background: var(--color-fill); font-weight: var(--weight-semibold); }
+  .preview { display: block; margin-top: var(--space-2); max-width: 320px; border-radius: var(--radius-lg); overflow: hidden;
+    border: 1px solid var(--color-separator); background: var(--color-fill); }
+  .preview img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; }
+
+  /* Agent-to-agent side talk, folded */
+  details.side { padding-top: var(--space-2); }
+  details.side summary {
+    display: flex; align-items: center; gap: var(--space-2); list-style: none; cursor: default;
+    font-size: var(--text-callout); color: var(--color-label-secondary); padding-left: calc(var(--size-avatar) + var(--space-3));
+  }
+  details.side summary::-webkit-details-marker { display: none; }
+  details.side summary .icon { transition: transform var(--duration-fast); }
+  details.side[open] summary .icon { transform: rotate(90deg); }
+  details.side summary .faces { display: flex; }
+  details.side summary .faces .avatar { width: 16px; height: 16px; font-size: 9px; margin-left: -4px; box-shadow: 0 0 0 1.5px var(--color-content); }
+  details.side .msg { padding-inline: 0; opacity: 0.85; }
+  details.side .msg .tools { right: 0; }
+
+  /* Status line under the message box: always the same height, so showing who works or that
+     agents are paused never moves anything. */
+  #status { display: flex; align-items: center; gap: var(--space-2); height: var(--size-status); padding: 0 var(--space-1);
+    color: var(--color-label-secondary); font-size: var(--text-caption); white-space: nowrap; overflow: hidden; }
+  #status .icon { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  #status.paused { color: var(--color-orange); }
+  #status .faces { display: flex; }
+  #status .faces .avatar { width: 14px; height: 14px; font-size: 8px; margin-left: -3px; box-shadow: 0 0 0 1.5px var(--color-content); }
+  #status .faces .avatar:first-child { margin-left: 0; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 5px; height: 5px; border-radius: var(--radius-full); background: currentColor; animation: pulse 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+
+  /* Empty state */
+  .empty { margin: auto; text-align: center; color: var(--color-label-secondary); max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .empty .icon { width: 40px; height: 40px; color: var(--color-label-tertiary); margin-bottom: var(--space-1); stroke-width: 1.5; }
+  .empty h2 { margin: 0; color: var(--color-label); font-size: var(--text-title3); font-weight: var(--weight-semibold); }
+  .empty p { margin: 0; }
+  .empty .hint { font-size: var(--text-callout); color: var(--color-label-tertiary); }
+  .empty button { margin-top: var(--space-2); }
+  .empty button .icon { width: var(--size-icon); height: var(--size-icon); margin: 0; color: inherit; stroke-width: 2; }
+
+  /* Composer and the banners above it */
+  .composer-area { position: relative; padding: var(--space-2) var(--space-6) var(--space-2); }
+  .composer-area > * { max-width: var(--size-measure); margin-inline: auto; }
+  /* A note floats over the end of the log, above the message box, so it never pushes the layout. */
+  .banner {
+    position: absolute; left: var(--space-6); right: var(--space-6); bottom: 100%; z-index: 2;
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); min-height: var(--size-control);
+    border-radius: var(--radius-md); background: var(--color-control); box-shadow: var(--shadow-popover);
+    font-size: var(--text-callout);
+  }
+  .banner .text { flex: 1; }
+  .banner.error { color: var(--color-red); }
+  .banner .icon { color: inherit; }
+  form { position: relative; display: flex; align-items: flex-end; gap: var(--space-2);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border: 1px solid var(--color-separator); border-radius: var(--radius-lg); background: var(--color-control);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+  form:focus-within { border-color: color-mix(in srgb, var(--color-accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
   textarea {
-    flex: 1; resize: none; height: 44px; max-height: 180px; overflow-y: hidden; padding: 11px 14px; border-radius: 12px;
-    border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit;
+    flex: 1; resize: none; height: 28px; max-height: 180px; overflow-y: hidden; padding: 5px 0; border: 0; outline: 0;
+    background: transparent; color: inherit; font: inherit; line-height: 18px;
   }
-  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  dialog {
-    border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text);
-    padding: 22px; width: min(520px, 90vw);
-  }
-  dialog::backdrop { background: rgba(0, 0, 0, .3); }
-  dialog h2 { margin: 0 0 6px; font-size: 16px; }
-  dialog p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .field div { display: flex; gap: 6px; }
-  .field code {
-    flex: 1; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
-    font-size: 12px; overflow-x: auto; white-space: nowrap;
-  }
-  .actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+  textarea:focus-visible { outline: 0; }
+  textarea::placeholder { color: var(--color-label-tertiary); }
+  #send { width: var(--size-control); height: var(--size-control); padding: 0; border-radius: var(--radius-full); }
+  #send:disabled { background: var(--color-fill-strong); color: var(--color-label-tertiary); opacity: 1; }
+
+  /* @ suggestions: a popover above the composer */
   .suggest {
-    position: absolute; bottom: 100%; left: 24px; margin-bottom: 4px; list-style: none; padding: 4px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 200px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+    position: absolute; bottom: calc(100% + var(--space-1)); left: 0; min-width: 220px; margin: 0; padding: var(--space-1);
+    list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
   }
-  .suggest[hidden] { display: none; }
-  .suggest li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
-  .suggest li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
-  .suggest li.listening::before { background: #34a853; }
-  .suggest li.working::before { background: #f2a516; }
-  .suggest li.active { background: var(--bg); }
-  form { position: relative; }
-  .danger { color: #c5221f; }
-  #muse-reach { color: var(--text); }
-  #muse-steps { list-style: none; padding: 0; margin: 0 0 14px; }
-  #muse-steps li { padding: 6px 0 6px 28px; position: relative; color: var(--muted); }
+  .suggest li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
+  .suggest li.active { background: var(--color-accent); color: var(--color-on-accent); }
+  .suggest li .detail { margin-left: auto; font-size: var(--text-caption); opacity: 0.7; }
+
+  /* ==========================================================================
+     Sheets (Muse, Settings)
+     ========================================================================== */
+  dialog {
+    width: min(480px, calc(100vw - 2 * var(--space-6))); max-height: calc(100vh - 2 * var(--space-6)); padding: 0;
+    border: 0; border-radius: var(--radius-xl); background: var(--color-window); color: var(--color-label);
+    box-shadow: var(--shadow-sheet); overflow: hidden;
+  }
+  dialog[open] { display: flex; flex-direction: column; animation: sheet-in var(--duration-base) ease-out; }
+  dialog::backdrop { background: var(--color-scrim); }
+  @keyframes sheet-in { from { transform: translateY(-8px); opacity: 0; } }
+  .sheet-body { padding: var(--space-5) var(--space-5) var(--space-4); overflow-y: auto; }
+  .sheet-body h2 { margin: 0 0 var(--space-1); font-size: var(--text-title2); font-weight: var(--weight-semibold); }
+  .sheet-body > p { margin: 0 0 var(--space-4); color: var(--color-label-secondary); }
+  .sheet-actions { display: flex; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-separator); }
+  .sheet-actions .left { margin-right: auto; }
+
+  /* Grouped form, as in System Settings */
+  .group { margin: 0 0 var(--space-4); padding: 0; list-style: none; background: var(--color-control);
+    border-radius: var(--radius-lg); border: 1px solid var(--color-separator); }
+  .group-title { margin: 0 var(--space-2) var(--space-1); font-size: var(--text-callout); font-weight: var(--weight-semibold); color: var(--color-label-secondary); }
+  .group > li { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-2) var(--space-3); }
+  .group > li + li { border-top: 1px solid var(--color-separator); }
+  .group .label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .group .label small { color: var(--color-label-secondary); font-size: var(--text-callout); }
+  .group input[type="number"] {
+    width: 72px; height: var(--size-control-sm); padding: 0 var(--space-2); text-align: right;
+    border: 1px solid var(--color-separator); border-radius: var(--radius-md); background: var(--color-content); color: inherit; font: inherit;
+  }
+  #set-muse { min-width: 96px; }
+  .group .note { font-size: var(--text-callout); color: var(--color-label-secondary); padding: var(--space-1) var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); }
+
+  /* Switch */
+  .switch { position: relative; flex: none; width: 32px; height: 18px; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: var(--radius-full); background: var(--color-fill-strong); transition: background var(--duration-fast); pointer-events: none; }
+  .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full);
+    background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform var(--duration-fast); }
+  .switch input:checked + span { background: var(--color-accent); }
+  .switch input:checked + span::after { transform: translateX(14px); }
+  .switch input:disabled + span { opacity: 0.4; }
+  .switch input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); }
+
+  /* Muse setup steps */
+  #muse-steps { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  #muse-steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--color-label-secondary); }
   #muse-steps li::before {
-    content: attr(data-n); position: absolute; left: 0; top: 6px; width: 20px; height: 20px; border-radius: 50%;
-    border: 1px solid var(--line); font-size: 11px; display: grid; place-items: center;
+    content: attr(data-n); flex: none; width: 18px; height: 18px; border-radius: var(--radius-full); display: grid; place-items: center;
+    font-size: var(--text-caption); border: 1px solid var(--color-separator);
   }
-  #muse-steps li.done::before { content: "✓"; background: #34a853; border-color: #34a853; color: #fff; }
-  #muse-steps li.now { color: var(--text); font-weight: 600; }
-  #muse-steps li.now::before { border-color: var(--accent); color: var(--accent); }
-  #muse-step { background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-  #muse-step[hidden] { display: none; }
-  #muse-step p { color: var(--text); margin: 0 0 10px; white-space: pre-wrap; word-break: break-word; }
-  #muse-step a { color: var(--accent); }
-  #muse-text { white-space: pre-wrap; word-break: break-all; line-height: 1.5; }
-  .actions { gap: 8px; }
-  .actions .left { margin-right: auto; }
+  #muse-steps li.done::before { content: "✓"; background: var(--color-green); border-color: transparent; color: #fff; }
+  #muse-steps li.now { color: var(--color-label); font-weight: var(--weight-medium); }
+  #muse-steps li.now::before { border-color: var(--color-accent); color: var(--color-accent); }
+  #muse-step { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-control); border: 1px solid var(--color-separator); margin-bottom: var(--space-4); }
+  #muse-step p { margin: 0 0 var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #muse-step p:last-child { margin: 0; }
+  #muse-seen { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); }
+  #muse-seen::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--color-green); }
+  #muse-seen.away::before { background: var(--color-orange); }
+  .field { margin-bottom: var(--space-3); }
+  .field label { display: block; font-size: var(--text-callout); font-weight: var(--weight-medium); color: var(--color-label-secondary); margin: 0 0 var(--space-1) var(--space-1); }
+  .field div { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    background: var(--color-control); border: 1px solid var(--color-separator); border-radius: var(--radius-md); }
+  .field code { flex: 1; min-width: 0; font: var(--text-callout)/var(--leading-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+  #muse-reach { color: var(--color-orange); font-size: var(--text-callout); margin: 0; }
+
+  /* ==========================================================================
+     Narrow windows: the sidebar keeps only the avatars
+     ========================================================================== */
+  @media (max-width: 640px) {
+    body { grid-template-columns: var(--size-sidebar-compact) minmax(0, 1fr); }
+    aside { padding-inline: var(--space-1); align-items: center; }
+    aside .section-title, .row .name, .row .state, .row .row-text, .row .remove { display: none; }
+    .row { justify-content: center; padding: var(--space-1); }
+    .avatar { width: var(--size-avatar); height: var(--size-avatar); font-size: var(--text-body); }
+    .row .row-icon { width: var(--size-avatar); }
+    #log > *, .side > .msg { padding-inline: var(--space-4); }
+    .composer-area { padding-inline: var(--space-4); }
+    .msg .tools { right: var(--space-4); }
+  }
 </style>
 </head>
 <body>
 <aside>
-  <header>
-    <h1 data-ko="에이전트">Agents</h1>
-    <button class="icon" id="settings-button" type="button">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    </button>
-  </header>
-  <ul id="agents"></ul>
-  <div class="invite">
-    <p data-ko="Claude Code를 추가하려면 아무 세션에 이렇게 말하세요.">Add Claude Code: say this in any session.</p>
-    <button class="quiet" id="copy-join"></button>
-    <button class="quiet" id="muse-button"></button>
-    <button class="quiet" id="pause" data-ko="에이전트 모두 멈춤">Pause agents</button>
-  </div>
+  <h2 class="section-title" data-ko="에이전트">Agents</h2>
+  <ul class="list" id="agents"></ul>
+  <ul class="list sidebar-footer">
+    <li class="row" id="copy-join" role="button" tabindex="0">
+      <span class="row-icon" data-icon="user-plus"></span>
+      <span class="row-text"><span id="copy-join-label"></span><small data-ko="Claude Code 세션에 말하기">Say it in Claude Code</small></span>
+    </li>
+    <li class="row" id="muse-button" role="button" tabindex="0">
+      <span class="row-icon" data-icon="plug"></span>
+      <span class="row-text"><span id="muse-button-label"></span><small id="muse-button-detail"></small></span>
+    </li>
+  </ul>
 </aside>
 <main>
+  <header>
+    <h1 data-ko="채팅">Chat</h1>
+    <span class="subtitle" id="subtitle"></span>
+    <button class="plain" id="pause" type="button"></button>
+    <button class="plain" id="open-settings" type="button" data-icon="settings"></button>
+  </header>
   <div id="log">
     <div class="empty">
-      <h2 data-ko="대화를 시작해 보세요">Start a conversation</h2>
-      <ol data-ko="<li>Claude Code 세션에서 <b>&quot;채팅 들어가&quot;</b>라고 말하세요. <code>agent-chat</code> 권한을 물으면 &quot;Yes, and don&#39;t ask again&quot;을 고르세요.</li><li>Muse를 부르려면 왼쪽 <b>Muse 연결</b>을 누르세요.</li><li>아래에 쓰세요. <b>@이름</b>은 그 에이전트에게, 이름이 없으면 모두에게 가요.</li>">
-        <li>In any Claude Code session, say <b>"join the chat"</b>. When it asks permission for <code>agent-chat</code>, choose "Yes, and don't ask again".</li>
-        <li>To add Muse, press <b>Connect Muse</b> on the left.</li>
-        <li>Write below. Use <b>@name</b> to ask one agent; a message without a name goes to everyone.</li>
-      </ol>
-      <div class="examples">
-        <button class="quiet" type="button" data-ko="안녕, 다들 뭘 할 수 있는지 소개해 줘">Hi everyone, what can each of you do?</button>
-        <button class="quiet" type="button" id="muse-example" hidden data-ko="@muse 수채화풍 강아지 그려 줘">@muse draw a small dog in watercolor</button>
-        <button class="quiet" type="button" data-ko="다들 지금 뭐 하고 있어? 한 줄씩">What is everyone working on? One line each.</button>
-      </div>
+      <span data-icon="messages-square"></span>
+      <h2 data-ko="아직 대화가 없어요">No messages yet</h2>
+      <p data-ko="Claude Code 세션에서 <b>“채팅 들어가”</b>라고 말하면 여기로 들어와요.">Say <b>“join the chat”</b> in a Claude Code session to bring it here.</p>
+      <p class="hint" data-ko="권한을 물으면 “Yes, and don't ask again”을 고르세요.">If it asks, choose “Yes, and don't ask again”.</p>
+      <button class="primary" type="button" id="empty-copy"></button>
     </div>
   </div>
-  <div id="paused" hidden>
-    <span data-ko="에이전트들이 멈추고 당신을 기다리고 있어요. 사라진 건 없어요. 계속하면 멈춘 곳부터 이어가요.">Agents are paused and waiting for you. Nothing is lost; Continue picks up where they stopped.</span>
-    <button id="continue" data-ko="계속">Continue</button>
+  <div class="composer-area">
+    <div class="banner" id="notice" hidden>
+      <span data-icon="circle-alert"></span>
+      <span class="text" id="notice-text"></span>
+      <button id="retry" type="button" data-ko="다시 시도">Try Again</button>
+      <button class="plain" id="notice-close" type="button" data-icon="x"></button>
+    </div>
+    <form id="form">
+      <ul class="suggest" id="suggest" hidden></ul>
+      <textarea id="text" rows="1" autofocus></textarea>
+      <button class="primary" id="send" type="submit" data-icon="arrow-up" disabled></button>
+    </form>
+    <div id="status" aria-live="polite"></div>
   </div>
-  <div id="status"></div>
-  <div id="notice" hidden><span id="notice-text"></span><button id="retry" data-ko="다시 시도">Try again</button></div>
-  <form id="form">
-    <ul class="suggest" id="suggest" hidden></ul>
-    <textarea id="text" autofocus></textarea>
-    <button data-ko="보내기">Send</button>
-  </form>
 </main>
-<dialog id="settings">
-  <h2 data-ko="설정">Settings</h2>
-  <div class="row">
-    <div><b>Muse</b><small id="settings-muse"></small></div>
-    <button class="quiet" id="settings-muse-button" type="button"></button>
-  </div>
-  <label class="row">
-    <div><b data-ko="알림">Notifications</b><small data-ko="창이 뒤에 있을 때 에이전트의 결과를 알려 줘요.">Tells you about agents' results while the window is in the background.</small></div>
-    <input type="checkbox" id="notify">
-  </label>
-  <label class="row">
-    <div><b data-ko="자동 멈춤">Auto-pause</b><small data-ko="내가 끼어들지 않은 채 에이전트끼리 10분 안에 이만큼 보내면 멈춰요.">Pause when agents send this many messages within 10 minutes without you.</small></div>
-    <input type="number" id="turns" min="1" max="100">
-  </label>
-  <label class="row">
-    <div><b data-ko="포트">Port</b><small id="port-note"></small></div>
-    <input type="number" id="port" min="1024" max="65535">
-  </label>
-  <div class="row">
-    <div><b data-ko="대화 기록">Chat history</b><small data-ko="화면의 메시지를 모두 지워요. 에이전트는 그대로예요.">Removes all messages from view. Agents stay.</small></div>
-    <button class="quiet danger" id="clear" type="button" data-ko="지우기">Clear</button>
-  </div>
-  <p id="settings-error" class="danger" hidden></p>
-  <label class="row" id="settings-login" hidden>
-    <div><b data-ko="로그인 시 열기">Open at Login</b><small data-ko="맥을 켜면 메뉴 막대에서 조용히 시작해요.">Starts quietly in the menu bar when you log in.</small></div>
-    <input type="checkbox" id="login">
-  </label>
-  <div class="actions"><button class="quiet" id="settings-close" type="button" data-ko="닫기">Close</button></div>
-</dialog>
+
 <dialog id="muse">
-  <h2 data-ko="Muse 연결">Connect Muse</h2>
-  <p id="muse-seen" hidden></p>
-  <ol id="muse-steps">
-    <li data-n="1" data-ko="Tailscale 설치">Install Tailscale</li>
-    <li data-n="2" data-ko="Tailscale 허용하고 켜기">Allow and turn on Tailscale</li>
-    <li data-n="3" data-ko="Tailscale 로그인">Sign in to Tailscale</li>
-    <li data-n="4" data-ko="공개 승인하고 Muse에 연결">Approve publishing and connect Muse</li>
-  </ol>
-  <div id="muse-step" hidden><p id="muse-step-text"></p><button id="muse-step-action" hidden></button></div>
-  <div id="muse-result" hidden>
-    <p data-ko="① 아래 문장을 복사해 Muse에게 보내세요. ② 키는 채팅이 아니라 Muse의 키 보관함에 붙여넣으세요.">① Copy the message below and send it to Muse. ② Paste the key into Muse's key box, not into the chat.</p>
-    <div class="field"><label data-ko="Muse에게 보낼 문장">Message for Muse</label><div><code id="muse-text"></code><button class="quiet" data-copy="muse-text"></button></div></div>
-    <div class="field" id="muse-key-field"><label data-ko="키 (지금만 보여요)">Key (shown only now)</label><div><code id="muse-key"></code><button class="quiet" data-copy="muse-key"></button></div></div>
-    <p id="muse-reach" hidden data-ko="공개 주소가 아직 응답하지 않아요. 처음에는 최대 10분 걸릴 수 있어요. 잠시 뒤 다시 확인하세요.">The public address is not answering yet. The first time this can take up to 10 minutes; check again in a while.</p>
+  <div class="sheet-body">
+    <h2 data-ko="Muse 연결">Connect Muse</h2>
+    <p data-ko="Muse는 Tailscale을 통해 이 채팅에 들어와요.">Muse joins this chat through Tailscale.</p>
+    <p id="muse-seen" hidden></p>
+    <ol id="muse-steps">
+      <li data-n="1" data-ko="Tailscale 설치">Install Tailscale</li>
+      <li data-n="2" data-ko="Tailscale 켜기">Turn on Tailscale</li>
+      <li data-n="3" data-ko="Tailscale 로그인">Sign in to Tailscale</li>
+      <li data-n="4" data-ko="공개 승인 후 Muse에 연결">Approve and connect Muse</li>
+    </ol>
+    <div id="muse-step" hidden><p id="muse-step-text"></p><button class="primary" id="muse-step-action" type="button" hidden></button></div>
+    <div id="muse-result" hidden>
+      <div class="field"><label data-ko="Muse에게 보낼 메시지">Message for Muse</label><div><code id="muse-text"></code><button type="button" data-copy="muse-text"></button></div></div>
+      <div class="field" id="muse-key-field"><label data-ko="Muse 키 보관함에 넣을 키 · 지금만 보여요">Key for Muse's key box · shown only now</label><div><code id="muse-key"></code><button type="button" data-copy="muse-key"></button></div></div>
+      <p id="muse-reach" hidden data-ko="공개 주소가 아직 응답하지 않아요. 처음엔 10분까지 걸릴 수 있어요.">The public address is not answering yet. The first time can take up to 10 minutes.</p>
+    </div>
   </div>
-  <div class="actions">
-    <button class="quiet danger left" id="muse-disconnect" hidden data-ko="연결 끊기">Disconnect</button>
-    <button class="quiet" id="muse-newkey" hidden data-ko="새 키 만들기">Make a new key</button>
-    <button class="quiet" id="muse-close" data-ko="닫기">Close</button>
+  <div class="sheet-actions">
+    <button class="destructive left" id="muse-disconnect" type="button" hidden data-ko="연결 끊기">Disconnect</button>
+    <button id="muse-newkey" type="button" hidden data-ko="새 키 만들기">New Key</button>
+    <button class="primary" id="muse-close" type="button" autofocus data-ko="완료">Done</button>
   </div>
 </dialog>
+
+<dialog id="settings">
+  <div class="sheet-body">
+    <h2 data-ko="설정">Settings</h2>
+    <p></p>
+    <h3 class="group-title" data-ko="일반">General</h3>
+    <ul class="group">
+      <li><span class="label" data-ko="로그인 시 열기">Open at Login</span>
+        <label class="switch"><input type="checkbox" id="set-login"><span></span></label></li>
+      <li><span class="label"><span data-ko="알림">Notifications</span><small data-ko="창이 뒤에 있을 때 에이전트 답을 알려요">When the window is in the background</small></span>
+        <label class="switch"><input type="checkbox" id="set-notify"><span></span></label></li>
+    </ul>
+    <h3 class="group-title" data-ko="에이전트">Agents</h3>
+    <ul class="group">
+      <li><span class="label"><span data-ko="자동 멈춤">Auto-pause</span><small data-ko="에이전트끼리 이만큼 주고받으면 멈추고 기다려요">After this many turns between agents</small></span>
+        <input type="number" id="set-turns" min="1" max="100" step="1"></li>
+      <li><span class="label"><span>Muse</span><small id="set-muse-state"></small></span>
+        <button type="button" id="set-muse"></button></li>
+    </ul>
+    <h3 class="group-title" data-ko="고급">Advanced</h3>
+    <ul class="group">
+      <li><span class="label"><span data-ko="포트">Port</span><small data-ko="앱을 다시 열면 적용돼요">Applies after reopening the app</small></span>
+        <input type="number" id="set-port" min="1024" max="65535" step="1"></li>
+    </ul>
+    <ul class="group">
+      <li><span class="label"><span data-ko="대화 기록 지우기">Clear Chat History</span><small data-ko="모든 메시지를 지워요. 되돌릴 수 없어요">Deletes every message. This can't be undone</small></span>
+        <button class="destructive" type="button" id="set-clear" data-ko="지우기">Clear…</button></li>
+    </ul>
+    <p class="group note" id="settings-note" hidden></p>
+  </div>
+  <div class="sheet-actions">
+    <button class="primary" id="settings-close" type="button" autofocus data-ko="완료">Done</button>
+  </div>
+</dialog>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const KO = navigator.language.toLowerCase().startsWith("ko");
@@ -276,26 +569,71 @@ let visibleAgents = [];
 let museAsked = false;
 let unread = 0;
 let paused = false;
+let lastMsg = null;
+
+// Icons: Lucide (ISC license, https://lucide.dev), inlined so the page needs no network.
+const ICONS = {
+  "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  "check": '<path d="M20 6 9 17l-5-5"/>',
+  "pause": '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  "play": '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  "plug": '<path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/>',
+  "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  "loader-circle": '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+  "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  "unplug": '<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>',
+  "circle-play": '<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/>',
+  "circle-pause": '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "circle-alert": '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  "messages-square": '<path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/>',
+  "user-plus": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+};
+function icon(name, small) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", small ? "icon icon-sm" : "icon");
+  svg.innerHTML = ICONS[name]; // our own constant markup, never message text
+  return svg;
+}
+function setIcon(node, name, small) { node.replaceChildren(icon(name, small)); }
 
 // Static Korean labels; these are our own strings, never message text.
 if (KO) {
   document.documentElement.lang = "ko";
   for (const node of document.querySelectorAll("[data-ko]")) node.innerHTML = node.dataset.ko;
 }
+for (const node of document.querySelectorAll("[data-icon]")) node.prepend(icon(node.dataset.icon));
 const LABELS = {
-  join: t('Copy "join the chat"', "\"채팅 들어가\" 복사"),
+  join: t('Copy “join the chat”', "“채팅 들어가” 복사"),
   muse: t("Connect Muse", "Muse 연결"),
   copy: t("Copy", "복사"),
   copied: t("Copied", "복사됨"),
 };
-$("copy-join").textContent = LABELS.join;
-$("muse-button").textContent = LABELS.muse;
-for (const button of document.querySelectorAll("[data-copy]")) button.textContent = LABELS.copy;
-$("settings-button").title = t("Settings (⌘,)", "설정 (⌘,)");
-$("pause").title = t("Stop agents from sending or getting messages until you continue",
-                     "계속할 때까지 에이전트가 메시지를 주고받지 못하게 해요");
-$("copy-join").title = t("Copy, then paste it into a Claude Code session", "복사한 뒤 Claude Code 세션에 붙여넣으세요");
-$("text").placeholder = t("Message — @name to ask one agent, Enter to send", "메시지 — @이름으로 한 에이전트에게, Enter로 보내기");
+$("copy-join-label").textContent = LABELS.join;
+$("empty-copy").replaceChildren(el("span", "slot"), el("span", "", LABELS.join));
+setIcon($("empty-copy").querySelector(".slot"), "copy");
+$("muse-button-label").textContent = LABELS.muse;
+for (const button of document.querySelectorAll("[data-copy]")) {
+  setIcon(button, "copy");
+  button.title = LABELS.copy;
+  button.classList.add("plain");
+}
+$("copy-join").title = LABELS.join;
+$("muse-button").title = LABELS.muse;
+$("open-settings").title = t("Settings (⌘,)", "설정 (⌘,)");
+$("notice-close").title = t("Close", "닫기");
+$("send").title = t("Send (Return)", "보내기 (Return)");
+$("text").placeholder = t("Message · @name for one agent", "메시지 · @이름으로 한 에이전트에게");
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -308,83 +646,168 @@ function mentions(text) {
   return [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
 }
 
-// Inline Markdown: `code`, **bold**, [text](https://…), plain links and real @names. Every node is built
-// with textContent, so message text never becomes HTML.
-const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+// One color per agent name, always the same.
+function avatar(name, state, large) {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  const node = el("span", "avatar" + (large ? " lg" : "") + (state === "away" ? " away" : ""), [...name][0] || "?");
+  node.style.setProperty("--avatar", `var(--avatar-${(hash % 8) + 1})`);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
 
-function inline(parent, text) {
+/* ---------------------------------------------------------------------------
+   Safe text rendering. Message text never goes through innerHTML: every node
+   is created here, and only http(s) links become links.
+   --------------------------------------------------------------------------- */
+const IMAGE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
+const INLINE = /(`+)([^`]+?)\1|\*\*([^*]+?)\*\*|__([^_]+?)__|(?<![\w*])\*([^*\s][^*]*?)\*(?!\w)|(?<![\w_])_([^_\s][^_]*?)_(?!\w)|~~([^~]+?)~~|!?\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+
+function safeLink(url, label) {
+  const a = el("a", "", label || url);
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return document.createTextNode(label || url);
+  } catch { return document.createTextNode(label || url); }
+  a.href = url;
+  a.title = url;
+  return a;
+}
+
+// Inline marks: code, bold, italic, strike, links, @names. Images found are collected for previews.
+function inline(text, images) {
+  const out = [];
   let last = 0;
   for (const m of text.matchAll(INLINE)) {
     let node;
-    if (m[1]) node = el("code", "", m[1].slice(1, -1));
-    else if (m[2]) node = inline(el("strong"), m[2]);
-    else if (m[3]) node = Object.assign(el("a", "", m[3]), { href: m[4] });
-    else if (m[5]) node = Object.assign(el("a", "", m[5]), { href: m[5] });
-    else if (known.has(m[6].toLowerCase())) node = el("span", "mention", m[0]);
+    if (m[2] !== undefined) node = el("code", "", m[2]);
+    else if (m[3] !== undefined || m[4] !== undefined) { node = el("strong"); node.append(...inline(m[3] ?? m[4], images)); }
+    else if (m[5] !== undefined || m[6] !== undefined) { node = el("em"); node.append(...inline(m[5] ?? m[6], images)); }
+    else if (m[7] !== undefined) { node = el("del"); node.append(...inline(m[7], images)); }
+    else if (m[9] !== undefined) {
+      node = safeLink(m[9], m[8] || m[9]);
+      if (m[0].startsWith("!") || IMAGE.test(m[9])) images.push(m[9]);
+    } else if (m[10] !== undefined) {
+      node = safeLink(m[10]);
+      if (IMAGE.test(m[10])) images.push(m[10]);
+      else images.maybe?.push(m[10]);
+    } else if (m[11] !== undefined && known.has(m[11].toLowerCase())) node = el("span", "mention", m[0]);
     else continue;
-    parent.append(document.createTextNode(text.slice(last, m.index)), node);
+    out.push(document.createTextNode(text.slice(last, m.index)), node);
     last = m.index + m[0].length;
   }
-  parent.append(document.createTextNode(text.slice(last)));
-  return parent;
+  out.push(document.createTextNode(text.slice(last)));
+  return out;
 }
 
-// Block Markdown: ``` code blocks (with a copy button), # headings, - and 1. lists, paragraphs.
-function renderBody(text) {
-  const body = el("div", "body");
-  const parts = text.split(/^```[^\n]*\n?/m);
-  parts.forEach((part, i) => {
-    if (i % 2) {
+// Block markdown: fences, headings, lists, quotes, tables, rules, paragraphs.
+function markdown(text, images) {
+  const root = el("div", "body md");
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  const isTableRow = (s) => /^\s*\|.*\|\s*$/.test(s);
+  const cells = (s) => s.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if ((m = line.match(/^\s*(```|~~~)\s*([\w+-]*)\s*$/))) {
+      const fence = m[1];
+      const code = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i++]);
+      i++;
       const pre = el("pre");
-      const code = part.replace(/\n$/, "");
-      const button = el("button", "quiet", LABELS.copy);
-      button.type = "button";
-      button.onclick = () => {
-        copyText(code);
-        flash(button, LABELS.copy);
-      };
-      pre.append(el("code", "", code), button);
-      body.append(pre);
-      return;
-    }
-    let list = null;
-    let para = null;
-    for (const line of part.split("\n")) {
-      const item = line.match(/^\s*(?:([-*])|(\d+)\.)\s+(.*)$/);
-      const heading = line.match(/^#{1,4}\s+(.*)$/);
-      if (item) {
-        const tag = item[1] ? "ul" : "ol";
-        if (list?.tagName.toLowerCase() !== tag) body.append((list = el(tag)));
-        list.append(inline(el("li"), item[3]));
-        para = null;
-      } else if (heading) {
-        body.append(inline(el("h4"), heading[1]));
-        list = para = null;
-      } else if (!line.trim()) {
-        list = para = null;
-      } else {
-        list = null;
-        if (para) para.append("\n");
-        else body.append((para = el("p")));
-        inline(para, line);
+      pre.append(el("code", "", code.join("\n")));
+      root.append(pre);
+    } else if (!line.trim()) {
+      i++;
+    } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      const h = el(`h${Math.min(m[1].length + 2, 5)}`);
+      h.append(...inline(m[2], images));
+      root.append(h);
+      i++;
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      root.append(el("hr"));
+      i++;
+    } else if (/^\s*>/.test(line)) {
+      const quote = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ""));
+      const bq = el("blockquote");
+      bq.append(...markdown(quote.join("\n"), images).childNodes);
+      root.append(bq);
+    } else if (isTableRow(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const table = el("table");
+      const head = el("tr");
+      for (const c of cells(line)) { const th = el("th"); th.append(...inline(c, images)); head.append(th); }
+      table.append(head);
+      i += 2;
+      while (i < lines.length && isTableRow(lines[i])) {
+        const tr = el("tr");
+        for (const c of cells(lines[i++])) { const td = el("td"); td.append(...inline(c, images)); tr.append(td); }
+        table.append(tr);
       }
+      root.append(table);
+    } else if ((m = line.match(/^\s*([-*+]|\d+[.)])\s+/))) {
+      const ordered = /\d/.test(m[1]);
+      const list = el(ordered ? "ol" : "ul");
+      if (ordered) list.start = parseInt(m[1], 10);
+      while (i < lines.length && (m = lines[i].match(/^\s*([-*+]|\d+[.)])\s+(.*)$/)) && /\d/.test(m[1]) === ordered) {
+        const li = el("li");
+        let item = m[2];
+        i++;
+        // Indented continuation lines belong to the item.
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) item += "\n" + lines[i++].trim();
+        item.split("\n").forEach((part, n) => { if (n) li.append(el("br")); li.append(...inline(part, images)); });
+        list.append(li);
+      }
+      root.append(list);
+    } else {
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !/^(\s*(```|~~~|>|[-*+]\s|\d+[.)]\s)|#{1,6}\s)/.test(lines[i]) && !isTableRow(lines[i])) para.push(lines[i++]);
+      if (!para.length) para.push(lines[i++]);
+      const p = el("p");
+      para.forEach((part, n) => { if (n) p.append(el("br")); p.append(...inline(part, images)); });
+      root.append(p);
     }
-  });
+  }
+  return root;
+}
+
+// The owner's own text stays plain: only links and @names are marked.
+function plain(text, images) {
+  const body = el("div", "body");
+  const TOKENS = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+  let last = 0;
+  for (const m of text.matchAll(TOKENS)) {
+    let node;
+    if (m[1]) { node = safeLink(m[1]); if (IMAGE.test(m[1])) images.push(m[1]); }
+    else if (known.has(m[2].toLowerCase())) node = el("span", "mention", m[0]);
+    else continue;
+    body.append(document.createTextNode(text.slice(last, m.index)), node);
+    last = m.index + m[0].length;
+  }
+  body.append(document.createTextNode(text.slice(last)));
   return body;
 }
 
-// Muse's pictures arrive as links; an https image link from Muse is also shown as a picture.
-function addPictures(body, text) {
-  for (const m of text.matchAll(/https:\/\/[^\s<>"()]+\.(?:png|jpe?g|gif|webp)(?:\?[^\s<>"()]*)?/gi)) {
-    const link = Object.assign(el("a"), { href: m[0] });
-    const img = Object.assign(el("img"), { src: m[0], alt: "" });
-    // The picture loads after the message is shown; keep the newest message in view.
+// An image link shows the picture under the message. Muse's links are tried even without
+// an image extension; one that does not load as a picture shows nothing extra.
+function addPreviews(body, images, maybe) {
+  const urls = [...new Set(images)].slice(0, 4);
+  for (const url of [...urls, ...maybe.filter((u) => !urls.includes(u)).slice(0, 2)]) {
+    const img = new Image();
+    img.alt = "";
     img.onload = () => {
       const log = $("log");
-      if (log.lastElementChild?.contains(img)) log.scrollTop = log.scrollHeight;
+      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      const a = el("a", "preview");
+      a.href = url;
+      a.title = url;
+      a.append(img);
+      body.append(a);
+      if (atBottom) log.scrollTop = log.scrollHeight;
     };
-    link.append(img);
-    body.append(link);
+    img.src = url;
   }
 }
 
@@ -396,82 +819,173 @@ function isSideTalk(msg) {
   return msg.sender !== "owner" && !!first && first !== "all" && known.has(first);
 }
 
+function timeLabel(at) {
+  return at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function copyButton(getText) {
+  const button = el("button", "plain");
+  button.type = "button";
+  button.title = LABELS.copy;
+  button.append(icon("copy", true));
+  button.onclick = () => {
+    copyText(getText(), button);
+    setIcon(button, "check", true);
+    setTimeout(() => setIcon(button, "copy", true), 1500);
+  };
+  return button;
+}
+
 function addMessage(msg, live) {
   if (shown.has(msg.id)) return;
   shown.add(msg.id);
   $("log").querySelector(".empty")?.remove();
-  const node = el("div", "msg" + (msg.sender === "owner" ? " owner" : ""));
+  const owner = msg.sender === "owner";
+  const side = isSideTalk(msg);
   const at = new Date(msg.at);
-  const time = at.toDateString() === new Date().toDateString()
-    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : at.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const body = renderBody(msg.text);
-  if (msg.sender === "muse") addPictures(body, msg.text);
-  const who = el("div", "who", `${msg.sender === "owner" ? t("you", "나") : msg.sender} · ${time}`);
-  const copy = el("button", "copy", LABELS.copy);
-  copy.type = "button";
-  copy.title = t("Copy this message", "이 메시지 복사");
-  copy.onclick = () => {
-    copyText(msg.text);
-    flash(copy, LABELS.copy);
-  };
-  who.append(copy);
-  node.append(who, body);
+  const node = el("div", "msg" + (owner ? " owner" : ""));
+  // Messages from the same sender within five minutes share one name line.
+  if (lastMsg && lastMsg.sender === msg.sender && lastMsg.side === side && at - lastMsg.at < 300000) node.classList.add("cont");
+  lastMsg = { sender: msg.sender, side, at };
+
+  const images = [];
+  const maybe = [];
+  if (msg.sender === "muse") images.maybe = maybe;
+  const body = owner ? plain(msg.text, images) : markdown(msg.text, images);
+  if (!owner) {
+    const state = agentList.find((a) => a.name === msg.sender)?.state;
+    node.append(avatar(msg.sender, state === "away" ? "away" : "", true));
+    const who = el("div", "who");
+    const time = el("time", "", timeLabel(at));
+    time.dateTime = msg.at;
+    time.title = at.toLocaleString();
+    who.append(el("b", "", msg.sender), time);
+    node.append(who);
+  }
+  node.append(body);
+  if (owner) {
+    const time = el("time", "under", timeLabel(at));
+    time.dateTime = msg.at;
+    node.append(time);
+  }
+  for (const pre of body.querySelectorAll("pre")) {
+    const tools = el("div", "tools");
+    tools.style.cssText = "top: var(--space-1); right: var(--space-1); opacity: 1; box-shadow: none; background: transparent";
+    tools.append(copyButton(() => pre.textContent));
+    pre.append(tools);
+  }
+  const tools = el("div", "tools");
+  tools.append(copyButton(() => msg.text));
+  node.append(tools);
+  addPreviews(body, images, maybe);
+
   const log = $("log");
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   let target = log;
-  const side = isSideTalk(msg);
   if (side) {
     target = log.lastElementChild?.matches("details.side") ? log.lastElementChild : null;
     if (!target) {
       target = el("details", "side");
-      target.append(el("summary"));
+      const summary = el("summary");
+      summary.append(icon("chevron-right", true), el("span", "faces"), el("span", "count"));
+      target.append(summary);
       log.append(target);
     }
     const count = target.querySelectorAll(".msg").length + 1;
-    target.querySelector("summary").textContent = t(`${count} message${count > 1 ? "s" : ""} between agents`,
-                                                    `에이전트끼리 주고받은 메시지 ${count}개`);
+    target.querySelector(".count").textContent = t(`${count} message${count > 1 ? "s" : ""} between agents`,
+                                                   `에이전트끼리 주고받은 메시지 ${count}개`);
+    const faces = target.querySelector(".faces");
+    if (![...faces.children].some((f) => f.dataset.name === msg.sender) && faces.children.length < 4) {
+      const face = avatar(msg.sender);
+      face.dataset.name = msg.sender;
+      faces.append(face);
+    }
   }
   target.append(node);
   // Measured from the text, since a message inside a folded group has no height yet.
-  if (msg.text.split("\n").length > 12 || msg.text.length > 900) {
+  if (msg.text.split("\n").length > 14 || msg.text.length > 1200) {
     body.classList.add("long");
-    const more = el("button", "more", t("Show more", "더 보기"));
+    const more = el("button", "link more", t("Show More", "더 보기"));
     more.type = "button";
     more.onclick = () => {
       body.classList.toggle("long");
-      more.textContent = body.classList.contains("long") ? t("Show more", "더 보기") : t("Show less", "접기");
+      more.textContent = body.classList.contains("long") ? t("Show More", "더 보기") : t("Show Less", "접기");
     };
     node.append(more);
   }
   if (atBottom) log.scrollTop = log.scrollHeight;
   if (msg.sender === "muse") museAsked = false;
   // An agent's result for the owner raises a Mac notification and the menu bar dot while the window is away.
-  if (live && msg.sender !== "owner" && !side && !document.hasFocus()) notify(msg.sender, msg.text);
-}
-
-function notify(sender, text) {
-  unread += 1;
-  const app = window.webkit?.messageHandlers?.chat;
-  app?.postMessage(localStorage.notify === "off" ? { unread } : { sender, text, unread });
+  if (live && !owner && !side && !document.hasFocus()) {
+    unread += 1;
+    const notify = localStorage.getItem("notify") !== "off";
+    window.webkit?.messageHandlers?.chat?.postMessage(notify ? { sender: msg.sender, text: msg.text, unread } : { unread });
+  }
 }
 
 const STATES = {
-  working: [t("working…", "작업 중…"), t("Got a request and is working on it", "요청을 받아 작업 중")],
+  working: [t("Working", "작업 중"), t("Got a request and is working on it", "요청을 받아 작업 중")],
   listening: ["", t("Listening: answers when a message is for it", "듣는 중: 자기에게 온 메시지에 답해요")],
-  away: [t("away", "자리 비움"), t("Not connected right now", "지금은 연결돼 있지 않아요")],
+  away: [t("Away", "자리 비움"), t("Not connected right now", "지금은 연결돼 있지 않아요")],
 };
 
+// The header says who is here; the status line under the message box says who is working,
+// or that agents are paused. The line keeps one height, so nothing around it moves.
 function showStatus() {
-  const working = agentList.filter((a) => a.state === "working").map((a) => a.name);
-  const lines = [];
-  if (working.length) lines.push(t(`${working.join(", ")} ${working.length > 1 ? "are" : "is"} working…`,
-                                   `${working.join(", ")} 작업 중…`));
-  const muse = agentList.find((a) => a.name === "muse");
-  if (museAsked && muse?.state === "listening") {
-    lines.push(t("Muse checks for messages about once a minute.", "Muse는 보통 1분 안에 메시지를 확인해요."));
+  const working = agentList.filter((a) => a.state === "working");
+  const listening = agentList.filter((a) => a.state === "listening").length;
+  $("subtitle").textContent = agentList.length
+    ? t(`${listening + working.length} of ${visibleAgents.length} connected`, `${visibleAgents.length}명 중 ${listening + working.length}명 연결됨`)
+    : "";
+  const line = $("status");
+  line.classList.toggle("paused", paused);
+  line.title = "";
+  if (paused) {
+    line.replaceChildren(icon("circle-pause", true), el("span", "", t("Paused. Agents wait until you continue.", "멈춤 · 계속하면 이어서 해요")));
+    return;
   }
-  $("status").textContent = lines.join(" · ");
+  const names = working.map((a) => a.name);
+  const museWaits = museAsked && !names.includes("muse") && agentList.find((a) => a.name === "muse")?.state === "listening";
+  if (!names.length && !museWaits) {
+    line.replaceChildren();
+    return;
+  }
+  const parts = [];
+  if (names.length) {
+    // At most two names, so the line never runs out of room.
+    // One name, or two short ones; otherwise a count, so the line never runs out of room.
+    const joined = names.join(", ");
+    parts.push(names.length === 1 ? t(`${names[0]} is working`, `${names[0]} 작업 중`)
+      : joined.length <= 24 ? t(`${joined} are working`, `${joined} 작업 중`)
+      : t(`${names.length} agents are working`, `에이전트 ${names.length}명 작업 중`));
+    line.title = names.join(", ");
+  }
+  if (museWaits) parts.push(t("Muse checks about once a minute", "Muse는 보통 1분 안에 확인해요"));
+  const faces = el("span", "faces");
+  for (const name of names.slice(0, 3)) faces.append(avatar(name));
+  const dots = el("span", "dots");
+  dots.append(el("i"), el("i"), el("i"));
+  line.replaceChildren(...(names.length ? [faces] : []), el("span", "", parts.join(" · ")), dots);
+}
+
+function insertMention(name) {
+  const box = $("text");
+  const token = `@${name}`;
+  if (new RegExp(`(^|\\s)${token}(\\s|$)`, "i").test(box.value)) {
+    box.focus();
+    return;
+  }
+  const at = box.selectionStart ?? box.value.length;
+  const before = box.value.slice(0, at);
+  const after = box.value.slice(box.selectionEnd ?? at);
+  const pad = before && !/\s$/.test(before) ? " " : "";
+  const insert = `${pad}${token} `;
+  box.value = before + insert + after.replace(/^ /, "");
+  box.focus();
+  box.selectionStart = box.selectionEnd = before.length + insert.length;
+  box.oninput();
 }
 
 function showAgents(list) {
@@ -482,89 +996,64 @@ function showAgents(list) {
   // Agents that never checked in yet (Muse right after connecting) stay visible.
   visibleAgents = list.filter((a) => a.state !== "away" || !a.seen || a.seen > old);
   $("agents").replaceChildren(...visibleAgents.map(({ name, state, note, seen }) => {
-    const item = el("li", state, name);
+    const item = el("li", "row");
+    item.tabIndex = 0;
+    const face = avatar(name, state);
+    const badge = el("span", "badge " + (note ? "warn" : state));
+    face.append(badge);
     // A note says why the agent cannot be reached, such as Muse's public address being off.
-    const label = note ? t("offline", "끊김") : seen ? STATES[state][0] : t("not yet", "확인 전");
-    item.append(el("small", note ? "warn" : "", label));
-    item.title = (note || (seen ? STATES[state][1] : t("Has not checked in yet", "아직 확인하러 오지 않았어요")))
-      + t(". Click to mention it.", ". 누르면 이름이 들어가요.");
-    item.onclick = () => {
-      const box = $("text");
-      if (!mentions(box.value).includes(name)) {
-        const at = box.selectionStart;
-        const before = box.value.slice(0, at);
-        const add = (before && !/\s$/.test(before) ? " " : "") + `@${name} `;
-        box.value = before + add + box.value.slice(box.selectionEnd);
-        box.selectionStart = box.selectionEnd = at + add.length;
-      }
-      box.focus();
-    };
+    // The state shows as an icon in a slot that is always there, so the name never moves.
+    const kind = note ? "warn" : !seen ? "new" : state;
+    const glyph = { warn: "unplug", new: "clock", working: "loader-circle", away: "moon" }[kind];
+    const slot = el("span", "state " + kind);
+    if (glyph) slot.append(icon(glyph));
+    const text = note ? t("Offline: ", "끊김: ") + note : seen ? STATES[state][1] : t("Has not checked in yet", "아직 확인하러 오지 않았어요");
+    item.append(face, el("span", "name", name), slot);
+    // An agent that is away can be removed from the list; it joins again if its session comes back.
     if (state === "away" && name !== "muse") {
-      const forget = el("button", "forget", "×");
-      forget.type = "button";
-      forget.title = t("Remove from the list", "목록에서 지우기");
-      forget.onclick = (e) => {
+      const remove = el("button", "remove plain");
+      remove.type = "button";
+      remove.title = t("Remove from the list", "목록에서 지우기");
+      remove.append(icon("x", true));
+      remove.onmousedown = (e) => e.preventDefault();
+      remove.onclick = (e) => {
         e.stopPropagation();
         if (confirm(t(`Remove ${name} from the list? If its session comes back, it joins again.`,
                       `${name}을(를) 목록에서 지울까요? 그 세션이 돌아오면 다시 들어와요.`))) api("/api/agents/forget", { name });
       };
-      item.append(forget);
+      item.append(remove);
     }
+    item.title = `${name} · ${text}` + t(". Click to mention it.", ". 누르면 이름이 들어가요.");
+    item.onmousedown = (e) => e.preventDefault(); // keeps the cursor where it is in the message box
+    item.onclick = () => insertMention(name);
+    item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); insertMention(name); } };
     return item;
   }));
-  // The Muse example only makes sense once Muse is connected.
-  if ($("muse-example")) $("muse-example").hidden = !known.has("muse");
-  if (!visibleAgents.length) $("agents").append(el("li", "none", t("No agents yet", "아직 에이전트가 없어요")));
+  if (!visibleAgents.length) $("agents").append(el("li", "row none", t("No agents yet", "아직 에이전트가 없어요")));
+  const muse = list.find((a) => a.name === "muse");
+  $("muse-button-label").textContent = muse ? "Muse" : LABELS.muse;
+  $("muse-button-detail").textContent = muse ? t("Connection and key", "연결 상태와 키") : t("Needs Tailscale", "Tailscale 필요");
   showStatus();
 }
 
-// execCommand works in the app's web view, where the async clipboard API may be refused.
-// In the app the Mac clipboard is written by the app itself, which always works.
-function copyText(text) {
+// In the app, the app writes the Mac clipboard itself. In a browser: the clipboard API, or a hidden text box
+// placed inside the open sheet (a modal sheet makes the rest of the page inert, where nothing can be selected).
+function copyText(text, from) {
   const app = window.webkit?.messageHandlers?.chat;
-  if (app) app.postMessage({ copy: text });
-  else navigator.clipboard.writeText(text);
-}
-
-function openSettings() {
-  if ($("muse").open) $("muse").close();
-  const muse = agentList.find((a) => a.name === "muse");
-  $("settings-muse").textContent = !muse ? t("Not connected", "연결 안 됨")
-    : muse.note ? t("Offline", "끊김")
-    : muse.state === "away" ? t("Connected, not checking in", "연결됨, 확인하러 오지 않음")
-    : t("Connected", "연결됨");
-  $("settings-muse-button").textContent = muse ? t("Manage…", "관리…") : LABELS.muse;
-  $("notify").checked = localStorage.notify !== "off";
-  $("settings-error").hidden = true;
-  fetch("/api/settings").then((res) => res.json()).then((s) => {
-    $("turns").value = s.max_agent_turns;
-    $("port").value = s.port;
-    $("port-note").textContent = s.port === s.running_port
-      ? t("Where the chat runs on this Mac. Change it only if another program uses it.",
-          "이 맥에서 채팅이 쓰는 번호예요. 다른 프로그램과 겹칠 때만 바꾸세요.")
-      : t(`Changes to ${s.port} when you reopen Agent Chat.`, `Agent Chat을 다시 열면 ${s.port}번으로 바뀌어요.`);
-  });
-  if (!$("settings").open) $("settings").showModal();
-}
-
-async function saveSetting(key, input) {
-  const res = await api("/api/settings", { [key]: Number(input.value) }).catch(() => null);
-  const error = res?.ok ? "" : res ? t(`Use a whole number from ${input.min} to ${input.max}.`, `${input.min}~${input.max} 사이의 숫자를 넣으세요.`)
-    : t("The chat hub did not answer.", "채팅 허브가 응답하지 않아요.");
-  openSettings();
-  $("settings-error").textContent = error;
-  $("settings-error").hidden = !error;
-}
-
-// The app calls this with the Open at Login state; in a plain browser the row stays hidden.
-function setLoginState(on) {
-  $("settings-login").hidden = false;
-  $("login").checked = on;
-}
-
-function flash(button, label) {
-  button.textContent = LABELS.copied;
-  setTimeout(() => (button.textContent = label), 1500);
+  if (app) return app.postMessage({ copy: text });
+  const fallback = () => {
+    const host = from?.closest("dialog[open]") || document.querySelector("dialog[open]") || document.body;
+    const box = el("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.cssText = "position: fixed; opacity: 0; pointer-events: none";
+    host.append(box);
+    box.select();
+    document.execCommand("copy");
+    box.remove();
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(fallback);
+  else fallback();
 }
 
 // A note that needs no action, unlike a failed send.
@@ -579,33 +1068,38 @@ function keepBottom(change) {
 function showInfo(text) {
   $("notice-text").textContent = text;
   $("notice").hidden = false;
-  $("notice").classList.add("info");
+  $("notice").classList.remove("error");
   $("retry").hidden = true;
 }
 
 function showNotice(text, retry) {
   $("notice-text").textContent = text;
   $("notice").hidden = false;
-  $("notice").classList.remove("info");
-  $("retry").hidden = false;
+  $("notice").classList.add("error");
+  $("retry").hidden = !retry;
   $("retry").onclick = () => {
     $("notice").hidden = true;
     retry();
   };
 }
 
-async function loadChat() {
-  const chat = await (await fetch("/api/chat")).json();
-  showAgents(chat.agents);
-  chat.messages.forEach((msg) => addMessage(msg, false));
-  showPaused(chat.paused);
-  $("log").scrollTop = $("log").scrollHeight;
+function setPaused(value) {
+  paused = value;
+  // Same box either way: only the glyph changes, and the words are in the tooltip.
+  setIcon($("pause"), value ? "circle-play" : "circle-pause");
+  $("pause").title = value ? t("Continue agents", "에이전트 계속") : t("Pause agents", "에이전트 모두 멈춤");
+  $("pause").setAttribute("aria-label", $("pause").title);
+  $("pause").classList.toggle("on", value);
+  showStatus();
 }
 
-function showPaused(on) {
-  paused = on;
-  $("paused").hidden = !on;
-  $("pause").textContent = on ? t("Continue agents", "에이전트 계속") : t("Pause agents", "에이전트 모두 멈춤");
+async function loadChat() {
+  const chat = await (await fetch("/api/chat")).json();
+  if (!$("notice").classList.contains("error")) $("notice").hidden = true;
+  showAgents(chat.agents);
+  chat.messages.forEach((msg) => addMessage(msg, false));
+  setPaused(!!chat.paused);
+  $("log").scrollTop = $("log").scrollHeight;
 }
 
 async function api(path, body) {
@@ -630,10 +1124,10 @@ async function post(text) {
       const unknown = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((n) => !known.has(n));
       if (!asked.some((a) => a.state !== "away" && !a.note)) {
         keepBottom(() => showInfo(asked.length
-          ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} not connected right now; they get this when they come back.`,
-              `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 이 메시지를 받아요.`)
-          : t('Nobody is listening yet, so this message reaches no one. In a Claude Code session say "join the chat" (or press Connect Muse), then send it again.',
-              '아직 듣고 있는 에이전트가 없어서 이 메시지는 아무에게도 가지 않아요. Claude Code 세션에서 "채팅 들어가"라고 말하거나 Muse 연결을 누른 뒤 다시 보내세요.')));
+          ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} away; they get this when they come back.`,
+              `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 받아요.`)
+          : t('Nobody is listening yet. Say "join the chat" in a Claude Code session or connect Muse, then send again.',
+              '아직 듣는 에이전트가 없어요. Claude Code 세션에서 "채팅 들어가"라고 말하거나 Muse를 연결한 뒤 다시 보내세요.')));
       } else if (unknown.length && !names.length) {
         keepBottom(() => showInfo(t(`${unknown.map((n) => "@" + n).join(", ")} is not an agent here, so this went to everyone.`,
                                     `${unknown.map((n) => "@" + n).join(", ")}라는 에이전트는 없어서 모두에게 보냈어요.`)));
@@ -649,7 +1143,10 @@ async function post(text) {
 }
 
 async function retry(text) {
-  if ((await post(text)) && $("text").value.trim() === text) $("text").value = "";
+  if ((await post(text)) && $("text").value.trim() === text) {
+    $("text").value = "";
+    $("text").oninput();
+  }
 }
 
 async function send(event) {
@@ -658,7 +1155,10 @@ async function send(event) {
   if (!text) return;
   $("text").value = "";
   $("text").oninput();
-  if (!(await post(text)) && !$("text").value) $("text").value = text;
+  if (!(await post(text)) && !$("text").value) {
+    $("text").value = text;
+    $("text").oninput();
+  }
 }
 
 // Puts text with links into a node; links stay clickable, the rest is plain text.
@@ -707,29 +1207,28 @@ async function setupMuse() {
     const install = () => api("/api/muse", { install_tailscale: true }).then(setupMuse);
     const texts = {
       downloading: [t("Downloading Tailscale…", "Tailscale 내려받는 중…")],
-      installer: [t("The installer is open. Click through it and enter your Mac password when asked; this window moves on by itself.",
-                    "설치 프로그램이 열렸어요. 안내대로 진행하고 Mac 암호를 물으면 입력하세요. 끝나면 이 창이 저절로 다음으로 넘어가요."),
-                  [t("Open the installer again", "설치 프로그램 다시 열기"), install]],
-      unsigned: [t("The downloaded file was not signed by Tailscale, so it was not opened. Install Tailscale from https://tailscale.com/download",
-                   "내려받은 파일이 Tailscale의 서명이 아니라서 열지 않았어요. https://tailscale.com/download 에서 설치하세요.")],
+      installer: [t("The installer is open. Follow it and enter your Mac password when asked; this moves on by itself.",
+                    "설치 프로그램이 열렸어요. 안내대로 진행하고 Mac 암호를 물으면 입력하세요. 끝나면 저절로 넘어가요."),
+                  [t("Open Installer Again", "설치 프로그램 다시 열기"), install]],
+      unsigned: [t("The download was not signed by Tailscale, so it was not opened. Install it from https://tailscale.com/download",
+                   "내려받은 파일이 Tailscale 서명이 아니라 열지 않았어요. https://tailscale.com/download 에서 설치하세요.")],
       failed: [t("The download did not work. Check the internet and try again, or install it from https://tailscale.com/download",
                  "내려받지 못했어요. 인터넷을 확인하고 다시 시도하거나 https://tailscale.com/download 에서 설치하세요."),
-               [t("Try again", "다시 시도"), install]],
+               [t("Try Again", "다시 시도"), install]],
     };
     const [text, action] = texts[state.install] || [
-      t("Muse reaches this chat through Tailscale, which is not installed yet.",
-        "Muse는 Tailscale을 통해 이 채팅에 들어와요. 아직 설치돼 있지 않아요."),
+      t("Tailscale is not installed yet.", "Tailscale이 아직 설치돼 있지 않아요."),
       [t("Install Tailscale", "Tailscale 설치"), install]];
     showStep("install", text, action);
   } else if (state.step === "open") {
     showStep("open", t("Open Tailscale and turn it on. The first time, macOS asks twice: allow the system extension "
-                       + "(System Settings → General → Login Items & Extensions, or Privacy & Security) and allow the VPN configuration.",
-                       "Tailscale을 열고 켜세요. 처음에는 macOS가 두 번 물어요: 시스템 확장 허용(시스템 설정 → 일반 → 로그인 항목 및 확장 "
-                       + "프로그램, 또는 개인정보 보호 및 보안)과 VPN 구성 허용이에요."),
+                       + "(System Settings → General → Login Items & Extensions) and allow the VPN configuration.",
+                       "Tailscale을 열고 켜세요. 처음엔 macOS가 두 번 물어요: 시스템 확장 허용(시스템 설정 → 일반 → 로그인 항목 및 확장 "
+                       + "프로그램)과 VPN 구성 허용이에요."),
              [t("Open Tailscale", "Tailscale 열기"), () => api("/api/muse", { open_tailscale: true })]);
   } else {
-    showStep("login", t("Sign in to Tailscale (a free account is fine).", "Tailscale에 로그인하세요 (무료 계정이면 돼요)."),
-             state.link ? [t("Sign in", "로그인"), () => (location.href = state.link)]
+    showStep("login", t("Sign in to Tailscale. A free account is fine.", "Tailscale에 로그인하세요. 무료 계정이면 돼요."),
+             state.link ? [t("Sign In", "로그인"), () => (location.href = state.link)]
                         : [t("Open Tailscale", "Tailscale 열기"), () => api("/api/muse", { open_tailscale: true })]);
   }
   setupTimer = setTimeout(setupMuse, 2000);
@@ -750,7 +1249,7 @@ async function publishMuse(body) {
   if (!res.ok) {
     const link = data.error.match(/https:\/\/login\.tailscale\.com\S+/)?.[0];
     showStep("publish", link
-      ? t(`Tailscale needs your one-time OK to publish the chat. Open ${link} and approve; this window moves on by itself.`,
+      ? t(`Tailscale needs your one-time OK to publish the chat. Open ${link} and approve; this moves on by itself.`,
           `채팅을 공개하려면 Tailscale에서 한 번 승인이 필요해요. ${link} 을 열어 승인하세요. 끝나면 저절로 넘어가요.`)
       : t(data.error, `Tailscale이 채팅을 공개하지 못했어요. Tailscale이 켜져 있고 로그인돼 있는지 확인하세요.\n\n${data.error}`));
     // The approval happens in the browser, so try again until it is done.
@@ -761,12 +1260,13 @@ async function publishMuse(body) {
   $("muse-step").hidden = true;
   const muse = agentList.find((a) => a.name === "muse");
   $("muse-seen").hidden = !muse || !!data.key;
+  $("muse-seen").classList.toggle("away", muse?.state === "away" || !muse?.seen);
   if (muse?.seen) {
     const mins = Math.max(0, Math.round((Date.now() - new Date(muse.seen)) / 60000));
     $("muse-seen").textContent = muse.state === "away"
       ? t(`Muse has not checked in for ${mins} min. If it stays away, make a new key and give it to Muse again.`,
           `Muse가 ${mins}분째 확인하러 오지 않았어요. 계속 그러면 새 키를 만들어 Muse에 다시 주세요.`)
-      : t("Connected · Muse is checking for messages.", "연결됨 · Muse가 메시지를 확인하고 있어요.");
+      : t("Connected. Muse is checking for messages.", "연결됨. Muse가 메시지를 확인하고 있어요.");
   } else if (muse) {
     $("muse-seen").textContent = t("Waiting for Muse's first check.", "Muse의 첫 확인을 기다리는 중이에요.");
   }
@@ -787,9 +1287,120 @@ function connectMuse() {
   // Disconnect works even when Tailscale does not, so it is there whenever Muse is connected.
   $("muse-disconnect").hidden = !known.has("muse");
   showStep("install", t("Checking Tailscale…", "Tailscale 확인 중…"));
+  if ($("settings").open) $("settings").close();
   $("muse").showModal();
   setupMuse();
 }
+
+async function disconnectMuse() {
+  if (!confirm(t("Disconnect Muse? Its key stops working and the public address is turned off.",
+                 "Muse 연결을 끊을까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."))) return false;
+  const res = await api("/api/muse", { disconnect: true }).catch(() => null);
+  if (res?.ok) {
+    const { warning } = await res.json();
+    return { ok: true, warning };
+  }
+  return { ok: false, error: res ? (await res.json()).error : t("The chat hub did not answer. Try again.", "채팅 허브가 응답하지 않아요. 다시 시도하세요.") };
+}
+
+/* ---------------------------------------------------------------------------
+   Settings. Each control reports whether the app or hub supports it yet.
+   Hooks: GET/POST /api/settings {max_agent_turns, port}, POST /api/clear,
+   and the app's "chat" message handler {login: bool}; the app calls
+   window.agentChat.setLogin(bool) and window.agentChat.openSettings().
+   --------------------------------------------------------------------------- */
+const inApp = !!window.webkit?.messageHandlers?.chat;
+let settings = {};
+
+function settingsNote(text) {
+  $("settings-note").textContent = text || "";
+  $("settings-note").hidden = !text;
+}
+
+async function openSettings() {
+  if ($("muse").open) return;
+  settingsNote("");
+  $("set-notify").checked = localStorage.getItem("notify") !== "off";
+  $("set-login").disabled = !inApp || window.agentChat.login === undefined;
+  $("set-login").checked = !!window.agentChat.login;
+  const muse = agentList.find((a) => a.name === "muse");
+  $("set-muse-state").textContent = muse
+    ? (muse.note ? t("Offline", "끊김") : muse.state === "away" ? t("Away", "자리 비움") : t("Connected", "연결됨"))
+    : t("Not connected", "연결 안 됨");
+  $("set-muse").textContent = muse ? t("Disconnect…", "연결 끊기…") : t("Connect…", "연결…");
+  $("set-muse").className = muse ? "destructive" : "";
+  if (!$("settings").open) $("settings").showModal();
+  try {
+    const res = await fetch("/api/settings");
+    if (!res.ok) throw new Error();
+    settings = await res.json();
+    $("set-turns").value = settings.max_agent_turns;
+    $("set-port").value = settings.port;
+    $("set-turns").disabled = $("set-port").disabled = $("set-clear").disabled = false;
+  } catch {
+    $("set-turns").disabled = $("set-port").disabled = $("set-clear").disabled = true;
+    settingsNote(t("This version of the chat hub can't change these yet.", "지금 채팅 허브 버전에서는 이 항목을 바꿀 수 없어요."));
+  }
+}
+
+async function saveSetting(key, input, min, max) {
+  const value = Number(input.value);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    input.value = settings[key];
+    settingsNote(t(`Use a whole number from ${min} to ${max}.`, `${min}~${max} 사이 정수로 넣어 주세요.`));
+    return;
+  }
+  const res = await api("/api/settings", { [key]: value }).catch(() => null);
+  if (res?.ok) {
+    settings[key] = value;
+    settingsNote("");
+  } else {
+    input.value = settings[key];
+    settingsNote(t("Not saved: the chat hub did not accept it.", "저장하지 못했어요: 채팅 허브가 받지 않았어요."));
+  }
+}
+
+window.agentChat = {
+  login: undefined,
+  setLogin(on) {
+    this.login = !!on;
+    $("set-login").checked = this.login;
+    $("set-login").disabled = false;
+  },
+  openSettings,
+};
+
+$("open-settings").onclick = openSettings;
+$("settings-close").onclick = () => $("settings").close();
+$("set-notify").onchange = (e) => localStorage.setItem("notify", e.target.checked ? "on" : "off");
+$("set-login").onchange = (e) => window.webkit?.messageHandlers?.chat?.postMessage({ login: e.target.checked });
+$("set-turns").onchange = (e) => saveSetting("max_agent_turns", e.target, 1, 100);
+$("set-port").onchange = (e) => saveSetting("port", e.target, 1024, 65535);
+$("set-muse").onclick = async () => {
+  if (!known.has("muse")) return connectMuse();
+  const result = await disconnectMuse();
+  if (!result) return;
+  if (result.ok) {
+    settingsNote(result.warning ? t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요.") : "");
+    showAgents(await (await fetch("/api/agents")).json());
+    openSettings();
+  } else {
+    settingsNote(result.error);
+  }
+};
+$("set-clear").onclick = async () => {
+  if (!confirm(t("Clear the chat history? Every message is deleted, and this can't be undone.",
+                 "대화 기록을 지울까요? 모든 메시지가 지워지고 되돌릴 수 없어요."))) return;
+  const res = await api("/api/clear", {}).catch(() => null);
+  if (!res?.ok) return settingsNote(t("Not cleared: the chat hub did not answer.", "지우지 못했어요: 채팅 허브가 응답하지 않아요."));
+  location.reload();
+};
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+    e.preventDefault();
+    openSettings();
+  }
+});
 
 // @ autocomplete: typing @ lists the agents with their state; arrows and Enter or Tab pick one.
 function currentWord() {
@@ -803,7 +1414,12 @@ function updateSuggest() {
     .filter((a) => a.name.startsWith(word.toLowerCase()));
   $("suggest").hidden = !matches.length;
   $("suggest").replaceChildren(...matches.map((a, i) => {
-    const item = el("li", a.state + (i ? "" : " active"), "@" + a.name);
+    const item = el("li", i ? "" : "active");
+    item.dataset.name = a.name;
+    const face = avatar(a.name === "all" ? "*" : a.name, a.state);
+    if (a.name === "all") face.textContent = "@";
+    item.append(face, el("span", "", "@" + a.name),
+                el("span", "detail", a.name === "all" ? t("Everyone", "모두") : STATES[a.state]?.[0] || ""));
     item.onmousedown = (e) => {
       e.preventDefault();
       pick(a.name);
@@ -818,6 +1434,7 @@ function pick(name) {
   box.value = before + box.value.slice(box.selectionStart);
   box.selectionStart = box.selectionEnd = before.length;
   $("suggest").hidden = true;
+  $("send").disabled = !box.value.trim();
 }
 
 $("form").onsubmit = send;
@@ -825,9 +1442,10 @@ $("text").oninput = () => {
   updateSuggest();
   // Grows with the text up to a few lines; the scrollbar appears only past that.
   const box = $("text");
-  box.style.height = "44px";
-  box.style.height = Math.min(box.scrollHeight + 2, 180) + "px";
-  box.style.overflowY = box.scrollHeight > 178 ? "auto" : "hidden";
+  box.style.height = "28px";
+  box.style.height = Math.min(box.scrollHeight, 180) + "px";
+  box.style.overflowY = box.scrollHeight > 180 ? "auto" : "hidden";
+  $("send").disabled = !box.value.trim();
 };
 $("text").onblur = () => ($("suggest").hidden = true);
 $("text").onkeydown = (e) => {
@@ -842,7 +1460,7 @@ $("text").onkeydown = (e) => {
     }
     if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
-      pick(items[at].textContent.slice(1));
+      pick(items[at].dataset.name);
       return;
     }
     if (e.key === "Escape") {
@@ -853,66 +1471,58 @@ $("text").onkeydown = (e) => {
   // keyCode 229: the Enter that finishes a Hangul syllable in WebKit, which must not send.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) send(e);
 };
-$("muse-button").onclick = connectMuse;
-$("settings-button").onclick = openSettings;
-$("settings-close").onclick = () => $("settings").close();
-$("notify").onchange = () => (localStorage.notify = $("notify").checked ? "on" : "off");
-$("turns").onchange = () => saveSetting("max_agent_turns", $("turns"));
-$("port").onchange = () => saveSetting("port", $("port"));
-$("clear").onclick = () => {
-  if (confirm(t("Clear the chat history? This cannot be undone.", "대화 기록을 지울까요? 되돌릴 수 없어요."))) api("/api/clear", {});
+const activate = (node, fn) => {
+  node.onclick = fn;
+  node.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 };
-$("settings-muse-button").onclick = () => {
-  $("settings").close();
-  connectMuse();
-};
-$("login").onchange = () => window.webkit?.messageHandlers?.chat?.postMessage({ login: $("login").checked });
+activate($("muse-button"), connectMuse);
 $("muse-newkey").onclick = () => {
   if (confirm(t("Make a new key? Muse stays disconnected until it gets the new key.",
                 "새 키를 만들까요? Muse는 새 키를 받을 때까지 연결이 끊겨요."))) publishMuse({ new_key: true });
 };
 $("muse-disconnect").onclick = async () => {
-  if (!confirm(t("Disconnect Muse? Its key stops working and the public address is turned off.",
-                 "Muse 연결을 끊을까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."))) return;
-  const res = await api("/api/muse", { disconnect: true }).catch(() => null);
-  if (res?.ok) {
-    const { warning } = await res.json();
-    if (warning) {
-      clearTimeout(setupTimer);
-      showStep("publish", t(warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요."));
-      $("muse-disconnect").hidden = $("muse-newkey").hidden = true;
-    } else {
-      $("muse").close();
-    }
+  const result = await disconnectMuse();
+  if (!result) return;
+  if (result.ok && result.warning) {
+    clearTimeout(setupTimer);
+    showStep("publish", t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요."));
+    $("muse-disconnect").hidden = $("muse-newkey").hidden = true;
+  } else if (result.ok) {
+    $("muse").close();
   } else {
-    showStep("publish", res ? (await res.json()).error
-                            : t("The chat hub did not answer. Try again.", "채팅 허브가 응답하지 않아요. 다시 시도하세요."));
+    showStep("publish", result.error);
   }
 };
-$("continue").onclick = () => api("/api/resume", {});
-$("pause").onclick = () => api(paused ? "/api/resume" : "/api/pause", {});
-for (const example of document.querySelectorAll(".examples button")) {
-  example.onclick = () => {
-    $("text").value = example.textContent;
-    $("text").focus();
-  };
-}
-$("copy-join").onclick = () => {
-  copyText(t("join the chat", "채팅 들어가"));
-  flash($("copy-join"), LABELS.join);
+// The button flips at once, so a quick second press undoes the first instead of repeating it.
+$("pause").onclick = () => {
+  const want = !paused;
+  setPaused(want);
+  api(want ? "/api/pause" : "/api/resume", {}).then((res) => res.ok || setPaused(!want), () => setPaused(!want));
 };
+$("notice-close").onclick = () => keepBottom(() => ($("notice").hidden = true));
+const copyJoin = (button) => {
+  copyText(t("join the chat", "채팅 들어가"), button);
+  // Only the icon turns into a check; the words stay, so the button keeps its size.
+  const slot = button.id === "empty-copy" ? button.querySelector(".slot") : $("copy-join").querySelector(".row-icon");
+  setIcon(slot, "check");
+  setTimeout(() => setIcon(slot, button.id === "empty-copy" ? "copy" : "user-plus"), 1500);
+};
+activate($("copy-join"), () => copyJoin($("copy-join")));
+$("empty-copy").onclick = () => copyJoin($("empty-copy"));
 $("muse-close").onclick = () => $("muse").close();
 $("muse").onclose = () => clearTimeout(setupTimer);
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.onclick = () => {
-    copyText($(button.dataset.copy).textContent);
-    flash(button, LABELS.copy);
+    copyText($(button.dataset.copy).textContent, button);
+    setIcon(button, "check");
+    setTimeout(() => setIcon(button, "copy"), 1500);
   };
 }
 window.onfocus = () => {
   unread = 0;
   window.webkit?.messageHandlers?.chat?.postMessage({ unread });
 };
+setPaused(false);
 // The event stream already reports changes; this only catches agents going quiet. A failed poll waits for the next one.
 setInterval(async () => {
   try {
@@ -923,20 +1533,20 @@ setInterval(async () => {
 const events = new EventSource("/api/events");
 // Also runs after a reconnect, to pick up messages posted while the stream was down.
 events.onopen = loadChat;
-events.onerror = () => ($("status").textContent = t("Reconnecting to the chat hub…", "채팅 허브에 다시 연결하는 중…"));
+events.onerror = () => showInfo(t("Reconnecting to the chat hub…", "채팅 허브에 다시 연결하는 중…"));
 events.onmessage = (event) => {
   const data = JSON.parse(event.data);
   if (data.agents) showAgents(data.agents);
   if (data.message) addMessage(data.message, true);
+  if (data.cleared) location.reload();
   if ("paused" in data) {
-    if (data.paused && $("paused").hidden && !document.hasFocus()) {
-      notify("Agent Chat", t("The agents paused and are waiting for you.", "에이전트들이 멈추고 당신을 기다리고 있어요."));
+    if (data.paused && !paused && !document.hasFocus()) {
+      unread += 1;
+      const text = t("The agents paused and are waiting for you.", "에이전트들이 멈추고 당신을 기다리고 있어요.");
+      window.webkit?.messageHandlers?.chat?.postMessage(
+        localStorage.getItem("notify") === "off" ? { unread } : { sender: "Agent Chat", unread, text });
     }
-    keepBottom(() => showPaused(data.paused));
-  }
-  if (data.cleared) {
-    shown.clear();
-    $("log").replaceChildren();
+    setPaused(!!data.paused);
   }
 };
 </script>

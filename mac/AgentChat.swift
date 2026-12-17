@@ -246,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc func openSettings() {
         openChat()
-        if hubReady { webView?.evaluateJavaScript("openSettings()") }
+        if hubReady { webView?.evaluateJavaScript("window.agentChat && window.agentChat.openSettings()") }
     }
 
     func setLogin(_ on: Bool) {
@@ -259,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func sendLoginState() {
-        webView?.evaluateJavaScript("setLoginState(\(SMAppService.mainApp.status == .enabled))")
+        webView?.evaluateJavaScript("window.agentChat && window.agentChat.setLogin(\(SMAppService.mainApp.status == .enabled))")
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -324,7 +324,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
         win.title = "Agent Chat"
-        win.minSize = NSSize(width: 640, height: 420)
+        // The title bar takes the window's color, so it reads as one piece with the page.
+        win.titlebarAppearsTransparent = true
+        win.backgroundColor = .windowBackgroundColor
+        // The page is laid out to fit from this size up; smaller would cut the header and the status line.
+        win.contentMinSize = NSSize(width: 480, height: 420)
         win.contentView = web
         win.isReleasedWhenClosed = false
         win.center()

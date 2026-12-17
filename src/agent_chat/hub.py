@@ -213,7 +213,7 @@ class Hub:
         for tick in itertools.count():
             if self.store.has_agent("muse") and (self.funnel_error != "" or tick % 10 == 0):
                 error = self.set_funnel(True)
-                if error != self.funnel_error:
+                if (error or "") != self.funnel_error:
                     logging.getLogger("agent_chat").warning("Muse's public address: %s", error or "on")
                 self.funnel_error = error or ""
             time.sleep(30)
