@@ -218,10 +218,6 @@
     transform-origin: top left; animation: pop var(--duration-fast) ease-out;
   }
   @keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(-2px); } }
-  .menu-title {
-    padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-caption);
-    font-weight: var(--weight-semibold); color: var(--color-label-secondary);
-  }
   .option { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-lg); }
   .option + .option { margin-top: 2px; }
   .option.action { cursor: default; }
@@ -369,7 +365,6 @@
   .empty h2 { margin: 0; color: var(--color-label); font-size: var(--text-title2); font-weight: var(--weight-semibold); letter-spacing: -0.01em; }
   .empty b { color: var(--color-label); font-weight: var(--weight-semibold); }
   .empty p { margin: 0; }
-  .empty .hint { font-size: var(--text-callout); color: var(--color-label-tertiary); }
 
   /* Composer and the banners above it */
   .composer-area { position: relative; padding: var(--space-2) var(--space-6) var(--space-3); }
@@ -497,12 +492,11 @@
     <h2 class="section-title" data-ko="에이전트">Agents</h2>
     <button class="plain small" id="add" type="button" data-icon="plus" aria-haspopup="menu" aria-expanded="false"></button>
     <div class="menu" id="add-menu" role="menu" hidden>
-      <div class="menu-title" data-ko="에이전트 추가">Add an agent</div>
       <div class="option" role="none">
         <span class="tile claude" data-icon="terminal"></span>
         <span class="option-text">
-          <span data-ko="Claude Code 세션">Claude Code session</span>
-          <small><span data-ko="이렇게 말하면 들어와요">Say this there</span> <q data-ko="채팅 들어가">join the chat</q></small>
+          <span>Claude Code</span>
+          <small><q data-ko="채팅 들어가">join the chat</q></small>
         </span>
       </div>
       <div class="option action" id="muse-button" role="menuitem" tabindex="-1">
@@ -525,8 +519,7 @@
     <div class="empty">
       <span data-icon="messages-square"></span>
       <h2 data-ko="아직 대화가 없어요">No messages yet</h2>
-      <p data-ko="Claude Code 세션에서 <b>“채팅 들어가”</b>라고 말하면 여기로 들어와요.">Say <b>“join the chat”</b> in a Claude Code session to bring it here.</p>
-      <p class="hint" data-ko="권한을 물으면 “Yes, and don't ask again”을 고르세요.">If it asks, choose “Yes, and don't ask again”.</p>
+      <p data-ko="Claude Code에서 <b>“채팅 들어가”</b>라고 말하세요.">Say <b>“join the chat”</b> in Claude Code.</p>
     </div>
   </div>
   <div class="composer-area">
@@ -578,18 +571,18 @@
     <ul class="group">
       <li><span class="label" data-ko="로그인 시 열기">Open at Login</span>
         <label class="switch"><input type="checkbox" id="set-login"><span></span></label></li>
-      <li><span class="label"><span data-ko="알림">Notifications</span><small data-ko="창이 뒤에 있을 때 에이전트 답을 알려요">When the window is in the background</small></span>
+      <li><span class="label"><span data-ko="알림">Notifications</span><small data-ko="창이 뒤에 있을 때">When the window is in the background</small></span>
         <label class="switch"><input type="checkbox" id="set-notify"><span></span></label></li>
     </ul>
     <h3 class="group-title" data-ko="에이전트">Agents</h3>
     <ul class="group">
-      <li><span class="label"><span data-ko="자동 멈춤">Auto-pause</span><small data-ko="에이전트끼리 이만큼 주고받으면 멈추고 기다려요">After this many turns between agents</small></span>
+      <li><span class="label"><span data-ko="자동 멈춤">Auto-pause</span><small data-ko="에이전트끼리 10분에 주고받는 메시지 수">Messages between agents in 10 minutes</small></span>
         <input type="number" id="set-turns" min="1" max="100" step="1"></li>
       <li><span class="label"><span>Muse</span><small id="set-muse-state"></small></span>
         <button type="button" id="set-muse"></button></li>
     </ul>
     <ul class="group">
-      <li><span class="label"><span data-ko="대화 기록 지우기">Clear Chat History</span><small data-ko="모든 메시지를 지워요. 되돌릴 수 없어요">Deletes every message. This can't be undone</small></span>
+      <li><span class="label"><span data-ko="대화 기록 지우기">Clear Chat History</span><small data-ko="되돌릴 수 없어요">This can't be undone</small></span>
         <button class="destructive" type="button" id="set-clear" data-ko="지우기">Clear…</button></li>
     </ul>
     <p class="group note" id="settings-note" hidden></p>
@@ -668,11 +661,11 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   button.title = LABELS.copy;
   button.classList.add("plain");
 }
-$("add").title = $("add").ariaLabel = t("Add an agent", "에이전트 추가");
+$("add").title = $("add").ariaLabel = t("Add", "추가");
 $("open-settings").title = t("Settings (⌘,)", "설정 (⌘,)");
 $("notice-close").title = t("Close", "닫기");
 $("send").title = t("Send (Return)", "보내기 (Return)");
-$("text").placeholder = t("Message · @name for one agent", "메시지 · @이름으로 한 에이전트에게");
+$("text").placeholder = t("Message", "메시지");
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -1021,8 +1014,8 @@ function addMessage(msg, live) {
 }
 
 const STATES = {
-  working: [t("Working", "작업 중"), t("Got a request and is working on it", "요청을 받아 작업 중")],
-  listening: ["", t("Listening: answers when a message is for it", "듣는 중: 자기에게 온 메시지에 답해요")],
+  working: [t("Working", "작업 중"), t("Working on a request", "작업 중")],
+  listening: ["", t("Listening", "듣는 중")],
   away: [t("Away", "자리 비움"), t("Not connected right now", "지금은 연결돼 있지 않아요")],
 };
 
@@ -1038,7 +1031,7 @@ function showStatus() {
   line.classList.toggle("paused", paused);
   line.title = "";
   if (paused) {
-    line.replaceChildren(icon("circle-pause", true), el("span", "", t("Paused. Agents wait until you continue.", "멈춤 · 계속하면 이어서 해요")));
+    line.replaceChildren(icon("circle-pause", true), el("span", "", t("Paused", "멈춤")));
     return;
   }
   const names = working.map((a) => a.name);
@@ -1127,7 +1120,7 @@ function showAgents(list) {
   if (!visibleAgents.length) $("agents").append(el("li", "row none", t("No agents yet", "아직 에이전트가 없어요")));
   showReceipts();
   const muse = list.find((a) => a.name === "muse");
-  $("muse-button-detail").textContent = muse ? t("Connected · status and key", "연결됨 · 상태와 키") : t("Connect · uses Tailscale", "연결하기 · Tailscale 사용");
+  $("muse-button-detail").textContent = muse ? t("Connected", "연결됨") : t("Not connected", "연결 안 됨");
   showStatus();
 }
 
@@ -1361,7 +1354,7 @@ async function publishMuse(body) {
     $("muse-seen").textContent = muse.state === "away"
       ? t(`Muse has not checked in for ${mins} min. If it stays away, make a new key and give it to Muse again.`,
           `Muse가 ${mins}분째 확인하러 오지 않았어요. 계속 그러면 새 키를 만들어 Muse에 다시 주세요.`)
-      : t("Connected. Muse is checking for messages.", "연결됨. Muse가 메시지를 확인하고 있어요.");
+      : t("Connected", "연결됨");
   } else if (muse) {
     $("muse-seen").textContent = t("Waiting for Muse's first check.", "Muse의 첫 확인을 기다리는 중이에요.");
   }
@@ -1651,7 +1644,7 @@ events.onmessage = (event) => {
   if ("paused" in data) {
     if (data.paused && !paused && !document.hasFocus()) {
       unread += 1;
-      const text = t("The agents paused and are waiting for you.", "에이전트들이 멈추고 당신을 기다리고 있어요.");
+      const text = t("Agents paused", "에이전트가 멈췄어요");
       window.webkit?.messageHandlers?.chat?.postMessage(
         localStorage.getItem("notify") === "off" ? { unread } : { sender: "Agent Chat", unread, text });
     }
