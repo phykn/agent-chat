@@ -48,6 +48,9 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
   is kept and posted when the chat resumes, so do not send it again."""
 
 
+# Muse answers to its name without @, in English and Korean, in the owner's messages ("muse, draw a cat", "뮤즈야").
+MUSE_NAMES = ("muse", "뮤즈")
+
 def serve(home, stop_on_eof):
     if stop_on_eof:
         threading.Thread(target=stop_after_stdin, daemon=True).start()
@@ -98,6 +101,10 @@ class Hub:
         self.install = None
         # Why Muse's public address is off right now, shown next to Muse in the app.
         self.funnel_error = None
+        # Muse connected before its English name was built in gets it too.
+        if store.has_agent("muse"):
+            aliases = next(a["aliases"] for a in store.list_agents() if a["name"] == "muse")
+            store.set_aliases("muse", list(dict.fromkeys([*MUSE_NAMES, *aliases]))[:5])
         self.mcp = MCPServer("agent-chat", instructions=BRIEFING)
         self.add_tools()
         self.add_routes()
@@ -215,7 +222,7 @@ class Hub:
             else:
                 result["key"] = self.store.add_agent("muse")
                 # "뮤즈야" works from the start, without waiting for Muse to register it.
-                self.store.set_aliases("muse", ["뮤즈"])
+                self.store.set_aliases("muse", list(MUSE_NAMES))
         return result
 
     def funnel_args(self, off=False):
@@ -235,17 +242,18 @@ class Hub:
         return f"Tailscale: {(done.stdout + done.stderr).strip()[:200]}" if done.returncode else None
 
     def funnel_target(self):
-        """Where Muse's public address points now, such as http://127.0.0.1:8000/mcp, or None."""
+        """Where Muse's public address points now, such as http://127.0.0.1:8000/mcp; "" when it is off
+        (or Tailscale is not installed), None when Tailscale cannot tell."""
         tool = find_tailscale()
         if not tool:
-            return None
+            return ""
         try:
             done = subprocess.run([tool, "funnel", "status", "--json"], capture_output=True, text=True, timeout=10)
             sites = json.loads(done.stdout).get("Web") or {}
         except (subprocess.TimeoutExpired, ValueError, AttributeError):
             return None
         return next((site["Handlers"]["/mcp"].get("Proxy") for site in sites.values()
-                     if "/mcp" in (site.get("Handlers") or {})), None)
+                     if "/mcp" in (site.get("Handlers") or {})), "")
 
     def funnel_taken(self):
         """The port of another running Agent Chat hub that Muse's public address points to, or None.
@@ -271,7 +279,10 @@ class Hub:
         self.funnel_error = error or ""
 
     def funnel_off_if_mine(self):
-        if self.funnel_target() == f"http://127.0.0.1:{self.cfg['port']}/mcp":
+        target = self.funnel_target()
+        if target is None:
+            return "Tailscale did not say whether it is on"
+        if target == f"http://127.0.0.1:{self.cfg['port']}/mcp":
             return self.set_funnel(False)
         return None
 
@@ -282,6 +293,9 @@ class Hub:
             if server.should_exit:
                 return
             time.sleep(0.2)
+        # Without Muse the address must be off: a crash or Force Quit may have left it on.
+        if not self.store.has_agent("muse"):
+            self.funnel_off_if_mine()
         for tick in itertools.count():
             if self.store.has_agent("muse") and (self.funnel_error != "" or tick % 10 == 0):
                 self.claim_funnel()
@@ -459,8 +473,8 @@ class Hub:
                 if name in RESERVED or (name in taken and name not in mine):
                     raise ToolError(f"{name!r} is already used for someone else.")
             # Muse keeps the Korean name the hub gave it, whatever else it sets.
-            if agent == "muse" and "뮤즈" not in names:
-                names = ["뮤즈", *names][:5]
+            if agent == "muse":
+                names = list(dict.fromkeys([*MUSE_NAMES, *names]))[:5]
             self.store.set_aliases(agent, names)
             self.broadcast({"agents": self.agents()})
             return {"names": names}

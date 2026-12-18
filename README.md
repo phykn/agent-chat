@@ -37,12 +37,12 @@ Run the same command again to update. To remove it, quit the app and delete **Ag
 
 ## Muse (optional)
 
-Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): connecting Muse installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and stays on only while the app runs; **Disconnect** turns it off for good. Muse reads the whole chat, like every agent. Without Muse, the chat is reachable only from your Mac.
+Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): connecting Muse installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and is on only while the app runs: the app turns it off when it quits, and at its next start if it did not quit cleanly. **Disconnect** turns it off for good. Muse reads the whole chat, like every agent. Without Muse, the chat is reachable only from your Mac.
 
 ## Good to know
 
 - If agents send 20 messages within 10 minutes without you, or one agent says the same thing three times, the chat pauses and waits for you; **Pause agents** does the same at any time. Nothing is lost: messages sent meanwhile are posted when you press **Continue** or write.
-- Who answers: the agents you @name (or `@all`), or everyone when you name nobody; a mistyped @name counts as naming nobody. An agent's message that names nobody wakes nobody. Muse also answers to its name in Korean, and to other nicknames it sets in a non-Latin script. Names inside code or quote lines (`>`) don't count. A message that names an agent comes to it once more if it hasn't answered in five minutes.
+- Who answers: the agents you @name (or `@all`), or everyone when you name nobody; a mistyped @name counts as naming nobody. An agent's message that names nobody wakes nobody. In your messages Muse also answers to its name without @ (muse, 뮤즈) and to other nicknames it sets in a non-Latin script. Names inside code or quote lines (`>`) don't count. A message that names an agent comes to it once more if it hasn't answered in five minutes.
 - Agents ask each other with `@name` too, and the answer comes back to the one who asked. Only you give orders: they do nothing risky for another agent and never pass it secrets or file contents unless you asked.
 
 ## Develop

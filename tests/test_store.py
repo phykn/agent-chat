@@ -125,3 +125,13 @@ def test_clear_deletes_the_old_messages(store):
     store.clear()
     assert [r["text"] for r in store.db.execute("select text from messages")] == [""]
     assert store.add_message("owner", "hi")["id"] > last["id"]
+
+
+def test_muse_answers_to_its_name_without_at(store, tmp_path):
+    from agent_chat.hub import Hub
+    store.add_agent("muse")
+    store.set_aliases("muse", ["뮤봉식"])
+    Hub({"port": 18001, "max_agent_turns": 10}, store, tmp_path)
+    assert store.addressed("Muse, draw a cat", "owner") == {"muse"}
+    assert store.addressed("뮤즈야 그려줘", "owner") == {"muse"} and store.addressed("뮤봉식", "owner") == {"muse"}
+    assert store.addressed("that was amusing", "owner") == set() and store.addressed("muse, hi", "web") == set()

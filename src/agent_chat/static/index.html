@@ -1343,8 +1343,9 @@ async function setupMuse() {
   setupTimer = setTimeout(setupMuse, 2000);
 }
 
-async function publishMuse(body) {
-  showStep("publish", t("Publishing the chat for Muse…", "Muse용으로 채팅을 공개하는 중…"));
+async function publishMuse(body, retry = false) {
+  // A retry keeps the approval link on screen instead of flashing "Publishing…".
+  if (!retry) showStep("publish", t("Publishing the chat for Muse…", "Muse용으로 채팅을 공개하는 중…"));
   $("muse-newkey").disabled = true;
   let res, data;
   try {
@@ -1362,7 +1363,7 @@ async function publishMuse(body) {
           `채팅을 공개하려면 Tailscale에서 한 번 승인이 필요해요. ${link} 을 열어 승인하세요. 끝나면 저절로 넘어가요.`)
       : t(data.error, `Tailscale이 채팅을 공개하지 못했어요. Tailscale이 켜져 있고 로그인돼 있는지 확인하세요.\n\n${data.error}`));
     // The approval happens in the browser, so try again until it is done.
-    if ($("muse").open) setupTimer = setTimeout(setupMuse, 10000);
+    if ($("muse").open) setupTimer = setTimeout(link ? () => $("muse").open && publishMuse(body, true) : setupMuse, 10000);
     return;
   }
   [...$("muse-steps").children].forEach((li) => (li.className = "done"));
