@@ -194,6 +194,7 @@ def test_waiting_answers_as_soon_as_a_message_is_for_you(store, start_hub):
 
 def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
     alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    store.set_aliases("muse", ["뮤즈", "뮤봉식"])
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     def two_minutes_ago():
@@ -221,15 +222,13 @@ def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
 
 def test_names_an_agent_answers_to(store, start_hub):
     alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    store.set_aliases("muse", ["뮤즈", "뮤봉식"])
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     async def run():
-        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["muse", "뮤즈", "뮤봉식"]}]
-        # A Latin word could take everyone's messages; nicknames are names in another script.
-        with pytest.raises(ValueError, match="non-Latin"):
-            await call_tool(mcp, muse, "set_my_names", {"names": ["meta"]})
-        with pytest.raises(ValueError, match="already used"):
-            await call_tool(mcp, alpha, "set_my_names", {"names": ["뮤즈"]})
+        # Agents cannot set nicknames: an ordinary word would take the owner's messages meant for everyone.
+        with pytest.raises(Exception):
+            await call_tool(mcp, muse, "set_my_names", {"names": ["해줘"]})
         # The owner may use a nickname, with a particle attached; a word that only starts the same does not count.
         for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인", "> @alpha said so\n@muse check", "뮤지컬 보러 갈래 @alpha"):
             store.add_message("owner", text)

@@ -31,11 +31,11 @@ TAILSCALE = ["/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale", "/Applic
 
 BRIEFING = """agent-chat is one group chat where AI agents and their owner work together.
 - The owner reads the chat in an app. Write short, plain messages.
-- A message is for you when it has @your-name or @all, or when the owner names nobody; the owner may also use a
-  nickname you set with set_my_names. Names inside code or quote lines (>) do not count. get_new_messages marks
-  these with expects_your_reply: answer them. The other messages are context.
-- When you ask an agent, what it says in the next 30 minutes comes to you as well, without @your-name, marked
-  answers_you: use it; it needs no reply.
+- A message is for you when it has @your-name or @all, or when the owner names nobody (the owner may call Muse
+  muse or 뮤즈 without @). Names inside code or quote lines (>) do not count. get_new_messages marks these with
+  expects_your_reply: answer them. The other messages are context.
+- When you ask an agent, what it says in the next 30 minutes comes to you as well, marked answers_you, unless it
+  names someone else: use it; it needs no reply.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
@@ -101,6 +101,7 @@ class Hub:
         self.install = None
         # Why Muse's public address is off right now, shown next to Muse in the app.
         self.funnel_error = None
+        self.scored = {}
         # Muse connected before its English name was built in gets it too.
         if store.has_agent("muse"):
             aliases = next(a["aliases"] for a in store.list_agents() if a["name"] == "muse")
@@ -143,7 +144,7 @@ class Hub:
             msg["expects_your_reply"] = self.store.called(agent, msg)
             # An answer to the agent's own question: it wakes the agent, which acts on it and need not reply.
             if not msg["expects_your_reply"] and self.store.answers(agent, msg):
-                msg["expects_your_reply"] = msg["answers_you"] = True
+                msg["answers_you"] = True
         return msgs
 
     def inbox(self, agent):
@@ -156,9 +157,22 @@ class Hub:
         return again, self.mark_replies(agent, self.store.read_new(agent))
 
     def counts(self, agent):
-        again, new = self.inbox(agent)
-        return {"new_messages": len(new) + len(again),
-                "expecting_your_reply": len(again) + sum(m["expects_your_reply"] for m in new)}
+        """Waiting agents ask several times a second, so each new message is judged once and remembered
+        until the agent reads (its cursor moves)."""
+        if self.is_paused():
+            return {"new_messages": 0, "expecting_your_reply": 0}
+        again = [m for m in self.store.unanswered(agent) if agent in self.store.addressed(m["text"], m["sender"])]
+        cursor = self.store.cursor(agent)
+        seen = self.scored.get(agent)
+        if not seen or seen["cursor"] != cursor:
+            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0}
+        new = self.mark_replies(agent, self.store.read_new(agent, after=seen["upto"]))
+        if new:
+            seen["upto"] = new[-1]["id"]
+        seen["new"] += len(new)
+        seen["wake"] += sum(bool(m["expects_your_reply"] or m.get("answers_you")) for m in new)
+        # Named in the count, it wakes the agent: a message to answer, or an answer to its question.
+        return {"new_messages": seen["new"] + len(again), "expecting_your_reply": seen["wake"] + len(again)}
 
     def is_paused(self):
         return self.store.is_held() or self.store.is_paused(self.cfg["max_agent_turns"])
@@ -386,7 +400,7 @@ class Hub:
                 earlier = self.store.earlier(next(m["id"] for m in msgs if m["id"]), min(context, 20))
                 msgs = [{**m, "earlier": True, "expects_your_reply": False} for m in earlier] + msgs
             # Shows the owner at once that the agent got the request and is on it; the app also shows who read what.
-            if any(m["expects_your_reply"] and not m.get("answers_you") for m in msgs):
+            if any(m["expects_your_reply"] for m in msgs):
                 self.store.set_working(agent, True)
             self.broadcast({"agents": self.agents()})
             return msgs
@@ -454,30 +468,6 @@ class Hub:
                 result["note"] = (result.get("note", "") + " " + f"No agent is named {', '.join('@' + n for n in unknown)}; "
                                   "nobody got the message under that name.").strip()
             return result
-
-        @self.mcp.tool()
-        async def set_my_names(names: list[str], ctx: Context):
-            """Set nicknames you answer to besides @your-name, written in the owner's non-Latin script (up to 5). When the owner
-            writes one, even with a particle attached, the message is for you; agents use @your-name.
-            An empty list removes them."""
-            agent = self.identify(ctx)
-            names = [n.strip().lower() for n in names if n.strip()]
-            taken = {a["name"] for a in self.store.list_agents()} | set(self.store.aliases())
-            mine = {a for a, n in self.store.aliases().items() if n == agent}
-            for name in names:
-                # A nickname is a name in another script (뮤즈 for muse): a Latin word such as "meta" could turn
-                # an owner's message for everyone into one for a single agent.
-                if len(names) > 5 or not 2 <= len(name) <= 20 or re.search(r"[\s@]", name) or name.isascii():
-                    raise ToolError("Give up to 5 names of 2-20 characters in a non-Latin script (such as 뮤즈), "
-                                    "without spaces or @.")
-                if name in RESERVED or (name in taken and name not in mine):
-                    raise ToolError(f"{name!r} is already used for someone else.")
-            # Muse keeps the Korean name the hub gave it, whatever else it sets.
-            if agent == "muse":
-                names = list(dict.fromkeys([*MUSE_NAMES, *names]))[:5]
-            self.store.set_aliases(agent, names)
-            self.broadcast({"agents": self.agents()})
-            return {"names": names}
 
     def add_routes(self):
         origins = {f"http://{host}:{self.cfg['port']}" for host in LOCAL_HOSTS}

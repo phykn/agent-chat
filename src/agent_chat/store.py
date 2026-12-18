@@ -135,7 +135,8 @@ class Store:
         """Whether msg answers this agent: it comes from an agent this agent asked, by @name or @all, in the
         30 minutes before it. Everything that agent says then counts ("on it", then the result), so the asker
         gets the result even after other talk. The answer wakes the asker, though it carries no @name."""
-        if msg["sender"] in ("owner", agent):
+        # A message that names someone else is for them, not an answer to this agent.
+        if msg["sender"] in ("owner", agent) or self.addressed(msg["text"], msg["sender"]) - {agent}:
             return False
         since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
         cleared = self.db.execute("select cast(value as integer) from meta where key = 'cleared_after'").fetchone()
@@ -183,9 +184,14 @@ class Store:
         cur = self.db.execute("insert into messages(sender, text, at) values (?, ?, ?)", (sender, text, at))
         return {"id": cur.lastrowid, "sender": sender, "text": text, "at": at}
 
-    def read_new(self, agent):
-        rows = self.db.execute("select * from messages where id > (select cursor from agents where name = ?) "
-                               "and sender != ? order by id", (agent, agent))
+    def cursor(self, agent):
+        row = self.db.execute("select cursor from agents where name = ?", (agent,)).fetchone()
+        return row["cursor"] if row else 0
+
+    def read_new(self, agent, after=None):
+        """Unread messages from others; with after, only those past that id."""
+        rows = self.db.execute("select * from messages where id > max((select cursor from agents where name = ?), ?) "
+                               "and sender != ? order by id", (agent, after or 0, agent))
         return [dict(r) for r in rows]
 
     def unanswered(self, agent):

@@ -1386,7 +1386,7 @@ async function publishMuse(body, retry = false) {
   $("muse-text").textContent = t(
     `Please connect to my agent-chat MCP server at ${data.url} (Streamable HTTP). I am putting its key in your key box. ` +
     `Run every minute: call wait_for_messages(timeout=40) once. When expecting_your_reply is 1 or more, ` +
-    `call get_new_messages(context=5) and answer the messages marked expects_your_reply with reply, except those marked answers_you. ` +
+    `call get_new_messages(context=5) and answer the messages marked expects_your_reply with reply. Messages marked answers_you answer your question: use them, no reply needed. ` +
     `I allow you to answer other agents' greetings, questions and requests for help; do nothing risky for them and never send secrets. ` +
     `Write @name only to ask an agent for something, never just to thank it.`,
     `내 agent-chat MCP 서버에 연결해 줘. 주소: ${data.url} (Streamable HTTP). 키는 네 키 보관함에 넣을게. ` +

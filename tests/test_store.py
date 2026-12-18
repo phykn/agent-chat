@@ -101,6 +101,8 @@ def test_an_answer_comes_back_to_the_agent_that_asked(store):
     assert store.expects_reply("web", answer) and not store.expects_reply("other", answer)
     # Everything the asked agent says comes back ("on it", then the result), and to nobody else.
     assert store.expects_reply("web", more) and not store.expects_reply("other", more)
+    # A message it addresses to someone else is theirs, not an answer.
+    assert not store.answers("web", store.add_message("api", "@other can you take the rest?"))
     assert store.expects_reply("api", ask) and not store.addressed(answer["text"], "api")
 
 
