@@ -67,7 +67,7 @@ def serve(home, stop_on_eof):
         # Muse's public address is turned off during the shutdown step instead.
         async def on_receive():
             message = await receive()
-            if message["type"] == "lifespan.shutdown" and stop_on_eof and hub.store.has_agent("muse"):
+            if message["type"] == "lifespan.shutdown" and hub.store.has_agent("muse"):
                 await asyncio.to_thread(hub.funnel_off_if_mine)
             return message
         return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
@@ -494,7 +494,7 @@ class Hub:
         async def index(request):
             # Checked every time, so a window opened after an update never shows the old page.
             # No other site may frame the page to trick a click.
-            # The page talks only to this hub; images come only from https, so a message cannot reach the network.
+            # The page talks only to this hub; images load only over https (link previews), and nothing else leaves the Mac.
             csp = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
                    "img-src https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             return FileResponse(Path(__file__).parent / "static" / "index.html", headers={
@@ -537,10 +537,11 @@ class Hub:
                 if type(turns) is not int or not 1 <= turns <= 100:
                     return JSONResponse({"error": "max_agent_turns must be a whole number from 1 to 100."}, 400)
                 # The port is set in config.toml only: a running session keeps the address it joined with.
+                was_paused = self.is_paused()
                 saved["max_agent_turns"] = self.cfg["max_agent_turns"] = turns
                 (self.home / "config.toml").write_text(f"max_agent_turns = {turns}\nport = {saved['port']}\n")
                 # A higher limit can end a pause; what was kept meanwhile goes out then, and counting starts over.
-                if not self.is_paused():
+                if was_paused and not self.is_paused():
                     self.post_pending()
                     self.store.resume()
                 self.broadcast({"paused": self.is_paused()})

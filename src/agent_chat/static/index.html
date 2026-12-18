@@ -848,7 +848,8 @@ function inQuoted(text, at) {
 
 // One wording for Muse's state, in the + menu and in Settings.
 function museState(muse) {
-  return muse ? (muse.note ? t("Offline", "끊김") : muse.state === "away" ? t("Away", "자리 비움") : t("Connected", "연결됨"))
+  return muse ? (muse.note ? t("Offline", "끊김") : !muse.seen ? t("Waiting for Muse", "Muse 기다리는 중")
+    : muse.state === "away" ? t("Away", "자리 비움") : t("Connected", "연결됨"))
     : t("Not connected", "연결 안 됨");
 }
 

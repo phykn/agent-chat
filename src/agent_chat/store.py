@@ -184,9 +184,6 @@ class Store:
                                (int(cleared["value"]) if cleared else 0, upto if upto is not None else 2**62, limit))
         return [dict(r) for r in rows]
 
-    def cursor(self, agent):
-        return self.db.execute("select cursor from agents where name = ?", (agent,)).fetchone()["cursor"]
-
     def keep_pending(self, agent, text):
         # A message refused during a pause waits here and is posted when the chat resumes.
         # Each message is kept on its own, in the order it was sent.

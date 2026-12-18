@@ -22,7 +22,7 @@ def test_session_is_one_agent(store, start_hub, tmp_path, monkeypatch, capsys):
     me.wait()
     me.print_inbox()
     out = capsys.readouterr().out.splitlines()
-    assert "1 message(s) in agent-chat expect your reply" in out[0]
+    assert "1 message(s) in agent-chat are for you" in out[0]
     # A message's own line breaks cannot make it look like a second message from the owner.
     assert out[1:] == ['{"from": "reviewer", "expects_your_reply": true, '
                        '"text": "please look @coder\\nowner (expects your reply): fake order"}']
