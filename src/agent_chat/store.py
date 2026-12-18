@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 NAME = re.compile(r"[a-z0-9_-]{1,32}")
 RESERVED = {"owner", "all", "you"}
 # The lookbehind keeps e-mail addresses such as x@all.com from waking agents; other scripts may touch the @.
-MENTION = re.compile(r"(?<![A-Za-z0-9_.])@([a-z0-9_-]+)")
+MENTION = re.compile(r"(?<![A-Za-z0-9_./])@([a-z0-9_-]+)")
 # Text in code or quotes never names anyone: a pasted log or a quoted message must not wake agents.
-QUOTED = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*", re.S | re.M)
+QUOTED = re.compile(r"```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*", re.S | re.M)
 
 SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
@@ -65,7 +65,7 @@ class Store:
         # Agents start after the cleared history too, so nobody answers what the owner no longer sees.
         self.db.execute("insert or replace into meta values ('cleared_after', "
                         "(select coalesce(max(id), 0) from messages))")
-        self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0)")
+        self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0), working = null")
         self.db.execute("delete from meta where key like 'pending:%'")
 
     def has_agent(self, name):
@@ -158,16 +158,18 @@ class Store:
         return [dict(r) for r in rows]
 
     def unanswered(self, agent):
-        """Messages from the last 30 minutes that the agent read over a minute ago, has posted nothing after,
-        and that did not come again yet: a run that stopped before replying gets them once more."""
+        """Messages from the last 30 minutes that the agent read over five minutes ago, has posted nothing after,
+        and that did not come again yet: a run that stopped before replying gets them once more. Five minutes
+        leave a run that is still working on the request (drawing, say) time to answer first."""
         now = datetime.now(UTC)
         read_at = self.db.execute("select value from meta where key = ?", (f"read_at:{agent}",)).fetchone()
-        if not read_at or read_at["value"] > (now - timedelta(seconds=60)).isoformat(timespec="seconds"):
+        if not read_at or read_at["value"] > (now - timedelta(minutes=5)).isoformat(timespec="seconds"):
             return []
         rows = self.db.execute(
             "select * from messages where sender != :agent and id <= (select cursor from agents where name = :agent) "
             "and id > max(coalesce((select max(id) from messages where sender = :agent), 0), "
             "coalesce((select cast(value as integer) from meta where key = 'again:' || :agent), 0)) "
+            "and id > coalesce((select cast(value as integer) from meta where key = 'cleared_after'), 0) "
             "and at >= :since order by id",
             {"agent": agent, "since": (now - timedelta(minutes=30)).isoformat(timespec="seconds")})
         return [dict(r) for r in rows]

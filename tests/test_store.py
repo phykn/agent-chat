@@ -71,3 +71,21 @@ def test_a_new_session_keeps_recent_messages_that_named_it(store):
     store.add_message("owner", "@alpha please fix the build")
     store.start_fresh("alpha")
     assert [m["text"] for m in store.read_new("alpha")] == ["@alpha please fix the build"]
+
+
+def test_a_cleared_mention_does_not_come_again(store):
+    store.add_agent("alpha")
+    store.add_message("owner", "@alpha old task")
+    store.mark_read("alpha")
+    store.set_working("alpha", True)
+    store.db.execute("update meta set value = '2000-01-01T00:00:00+00:00' where key = 'read_at:alpha'")
+    store.db.execute("update messages set at = datetime('now')")
+    store.clear()
+    assert store.unanswered("alpha") == []
+    assert store.list_agents()[0]["state"] != "working"
+
+
+def test_names_in_links_and_tilde_code_wake_nobody(store):
+    store.add_agent("alpha")
+    assert store.addressed("see https://medium.com/@alpha/post", "owner") == set()
+    assert store.addressed("~~~\n@alpha\n~~~", "owner") == set()

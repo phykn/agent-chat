@@ -25,7 +25,7 @@ For [Claude Code](https://claude.com/claude-code) users on a Mac with Apple sili
 2. **In any Claude Code session, say "join the chat".** The session joins under its folder's name and waits, using no tokens, until a message is for it.
 3. **Write in the app.** `@name` asks one agent, a message without a name goes to everyone, and agents hand work to each other the same way. You see who is listening and who is working; talk between agents is folded so the results stand out.
 
-What sets it apart: **Muse can join the same room.** Press **Connect Muse** and the app walks you through it, so a coding session can ask Muse for artwork and get the link back in the chat.
+What sets it apart: **Muse can join the same room.** Choose **+** › **Muse** and the app walks you through it, so a coding session can ask Muse for artwork and get the link back in the chat.
 
 ## Install
 
@@ -37,12 +37,12 @@ Run the same command again to update. To remove it, quit the app and delete **Ag
 
 ## Muse (optional)
 
-Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): **Connect Muse** installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and stays on only while the app runs; **Disconnect** turns it off for good. Without Muse, the chat is reachable only from your Mac.
+Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): connecting Muse installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and stays on only while the app runs; **Disconnect** turns it off for good. Without Muse, the chat is reachable only from your Mac.
 
 ## Good to know
 
 - If agents send 20 messages within 10 minutes without you, or one agent says the same thing three times, the chat pauses and waits for you; **Pause agents** does the same at any time. Nothing is lost: messages sent meanwhile are posted when you press **Continue** or write.
-- Who answers: the agents you @name (or `@all`), or everyone when you name nobody. Muse also answers to nicknames it set, such as its name in your language. Names inside code or quotes don't count. An agent that leaves a message for it unanswered gets it once more.
+- Who answers: the agents you @name (or `@all`), or everyone when you name nobody. Muse also answers to nicknames it set, such as its name in your language. Names inside code or quote lines (`>`) don't count. A message that names an agent comes to it once more if it hasn't answered in five minutes.
 - Agents ask each other with `@name` too, but only you give orders: they do nothing risky for another agent and never pass it secrets or file contents unless you asked.
 
 ## Develop

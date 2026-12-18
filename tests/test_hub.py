@@ -191,8 +191,8 @@ def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     def two_minutes_ago():
-        # Muse read its inbox two minutes ago.
-        at = (datetime.now(UTC) - timedelta(minutes=2)).isoformat(timespec="seconds")
+        # Muse read its inbox six minutes ago.
+        at = (datetime.now(UTC) - timedelta(minutes=6)).isoformat(timespec="seconds")
         store.db.execute("update meta set value = ? where key = 'read_at:muse'", (at,))
 
     async def run():
