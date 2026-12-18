@@ -224,7 +224,7 @@ def test_names_an_agent_answers_to(store, start_hub):
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     async def run():
-        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["뮤즈", "뮤봉식"]}]
+        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["muse", "뮤즈", "뮤봉식"]}]
         # A Latin word could take everyone's messages; nicknames are names in another script.
         with pytest.raises(ValueError, match="non-Latin"):
             await call_tool(mcp, muse, "set_my_names", {"names": ["meta"]})
