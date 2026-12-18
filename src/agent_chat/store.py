@@ -28,6 +28,8 @@ class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        # Deleted messages (Clear Chat History) are overwritten on disk, not just unlinked.
+        self.db.execute("pragma secure_delete = on")
         self.db.executescript(SCHEMA)
         # Keeps the chat and keys of a hub created before these columns existed.
         columns = [r["name"] for r in self.db.execute("pragma table_info(agents)")]
@@ -64,6 +66,9 @@ class Store:
         self.db.execute("insert or replace into meta values ('cleared_after', "
                         "(select coalesce(max(id), 0) from messages))")
         self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0), working = null")
+        # The old messages are really deleted. The newest row stays, emptied, so ids keep counting upward.
+        self.db.execute("delete from messages where id < (select max(id) from messages)")
+        self.db.execute("update messages set text = '' where id = (select max(id) from messages)")
         # Messages kept during a pause stay kept: agents were told they will be posted.
         # A pause from the old history ends with it.
         self.db.execute("insert or replace into meta values ('resumed_after', coalesce((select max(id) from messages), 0))")
@@ -82,13 +87,19 @@ class Store:
                         (now.isoformat(timespec="seconds"), name,
                          (now - timedelta(seconds=30)).isoformat(timespec="seconds")))
 
-    def set_working(self, name, working, older_than=None):
-        """Returns whether the state changed. With older_than, ends working only once it is that old."""
-        now = datetime.now(UTC)
-        value = now.isoformat(timespec="seconds") if working else None
-        before = (now - older_than).isoformat(timespec="seconds") if older_than else "9999"
-        return self.db.execute("update agents set working = ? where name = ? and working is not ? "
-                               "and (working is null or working <= ?)", (value, name, value, before)).rowcount > 0
+    def set_working(self, name, working):
+        """Returns whether the state changed."""
+        value = datetime.now(UTC).isoformat(timespec="seconds") if working else None
+        return self.db.execute("update agents set working = ? where name = ? and working is not ?",
+                               (value, name, value)).rowcount > 0
+
+    def end_working_if_done(self, name, older_than):
+        """Ends working once the agent has posted since it began, or once it is older_than old.
+        Returns whether the state changed."""
+        before = (datetime.now(UTC) - older_than).isoformat(timespec="seconds")
+        return self.db.execute("update agents set working = null where name = ? and working is not null and "
+                               "(working <= ? or exists(select 1 from messages where sender = agents.name "
+                               "and at >= agents.working))", (name, before)).rowcount > 0
 
     def set_aliases(self, name, aliases):
         self.db.execute("update agents set aliases = ? where name = ?", (" ".join(aliases) or None, name))

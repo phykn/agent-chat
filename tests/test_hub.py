@@ -42,7 +42,11 @@ def test_agents_talk_over_mcp(store, start_hub):
                         headers={"Origin": f"http://127.0.0.1:{port}"}).status_code == 200
         chat = web.get("/api/chat").json()
         assert [a["name"] for a in chat["agents"]] == ["alpha", "beta"] and not chat["paused"]
-        assert [a["state"] for a in chat["agents"]] == ["listening", "listening"]
+        # An agent that replied stays working until it polls again: a reply may be just "on it".
+        assert [a["state"] for a in chat["agents"]] == ["listening", "working"]
+        for key in (alpha, beta):
+            asyncio.run(call_tool(mcp, key, "check_messages"))
+        assert [a["state"] for a in web.get("/api/chat").json()["agents"]] == ["listening", "listening"]
         origin = {"Origin": f"http://127.0.0.1:{port}"}
         assert web.post("/api/pause", json={}, headers=origin).status_code == 200
         assert web.get("/api/chat").json()["paused"]

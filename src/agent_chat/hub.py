@@ -166,7 +166,8 @@ class Hub:
             # The owner's next message clears Pause, like a pause after a burst.
             self.store.hold(False)
         else:
-            self.store.set_working(sender, False)
+            # A post such as "on it" does not end working: the agent is still busy until it polls again.
+            self.store.mark_seen(sender)
         self.broadcast({"message": msg, "paused": self.is_paused(), "agents": self.agents()})
         return msg
 
@@ -390,9 +391,9 @@ class Hub:
             """Counts like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
             then answers at once. Unlike check_messages, it leaves you shown as working until you reply. Use it instead of polling check_messages to answer within a second or two."""
             agent = self.identify(ctx)
-            # A remote agent may wait in a new run while an earlier run still works, so only a reply ends working,
-            # or five minutes: a request it chose not to answer ("thanks") must not spin for half an hour.
-            if self.store.set_working(agent, False, older_than=timedelta(minutes=5)):
+            # A remote agent may wait in a new run while an earlier run still works, so working ends only once it
+            # has posted, or after five minutes: a request it chose not to answer ("thanks") must not spin for long.
+            if self.store.end_working_if_done(agent, timedelta(minutes=5)):
                 self.broadcast({"agents": self.agents()})
             deadline = time.monotonic() + min(max(timeout, 1), 50)
             while True:

@@ -116,3 +116,12 @@ def test_an_answer_finds_its_asker_after_other_talk(store):
     store.add_message("a", "@all who has the file?")
     mine = store.add_message("c", "I do")
     assert store.expects_reply("a", mine)
+
+
+def test_clear_deletes_the_old_messages(store):
+    store.add_agent("web")
+    store.add_message("owner", "secret 1234")
+    last = store.add_message("web", "noted")
+    store.clear()
+    assert [r["text"] for r in store.db.execute("select text from messages")] == [""]
+    assert store.add_message("owner", "hi")["id"] > last["id"]
