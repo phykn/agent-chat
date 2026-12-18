@@ -218,19 +218,20 @@ def test_names_an_agent_answers_to(store, start_hub):
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     async def run():
-        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식", "bong"]}) == [{"names": ["뮤즈", "뮤봉식", "bong"]}]
+        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["뮤즈", "뮤봉식"]}]
+        # A Latin word could take everyone's messages; nicknames are names in another script.
+        with pytest.raises(ValueError, match="non-Latin"):
+            await call_tool(mcp, muse, "set_my_names", {"names": ["meta"]})
         with pytest.raises(ValueError, match="already used"):
             await call_tool(mcp, alpha, "set_my_names", {"names": ["뮤즈"]})
-        with pytest.raises(ValueError, match="nickname"):
-            store.add_agent("bong")
         # The owner may use a nickname, with a particle attached; a word that only starts the same does not count.
-        for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인", "bong, hi", "> @alpha said so\n@muse check", "뮤지컬 보러 갈래 bongo @alpha"):
+        for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인", "> @alpha said so\n@muse check", "뮤지컬 보러 갈래 @alpha"):
             store.add_message("owner", text)
         # Agents write @name; a nickname in passing, or a name in code or a quote, wakes nobody.
         for text in ("뮤즈가 만든 그림 좋다", "see `@muse` in the log", "```\n@muse\n```", "> @muse said hi"):
             await call_tool(mcp, alpha, "reply", {"text": text})
         msgs = await call_tool(mcp, muse, "get_new_messages")
-        assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, True, False, False, False, False, False]
+        assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, False, False, False, False, False]
         # A typo reaches nobody, and the sender hears so at once.
         [sent] = await call_tool(mcp, alpha, "reply", {"text": "@muze are you there?"})
         assert "@muze" in sent["note"]

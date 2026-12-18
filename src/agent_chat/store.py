@@ -40,8 +40,6 @@ class Store:
             raise ValueError(f"Invalid name {name!r}: use 1-32 of a-z 0-9 _ -, not 'owner', 'all' or 'you'.")
         if self.has_agent(name):
             raise ValueError(f"Agent {name!r} already exists.")
-        if name in self.aliases():
-            raise ValueError(f"{name!r} is another agent's nickname. Pick another name.")
         key = "ac_" + secrets.token_urlsafe(32)
         # A new agent starts after the existing history.
         try:
@@ -66,7 +64,7 @@ class Store:
         self.db.execute("insert or replace into meta values ('cleared_after', "
                         "(select coalesce(max(id), 0) from messages))")
         self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0), working = null")
-        self.db.execute("delete from meta where key like 'pending:%'")
+        # Messages kept during a pause stay kept: agents were told they will be posted.
         # A pause from the old history ends with it.
         self.db.execute("insert or replace into meta values ('resumed_after', coalesce((select max(id) from messages), 0))")
 
@@ -129,7 +127,8 @@ class Store:
         # Messages the sender posted since the asker's last 30 minutes, newest first: the answer is the first one.
         before = self.db.execute("select id from messages where sender = ? and id < ? and at >= ? order by id desc limit 1",
                                  (msg["sender"], msg["id"], since)).fetchone()
-        after = before["id"] if before else 0
+        cleared = self.db.execute("select cast(value as integer) from meta where key = 'cleared_after'").fetchone()
+        after = max(before["id"] if before else 0, cleared[0] if cleared else 0)
         for asked in self.db.execute("select text from messages where sender = ? and id > ? and id < ? and at >= ?",
                                      (agent, after, msg["id"], since)):
             names = self.addressed(asked["text"], agent)

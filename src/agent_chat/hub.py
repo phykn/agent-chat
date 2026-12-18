@@ -374,8 +374,8 @@ class Hub:
 
         @self.mcp.tool()
         async def wait_for_messages(ctx: Context, timeout: int = 40):
-            """Like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
-            then answers at once. Use it instead of polling check_messages to answer within a second or two."""
+            """Counts like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
+            then answers at once. Unlike check_messages, it leaves you shown as working until you reply. Use it instead of polling check_messages to answer within a second or two."""
             agent = self.identify(ctx)
             # A remote agent may wait in a new run while an earlier run still works, so only a reply ends working.
             deadline = time.monotonic() + min(max(timeout, 1), 50)
@@ -426,7 +426,7 @@ class Hub:
 
         @self.mcp.tool()
         async def set_my_names(names: list[str], ctx: Context):
-            """Set nicknames you answer to besides @your-name, in any language (up to 5, no spaces). When the owner
+            """Set nicknames you answer to besides @your-name, written in the owner's non-Latin script (up to 5). When the owner
             writes one, even with a particle attached, the message is for you; agents use @your-name.
             An empty list removes them."""
             agent = self.identify(ctx)
@@ -434,8 +434,11 @@ class Hub:
             taken = {a["name"] for a in self.store.list_agents()} | set(self.store.aliases())
             mine = {a for a, n in self.store.aliases().items() if n == agent}
             for name in names:
-                if len(names) > 5 or not 2 <= len(name) <= 20 or re.search(r"[\s@]", name):
-                    raise ToolError("Give up to 5 names of 2-20 characters, without spaces or @.")
+                # A nickname is a name in another script (뮤즈 for muse): a Latin word such as "meta" could turn
+                # an owner's message for everyone into one for a single agent.
+                if len(names) > 5 or not 2 <= len(name) <= 20 or re.search(r"[\s@]", name) or name.isascii():
+                    raise ToolError("Give up to 5 names of 2-20 characters in a non-Latin script (such as 뮤즈), "
+                                    "without spaces or @.")
                 if name in RESERVED or (name in taken and name not in mine):
                     raise ToolError(f"{name!r} is already used for someone else.")
             self.store.set_aliases(agent, names)
@@ -512,9 +515,10 @@ class Hub:
                 # The port is set in config.toml only: a running session keeps the address it joined with.
                 saved["max_agent_turns"] = self.cfg["max_agent_turns"] = turns
                 (self.home / "config.toml").write_text(f"max_agent_turns = {turns}\nport = {saved['port']}\n")
-                # A higher limit can end a pause; what was kept meanwhile goes out then.
+                # A higher limit can end a pause; what was kept meanwhile goes out then, and counting starts over.
                 if not self.is_paused():
                     self.post_pending()
+                    self.store.resume()
                 self.broadcast({"paused": self.is_paused()})
             return JSONResponse({"max_agent_turns": saved["max_agent_turns"]})
 

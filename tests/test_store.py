@@ -60,7 +60,8 @@ def test_clearing_the_chat_clears_what_agents_have_not_read(store):
     store.add_message("owner", "@alpha old task")
     store.keep_pending("alpha", "kept during a pause")
     store.clear()
-    assert store.read_new("alpha") == [] and store.take_pending() == []
+    # Agents were told a kept message will be posted, so it outlives the clear.
+    assert store.read_new("alpha") == [] and store.take_pending() == [("alpha", "kept during a pause")]
 
 
 def test_a_new_session_keeps_recent_messages_that_named_it(store):
