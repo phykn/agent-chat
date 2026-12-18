@@ -51,8 +51,8 @@ async def call_tool(url, key, tool, args=None):
 
 def busy_names(store):
     # A joined session is either waiting (it calls every few seconds) or marked working, so a name that is
-    # neither for 15 minutes belongs to a session that is gone and is free again.
-    since = (datetime.now(UTC) - timedelta(minutes=15)).isoformat(timespec="seconds")
+    # neither for two minutes, the time after which the app shows it away, belongs to a session that is gone.
+    since = (datetime.now(UTC) - timedelta(minutes=2)).isoformat(timespec="seconds")
     # A session on a long task is working until it replies; after 30 minutes without a word it counts as gone.
     working = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
     busy = {r[0] for r in store.db.execute("select name from agents where working >= ? or seen >= ?", (working, since))}

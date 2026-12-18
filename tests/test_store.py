@@ -101,3 +101,17 @@ def test_an_answer_comes_back_to_the_agent_that_asked(store):
     # Only the first message after the question is the answer, and the answer comes only once.
     assert not store.expects_reply("web", more)
     assert store.expects_reply("api", ask) and not store.addressed(answer["text"], "api")
+
+
+def test_an_answer_finds_its_asker_after_other_talk(store):
+    for name in ("a", "muse", "c"):
+        store.add_agent(name)
+    store.add_message("a", "@muse draw a logo")
+    store.add_message("owner", "@a meanwhile fix the typo")
+    store.add_message("a", "Fixed.")
+    logo = store.add_message("muse", "Here is the logo")
+    assert store.expects_reply("a", logo)
+    # Asking everyone brings back whoever answers.
+    store.add_message("a", "@all who has the file?")
+    mine = store.add_message("c", "I do")
+    assert store.expects_reply("a", mine)

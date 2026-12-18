@@ -119,16 +119,21 @@ class Store:
                 or self.answers(agent, msg))
 
     def answers(self, agent, msg):
-        """Whether msg is the first message from an agent that this agent asked in its latest message before it:
-        the answer wakes the asker, though it carries no @name."""
+        """Whether msg is an answer to this agent: the first message from an agent that this agent asked
+        (by @name or @all) in the last 30 minutes. The answer wakes the asker, though it carries no @name."""
         if msg["sender"] in ("owner", agent):
             return False
-        asked = self.db.execute("select * from messages where sender = ? and id < ? order by id desc limit 1",
-                                (agent, msg["id"])).fetchone()
-        if not asked or msg["sender"] not in self.addressed(asked["text"], agent):
-            return False
-        return self.db.execute("select 1 from messages where sender = ? and id > ? and id < ?",
-                               (msg["sender"], asked["id"], msg["id"])).fetchone() is None
+        since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
+        # Messages the sender posted since the asker's last 30 minutes, newest first: the answer is the first one.
+        before = self.db.execute("select id from messages where sender = ? and id < ? and at >= ? order by id desc limit 1",
+                                 (msg["sender"], msg["id"], since)).fetchone()
+        after = before["id"] if before else 0
+        for asked in self.db.execute("select text from messages where sender = ? and id > ? and id < ? and at >= ?",
+                                     (agent, after, msg["id"], since)):
+            names = self.addressed(asked["text"], agent)
+            if msg["sender"] in names or "all" in names:
+                return True
+        return False
 
     def list_agents(self):
         now = datetime.now(UTC)

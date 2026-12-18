@@ -373,8 +373,7 @@ class Hub:
             """Like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
             then answers at once. Use it instead of polling check_messages to answer within a second or two."""
             agent = self.identify(ctx)
-            if self.store.set_working(agent, False):
-                self.broadcast({"agents": self.agents()})
+            # A remote agent may wait in a new run while an earlier run still works, so only a reply ends working.
             deadline = time.monotonic() + min(max(timeout, 1), 50)
             while True:
                 # A plain check every half second; the database is local, so this costs next to nothing.
