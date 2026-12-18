@@ -211,8 +211,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func addMenus() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right",
-                                           accessibilityDescription: "Agent Chat")
+        // The app's own symbol (drawn by Muse), as a template so it follows the menu bar's light or dark look.
+        let symbol = Bundle.main.image(forResource: "MenuIcon")
+        symbol?.isTemplate = true
+        symbol?.size = NSSize(width: 18, height: 18)
+        symbol?.accessibilityDescription = "Agent Chat"
+        statusItem.button?.image = symbol
         let menu = NSMenu()
         // Three plain items: one word each, no pictures, no divider.
         for (title, action, key) in [(t("Chat", "채팅"), #selector(openChat), "o"),

@@ -7,7 +7,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$res/agent-chat"
 cp mac/Info.plist "$app/Contents/"
 # The app icon was drawn by Muse.
-cp mac/AppIcon.icns "$res/"
+cp mac/AppIcon.icns mac/MenuIcon.png mac/MenuIcon@2x.png "$res/"
 # The app installs the CLI and the Claude Code skill from these, so users need no terminal.
 cp -R pyproject.toml src "$res/agent-chat/"
 # Installs exactly the tested dependency versions, not whatever is newest on the day.
