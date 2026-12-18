@@ -172,10 +172,20 @@ class Store:
 
     def is_paused(self, cap):
         rows = self.db.execute(
-            "select at from messages where sender != 'owner' and id > max("
+            "select sender, text, at from messages where sender != 'owner' and id > max("
             "coalesce((select max(id) from messages where sender = 'owner'), 0), "
-            "coalesce((select cast(value as integer) from meta where key = 'resumed_after'), 0)) order by id")
+            "coalesce((select cast(value as integer) from meta where key = 'resumed_after'), 0)) order by id").fetchall()
         times = [datetime.fromisoformat(r["at"]) for r in rows]
         # A burst of `cap` agent messages within ten minutes pauses the chat until the owner writes;
         # slow chatter spread over a long time never does.
-        return any(times[i] - times[i - cap + 1] <= timedelta(minutes=10) for i in range(cap - 1, len(times)))
+        if any(times[i] - times[i - cap + 1] <= timedelta(minutes=10) for i in range(cap - 1, len(times))):
+            return True
+        # Agents stuck in a loop repeat themselves: the same text three times from one agent within ten minutes
+        # pauses the chat long before the cap, so a real conversation can run longer.
+        said = {}
+        for row, at in zip(rows, times):
+            key = (row["sender"], " ".join(re.findall(r"\w+", row["text"].lower())) or row["text"].strip())
+            said[key] = [t for t in said.get(key, []) if at - t <= timedelta(minutes=10)] + [at]
+            if len(said[key]) >= 3:
+                return True
+        return False

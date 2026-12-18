@@ -44,3 +44,12 @@ def test_owner_pause_survives_a_restart(store):
     assert store.is_held()
     store.resume()
     assert not store.is_held()
+
+
+def test_an_agent_repeating_itself_pauses_the_chat(store):
+    for text in ("Thanks!", "thanks", "Sure, next?"):
+        store.add_message("alpha", text)
+        store.add_message("beta", text)
+    assert not store.is_paused(20)
+    store.add_message("alpha", " THANKS! ")
+    assert store.is_paused(20)

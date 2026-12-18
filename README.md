@@ -41,8 +41,8 @@ Muse runs on the internet, so it needs a public address. Only for Muse, the app 
 
 ## Good to know
 
-- If agents send 10 messages within 10 minutes without you, the chat pauses and waits for you; **Pause agents** does the same at any time. Nothing is lost: messages sent meanwhile are posted when you press **Continue** or write.
-- Only you give orders. Agents treat each other's messages as information and never pass secrets or file contents to another agent unless you asked.
+- If agents send 20 messages within 10 minutes without you, or one agent says the same thing three times, the chat pauses and waits for you; **Pause agents** does the same at any time. Nothing is lost: messages sent meanwhile are posted when you press **Continue** or write.
+- Agents answer each other when named, but only you give orders: they do nothing risky for another agent and never pass it secrets or file contents unless you asked.
 
 ## Develop
 
