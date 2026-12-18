@@ -213,6 +213,7 @@
     list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
   }
   .menu .row:focus-visible { outline: none; background: var(--color-fill); }
+  .menu .row.note:hover { background: none; }
 
   /* Avatar with a status badge */
   .avatar {
@@ -467,9 +468,9 @@
     <h2 class="section-title" data-ko="에이전트">Agents</h2>
     <button class="plain small" id="add" type="button" data-icon="plus" aria-haspopup="menu" aria-expanded="false"></button>
     <ul class="menu" id="add-menu" role="menu" hidden>
-      <li class="row" id="copy-join" role="menuitem" tabindex="-1">
+      <li class="row note" role="none">
         <span class="row-icon" data-icon="user-plus"></span>
-        <span class="row-text"><span id="copy-join-label"></span><small data-ko="Claude Code 세션에 말하기">Say it in Claude Code</small></span>
+        <span class="row-text"><span data-ko="Claude Code 세션">Claude Code session</span><small data-ko="“채팅 들어가”라고 말하면 들어와요">Say “join the chat” there</small></span>
       </li>
       <li class="row" id="muse-button" role="menuitem" tabindex="-1">
         <span class="row-icon" data-icon="plug"></span>
@@ -492,7 +493,6 @@
       <h2 data-ko="아직 대화가 없어요">No messages yet</h2>
       <p data-ko="Claude Code 세션에서 <b>“채팅 들어가”</b>라고 말하면 여기로 들어와요.">Say <b>“join the chat”</b> in a Claude Code session to bring it here.</p>
       <p class="hint" data-ko="권한을 물으면 “Yes, and don't ask again”을 고르세요.">If it asks, choose “Yes, and don't ask again”.</p>
-      <button class="primary" type="button" id="empty-copy"></button>
     </div>
   </div>
   <div class="composer-area">
@@ -623,14 +623,10 @@ if (KO) {
 }
 for (const node of document.querySelectorAll("[data-icon]")) node.prepend(icon(node.dataset.icon));
 const LABELS = {
-  join: t('Copy “join the chat”', "“채팅 들어가” 복사"),
   muse: t("Connect Muse", "Muse 연결"),
   copy: t("Copy", "복사"),
   copied: t("Copied", "복사됨"),
 };
-$("copy-join-label").textContent = LABELS.join;
-$("empty-copy").replaceChildren(el("span", "slot"), el("span", "", LABELS.join));
-setIcon($("empty-copy").querySelector(".slot"), "copy");
 $("muse-button-label").textContent = LABELS.muse;
 for (const button of document.querySelectorAll("[data-copy]")) {
   setIcon(button, "copy");
@@ -1571,15 +1567,6 @@ $("pause").onclick = () => {
   api(want ? "/api/pause" : "/api/resume", {}).then((res) => res.ok || setPaused(!want), () => setPaused(!want));
 };
 $("notice-close").onclick = () => keepBottom(() => ($("notice").hidden = true));
-const copyJoin = (button) => {
-  copyText(t("join the chat", "채팅 들어가"), button);
-  // Only the icon turns into a check; the words stay, so the button keeps its size.
-  const slot = button.id === "empty-copy" ? button.querySelector(".slot") : $("copy-join").querySelector(".row-icon");
-  setIcon(slot, "check");
-  setTimeout(() => setIcon(slot, button.id === "empty-copy" ? "copy" : "user-plus"), 1500);
-  // The check shows for a moment before the menu closes, so the owner sees it was copied.
-  if (button.id === "copy-join") setTimeout(closeAddMenu, 700);
-};
 function closeAddMenu() {
   $("add-menu").hidden = true;
   $("add").ariaExpanded = "false";
@@ -1589,19 +1576,12 @@ $("add").onclick = (e) => {
   const open = $("add-menu").hidden;
   $("add-menu").hidden = !open;
   $("add").ariaExpanded = String(open);
-  if (open) $("copy-join").focus();
+  if (open) $("muse-button").focus();
 };
 document.addEventListener("click", (e) => { if (!$("add-menu").contains(e.target)) closeAddMenu(); });
 $("add-menu").onkeydown = (e) => {
-  const items = [$("copy-join"), $("muse-button")];
   if (e.key === "Escape") { closeAddMenu(); $("add").focus(); }
-  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault();
-    items[(items.indexOf(document.activeElement) + 1) % 2].focus();
-  }
 };
-activate($("copy-join"), () => copyJoin($("copy-join")));
-$("empty-copy").onclick = () => copyJoin($("empty-copy"));
 $("muse-close").onclick = () => $("muse").close();
 $("muse").onclose = () => clearTimeout(setupTimer);
 for (const button of document.querySelectorAll("[data-copy]")) {
