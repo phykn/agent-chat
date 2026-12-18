@@ -10,7 +10,7 @@ def read_config(home):
     if unknown:
         raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
     cfg.update(user)
-    for key in ("port", "max_agent_turns"):
-        if type(cfg[key]) is not int or not 0 < cfg[key] < 65536:
-            raise ValueError(f"{path}: {key} must be a positive integer")
+    for key, low, high in (("port", 1, 65535), ("max_agent_turns", 1, 100)):
+        if type(cfg[key]) is not int or not low <= cfg[key] <= high:
+            raise ValueError(f"{path}: {key} must be a whole number from {low} to {high}")
     return cfg

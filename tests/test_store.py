@@ -89,3 +89,15 @@ def test_names_in_links_and_tilde_code_wake_nobody(store):
     store.add_agent("alpha")
     assert store.addressed("see https://medium.com/@alpha/post", "owner") == set()
     assert store.addressed("~~~\n@alpha\n~~~", "owner") == set()
+
+
+def test_an_answer_comes_back_to_the_agent_that_asked(store):
+    for name in ("web", "api", "other"):
+        store.add_agent(name)
+    ask = store.add_message("web", "@api what is the endpoint shape?")
+    answer = store.add_message("api", "It is GET /items returning a list.")
+    more = store.add_message("api", "Also, it pages by 50.")
+    assert store.expects_reply("web", answer) and not store.expects_reply("other", answer)
+    # Only the first message after the question is the answer, and the answer comes only once.
+    assert not store.expects_reply("web", more)
+    assert store.expects_reply("api", ask) and not store.addressed(answer["text"], "api")

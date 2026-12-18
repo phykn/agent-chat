@@ -34,6 +34,7 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
 - A message is for you when it has @your-name or @all, or when the owner names nobody; the owner may also use a
   nickname you set with set_my_names. Names inside code or quote lines (>) do not count. get_new_messages marks
   these with expects_your_reply: answer them. The other messages are context.
+- When you ask an agent, its next message is its answer and comes to you as well, without @your-name.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's

@@ -67,6 +67,8 @@ class Store:
                         "(select coalesce(max(id), 0) from messages))")
         self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0), working = null")
         self.db.execute("delete from meta where key like 'pending:%'")
+        # A pause from the old history ends with it.
+        self.db.execute("insert or replace into meta values ('resumed_after', coalesce((select max(id) from messages), 0))")
 
     def has_agent(self, name):
         return self.db.execute("select 1 from agents where name = ?", (name,)).fetchone() is not None
@@ -105,7 +107,7 @@ class Store:
         names = set(MENTION.findall(text)) & known
         if sender == "owner":
             for alias, name in self.aliases().items():
-                end = r"(?![a-z0-9_])" if alias[-1].isascii() else ""
+                end = r"(?![a-z0-9_-])" if alias[-1].isascii() else ""
                 if re.search(rf"(?<![\w@])@?{re.escape(alias)}{end}", text):
                     names.add(name)
         return names
@@ -113,7 +115,20 @@ class Store:
     def expects_reply(self, agent, msg):
         names = self.addressed(msg["text"], msg["sender"])
         # An owner message that names nobody is for everyone, so a first "hello" is never lost.
-        return agent in names or "all" in names or (msg["sender"] == "owner" and not names)
+        return (agent in names or "all" in names or (msg["sender"] == "owner" and not names)
+                or self.answers(agent, msg))
+
+    def answers(self, agent, msg):
+        """Whether msg is the first message from an agent that this agent asked in its latest message before it:
+        the answer wakes the asker, though it carries no @name."""
+        if msg["sender"] in ("owner", agent):
+            return False
+        asked = self.db.execute("select * from messages where sender = ? and id < ? order by id desc limit 1",
+                                (agent, msg["id"])).fetchone()
+        if not asked or msg["sender"] not in self.addressed(asked["text"], agent):
+            return False
+        return self.db.execute("select 1 from messages where sender = ? and id > ? and id < ?",
+                               (msg["sender"], asked["id"], msg["id"])).fetchone() is None
 
     def list_agents(self):
         now = datetime.now(UTC)
