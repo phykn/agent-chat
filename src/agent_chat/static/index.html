@@ -20,12 +20,15 @@
     --color-label: rgba(0, 0, 0, 0.85);
     --color-label-secondary: rgba(0, 0, 0, 0.5);
     --color-label-tertiary: rgba(0, 0, 0, 0.26);
-    --color-separator: rgba(0, 0, 0, 0.1);
-    --color-fill: rgba(0, 0, 0, 0.05);
-    --color-fill-strong: rgba(0, 0, 0, 0.1);
-    --color-window: #ececec;
-    --color-sidebar: #e8e8e8;
-    --color-content: #ffffff;
+    --color-separator: rgba(0, 0, 0, 0.08);
+    --color-fill: rgba(0, 0, 0, 0.045);
+    --color-fill-strong: rgba(0, 0, 0, 0.085);
+    --color-window: #f2f2f4;
+    --color-sidebar: #f1f1f3;
+    --color-content: #fcfcfd;
+    /* The owner's own voice: ink, so it never reads as just another agent. */
+    --color-ink: #1d1d1f;
+    --color-on-ink: #ffffff;
     --color-control: #ffffff;
     --color-scrim: rgba(0, 0, 0, 0.2);
 
@@ -68,19 +71,21 @@
     --size-icon-sm: 14px;
     --size-sidebar: 232px;
     --size-sidebar-compact: 60px;
-    --size-header: 48px;
+    --size-header: 52px;
     --size-status: 20px;      /* status line under the message box */
     --size-measure: 720px;    /* longest readable message line */
 
     /* Radius */
-    --radius-sm: 4px;   /* code, small chips */
-    --radius-md: 6px;   /* controls, rows */
-    --radius-lg: 10px;  /* bubbles, cards, composer */
-    --radius-xl: 12px;  /* sheets, popovers */
+    --radius-sm: 5px;   /* code, small chips */
+    --radius-md: 8px;   /* controls, rows */
+    --radius-lg: 12px;  /* cards, code blocks */
+    --radius-xl: 16px;  /* sheets, popovers, composer */
+    --radius-bubble: 18px;
     --radius-full: 999px;
 
     /* Shadow */
-    --shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.14);
+    --shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 10px 30px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+    --shadow-raised: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.06);
     --shadow-sheet: 0 0 0 0.5px rgba(0, 0, 0, 0.15), 0 20px 50px rgba(0, 0, 0, 0.25);
 
     /* Motion */
@@ -92,12 +97,14 @@
       --color-label: rgba(255, 255, 255, 0.85);
       --color-label-secondary: rgba(255, 255, 255, 0.55);
       --color-label-tertiary: rgba(255, 255, 255, 0.25);
-      --color-separator: rgba(255, 255, 255, 0.1);
+      --color-separator: rgba(255, 255, 255, 0.08);
       --color-fill: rgba(255, 255, 255, 0.06);
-      --color-fill-strong: rgba(255, 255, 255, 0.12);
-      --color-window: #2b2b2b;
-      --color-sidebar: #262626;
-      --color-content: #1e1e1e;
+      --color-fill-strong: rgba(255, 255, 255, 0.11);
+      --color-window: #262628;
+      --color-sidebar: #1f1f21;
+      --color-content: #19191b;
+      --color-ink: #f2f2f4;
+      --color-on-ink: #19191b;
       --color-control: #2c2c2e;
       --color-scrim: rgba(0, 0, 0, 0.45);
       --color-accent: #0a84ff;
@@ -107,7 +114,8 @@
       --color-gray: #98989d;
       --avatar-1: #0a84ff; --avatar-2: #bf5af2; --avatar-3: #ff375f; --avatar-4: #ff9f0a;
       --avatar-5: #30d158; --avatar-6: #40c8e0; --avatar-7: #5e5ce6; --avatar-8: #ac8e68;
-      --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.5);
+      --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 10px 30px rgba(0, 0, 0, 0.5);
+      --shadow-raised: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.35);
       --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 20px 50px rgba(0, 0, 0, 0.6);
     }
   }
@@ -118,7 +126,6 @@
       --color-label-secondary: -apple-system-secondary-label;
       --color-label-tertiary: -apple-system-tertiary-label;
       --color-separator: -apple-system-separator;
-      --color-content: -apple-system-text-background;
       --color-control: -apple-system-control-background;
       --color-accent: -apple-system-control-accent;
     }
@@ -161,9 +168,6 @@
   }
   button.plain:hover { background: var(--color-fill); color: var(--color-label); }
   button.plain.on { color: var(--color-accent); }
-  button.toolbar { background: transparent; color: var(--color-label-secondary); height: var(--size-control); padding: 0 var(--space-2); font-weight: var(--weight-regular); }
-  button.toolbar:hover { background: var(--color-fill); color: var(--color-label); }
-  button.toolbar.on { color: var(--color-accent); }
   button.link { background: none; padding: 0; min-height: 0; color: var(--color-accent); font-weight: var(--weight-regular); }
 
   /* ==========================================================================
@@ -172,27 +176,25 @@
   aside {
     display: flex; flex-direction: column; min-height: 0;
     background: var(--color-sidebar); border-right: 1px solid var(--color-separator);
-    padding: var(--space-3) var(--space-2);
-  }
-  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    /* Translucent where the app lets the window's vibrancy through (see AgentChat.swift). */
-    .vibrant aside { background: color-mix(in srgb, var(--color-sidebar) 70%, transparent); }
+    padding: var(--space-3) var(--space-3);
   }
   .section-title {
-    margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-caption);
+    margin: var(--space-2) var(--space-2) var(--space-2); font-size: var(--text-callout);
     font-weight: var(--weight-semibold); color: var(--color-label-secondary);
   }
   .list { list-style: none; margin: 0; padding: 0; }
   #agents { flex: 1; overflow-y: auto; }
   .row {
-    display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-control);
+    display: flex; align-items: center; gap: 10px; min-height: 34px;
     padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); cursor: default;
   }
+  #agents .row + .row { margin-top: 1px; }
+  #agents .row .name { font-weight: var(--weight-medium); }
   .row:hover { background: var(--color-fill); }
   /* Long names wrap onto a second line instead of being cut. */
   .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-tight); }
   /* The state is an icon in a slot of fixed size, so nothing beside it moves when it changes. */
-  .row .state { flex: none; width: var(--size-icon); height: var(--size-icon); color: var(--color-label-secondary); }
+  .row .state { flex: none; width: var(--size-icon); height: var(--size-icon); color: var(--color-label-tertiary); }
   .row .state.working { color: var(--color-orange); }
   .row .state.working .icon { animation: spin 1s linear infinite; }
   .row .state.warn { color: var(--color-red); }
@@ -209,24 +211,48 @@
   .section-head .section-title { margin-right: 0; }
   button.plain.small { width: var(--size-control-sm); height: var(--size-control-sm); }
   .menu {
-    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 5; margin: 0; padding: var(--space-1);
-    list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
+    position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 5; width: 272px; padding: var(--space-2);
+    background: color-mix(in srgb, var(--color-control) 88%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+    border-radius: var(--radius-xl); box-shadow: var(--shadow-popover);
+    transform-origin: top left; animation: pop var(--duration-fast) ease-out;
   }
-  .menu .row:focus-visible { outline: none; background: var(--color-fill); }
-  .menu .row.note:hover { background: none; }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96) translateY(-2px); } }
+  .menu-title {
+    padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-caption);
+    font-weight: var(--weight-semibold); color: var(--color-label-secondary);
+  }
+  .option { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-lg); }
+  .option + .option { margin-top: 2px; }
+  .option.action { cursor: default; }
+  .option.action:hover, .option.action:focus-visible { outline: none; background: var(--color-fill); }
+  .option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: var(--leading-tight); font-weight: var(--weight-medium); }
+  .option-text small { font-size: var(--text-callout); font-weight: normal; color: var(--color-label-secondary); }
+  .option q { quotes: none; display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: var(--radius-sm);
+    background: var(--color-fill-strong); color: var(--color-label); font-weight: var(--weight-medium); }
+  .tile {
+    flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 0, 0, 0.15);
+  }
+  .tile .icon { width: 18px; height: 18px; }
+  .tile.claude { background: var(--color-ink); color: var(--color-on-ink); }
+  .tile.muse { background: #7c5cfa; }
+  .option .chevron { color: var(--color-label-tertiary); display: grid; }
 
   /* Avatar with a status badge */
   .avatar {
-    position: relative; flex: none; width: var(--size-avatar-sm); height: var(--size-avatar-sm);
-    border-radius: var(--radius-full); display: grid; place-items: center;
-    background: var(--avatar); color: #fff; font-size: var(--text-caption); font-weight: var(--weight-semibold);
-    text-transform: uppercase; line-height: 1;
+    position: relative; flex: none; width: 22px; height: 22px;
+    border-radius: 7px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--avatar) 16%, var(--color-content));
+    color: color-mix(in srgb, var(--avatar) 82%, var(--color-label));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--avatar) 30%, transparent);
+    font-size: var(--text-caption); font-weight: var(--weight-semibold); text-transform: uppercase; line-height: 1;
   }
-  .avatar.lg { width: var(--size-avatar); height: var(--size-avatar); font-size: var(--text-body); }
+  .avatar.lg { width: 30px; height: 30px; border-radius: 9px; font-size: var(--text-body); }
   .avatar.away { filter: grayscale(1); opacity: 0.55; }
   .avatar .badge {
     position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: var(--radius-full);
-    border: 2px solid var(--color-sidebar); background: var(--color-gray);
+    border: 2px solid var(--color-sidebar); background: var(--color-gray); width: 10px; height: 10px;
   }
   .avatar .badge.listening { background: var(--color-green); }
   .avatar .badge.working { background: var(--color-orange); animation: pulse 1.2s ease-in-out infinite; }
@@ -238,10 +264,10 @@
      ========================================================================== */
   main { display: grid; grid-template-rows: var(--size-header) minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
   header {
-    display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-5);
+    display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) 0 var(--space-6);
     border-bottom: 1px solid var(--color-separator);
   }
-  header h1 { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
+  header h1 { margin: 0; font-size: var(--text-title3); font-weight: var(--weight-semibold); letter-spacing: -0.01em; }
   header .subtitle { color: var(--color-label-secondary); font-size: var(--text-callout); flex: 1; min-width: 0;
     white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -250,24 +276,25 @@
     padding-inline: var(--space-6); }
 
   /* Messages: flat rows for agents, a bubble for the owner */
-  .msg { position: relative; display: grid; grid-template-columns: var(--size-avatar) minmax(0, 1fr);
-    column-gap: var(--space-3); padding-top: var(--space-3); }
+  .msg { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr);
+    column-gap: var(--space-3); padding-top: var(--space-4); line-height: 1.55; }
   .msg.cont { padding-top: var(--space-1); }
   .msg.cont .avatar, .msg.cont .who { display: none; }
   .msg .avatar { grid-row: span 2; }
   .msg .who { display: flex; align-items: baseline; gap: var(--space-2); line-height: var(--leading-tight); margin-bottom: 2px; }
-  .msg .who b { font-weight: var(--weight-semibold); }
-  .msg .who time { font-size: var(--text-caption); color: var(--color-label-secondary); }
+  .msg .who b { font-weight: var(--weight-semibold); color: color-mix(in srgb, var(--avatar, var(--color-label)) 78%, var(--color-label)); }
+  .msg .who time { font-size: var(--text-caption); color: var(--color-label-tertiary); font-variant-numeric: tabular-nums; }
   .msg .body { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
   .msg.owner { display: flex; flex-direction: column; align-items: flex-end; }
   .msg.owner .who { display: none; }
   .msg.owner .body {
-    max-width: min(80%, 560px); padding: 6px var(--space-3); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
-    background: var(--color-accent); color: var(--color-on-accent); white-space: pre-wrap;
+    max-width: min(78%, 560px); padding: 8px 14px; border-radius: var(--radius-bubble) var(--radius-bubble) 6px var(--radius-bubble);
+    background: var(--color-ink); color: var(--color-on-ink); white-space: pre-wrap; line-height: var(--leading-body);
   }
-  .msg.owner.cont .body { border-top-right-radius: var(--radius-sm); }
-  .msg.owner time.under { font-size: var(--text-caption); color: var(--color-label-tertiary); margin-top: 2px; }
-  .msg.owner .mention, .msg.owner a { color: inherit; text-decoration: underline; }
+  .msg.owner.cont .body { border-top-right-radius: 6px; }
+  .msg.owner time.under { font-size: var(--text-caption); color: var(--color-label-tertiary); margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
+  .msg.owner .mention { color: inherit; font-weight: var(--weight-semibold); }
+  .msg.owner a { color: inherit; text-decoration: underline; }
   .mention { color: var(--color-accent); font-weight: var(--weight-medium); }
 
   .msg .tools {
@@ -294,23 +321,23 @@
   .md ul, .md ol { padding-left: 2.2em; }
   .md li + li { margin-top: 2px; }
   .md code { font: 0.92em var(--font-mono); padding: 1px var(--space-1); border-radius: var(--radius-sm); background: var(--color-fill-strong); }
-  .md pre { position: relative; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-fill);
-    border: 1px solid var(--color-separator); overflow-x: auto; line-height: var(--leading-tight); }
+  .md pre { position: relative; padding: 10px 40px 10px 14px; border-radius: var(--radius-lg); background: var(--color-fill);
+    overflow-x: auto; line-height: 1.5; }
   .md pre code { padding: 0; background: none; font-size: var(--text-callout); white-space: pre; }
-  .md blockquote { padding-left: var(--space-3); border-left: 3px solid var(--color-fill-strong); color: var(--color-label-secondary); }
+  .md blockquote { padding-left: var(--space-3); border-left: 2px solid var(--color-fill-strong); color: var(--color-label-secondary); }
   .md hr { border: 0; border-top: 1px solid var(--color-separator); margin: var(--space-3) 0; }
   .md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: var(--text-callout); }
   .md th, .md td { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-separator); text-align: left; }
   .md th { background: var(--color-fill); font-weight: var(--weight-semibold); }
   .preview { display: block; margin-top: var(--space-2); max-width: 320px; border-radius: var(--radius-lg); overflow: hidden;
-    border: 1px solid var(--color-separator); background: var(--color-fill); }
+    box-shadow: var(--shadow-raised); background: var(--color-fill); }
   .preview img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; }
 
   /* Agent-to-agent side talk, folded */
   details.side { padding-top: var(--space-2); }
   details.side summary {
     display: flex; align-items: center; gap: var(--space-2); list-style: none; cursor: default;
-    font-size: var(--text-callout); color: var(--color-label-secondary); padding-left: calc(var(--size-avatar) + var(--space-3));
+    font-size: var(--text-callout); color: var(--color-label-secondary); padding-left: calc(30px + var(--space-3));
   }
   details.side summary::-webkit-details-marker { display: none; }
   details.side summary .icon { transition: transform var(--duration-fast); }
@@ -336,39 +363,41 @@
 
   /* Empty state */
   .empty { margin: auto; text-align: center; color: var(--color-label-secondary); max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
-  .empty .icon { width: 40px; height: 40px; color: var(--color-label-tertiary); margin-bottom: var(--space-1); stroke-width: 1.5; }
-  .empty h2 { margin: 0; color: var(--color-label); font-size: var(--text-title3); font-weight: var(--weight-semibold); }
+  .empty > [data-icon] { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px;
+    color: var(--color-label-secondary); background: var(--color-fill); margin-bottom: var(--space-2); }
+  .empty > [data-icon] .icon { width: 28px; height: 28px; stroke-width: 1.5; }
+  .empty h2 { margin: 0; color: var(--color-label); font-size: var(--text-title2); font-weight: var(--weight-semibold); letter-spacing: -0.01em; }
+  .empty b { color: var(--color-label); font-weight: var(--weight-semibold); }
   .empty p { margin: 0; }
   .empty .hint { font-size: var(--text-callout); color: var(--color-label-tertiary); }
-  .empty button { margin-top: var(--space-2); }
-  .empty button .icon { width: var(--size-icon); height: var(--size-icon); margin: 0; color: inherit; stroke-width: 2; }
 
   /* Composer and the banners above it */
-  .composer-area { position: relative; padding: var(--space-2) var(--space-6) var(--space-2); }
+  .composer-area { position: relative; padding: var(--space-2) var(--space-6) var(--space-3); }
   .composer-area > * { max-width: var(--size-measure); margin-inline: auto; }
   /* A note floats over the end of the log, above the message box, so it never pushes the layout. */
   .banner {
-    position: absolute; left: var(--space-6); right: var(--space-6); bottom: 100%; z-index: 2;
+    position: absolute; left: var(--space-6); right: var(--space-6); bottom: calc(100% - var(--space-1)); z-index: 2;
     display: flex; align-items: center; gap: var(--space-2);
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); min-height: var(--size-control);
-    border-radius: var(--radius-md); background: var(--color-control); box-shadow: var(--shadow-popover);
+    border-radius: var(--radius-lg); background: var(--color-control); box-shadow: var(--shadow-popover);
     font-size: var(--text-callout);
   }
   .banner .text { flex: 1; }
   .banner.error { color: var(--color-red); }
   .banner .icon { color: inherit; }
   form { position: relative; display: flex; align-items: flex-end; gap: var(--space-2);
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-    border: 1px solid var(--color-separator); border-radius: var(--radius-lg); background: var(--color-control);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
-  form:focus-within { border-color: color-mix(in srgb, var(--color-accent) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+    padding: 6px 6px 6px var(--space-4);
+    border: 0; border-radius: var(--radius-xl); background: var(--color-control);
+    box-shadow: var(--shadow-raised); transition: box-shadow var(--duration-fast); }
+  form:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-label) 22%, transparent), 0 6px 20px rgba(0, 0, 0, 0.08); }
   textarea {
     flex: 1; resize: none; height: 28px; max-height: 180px; overflow-y: hidden; padding: 5px 0; border: 0; outline: 0;
     background: transparent; color: inherit; font: inherit; line-height: 18px;
   }
   textarea:focus-visible { outline: 0; }
   textarea::placeholder { color: var(--color-label-tertiary); }
-  #send { width: var(--size-control); height: var(--size-control); padding: 0; border-radius: var(--radius-full); }
+  #send { width: var(--size-control); height: var(--size-control); padding: 0; border-radius: var(--radius-full);
+    background: var(--color-ink); color: var(--color-on-ink); }
   #send:disabled { background: var(--color-fill-strong); color: var(--color-label-tertiary); opacity: 1; }
 
   /* @ suggestions: a popover above the composer */
@@ -377,7 +406,7 @@
     list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
   }
   .suggest li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
-  .suggest li.active { background: var(--color-accent); color: var(--color-on-accent); }
+  .suggest li.active { background: var(--color-fill-strong); }
   .suggest li .detail { margin-left: auto; font-size: var(--text-caption); opacity: 0.7; }
 
   /* ==========================================================================
@@ -467,16 +496,21 @@
   <div class="section-head">
     <h2 class="section-title" data-ko="에이전트">Agents</h2>
     <button class="plain small" id="add" type="button" data-icon="plus" aria-haspopup="menu" aria-expanded="false"></button>
-    <ul class="menu" id="add-menu" role="menu" hidden>
-      <li class="row note" role="none">
-        <span class="row-icon" data-icon="user-plus"></span>
-        <span class="row-text"><span data-ko="Claude Code 세션">Claude Code session</span><small data-ko="“채팅 들어가”라고 말하면 들어와요">Say “join the chat” there</small></span>
-      </li>
-      <li class="row" id="muse-button" role="menuitem" tabindex="-1">
-        <span class="row-icon" data-icon="plug"></span>
-        <span class="row-text"><span id="muse-button-label"></span><small id="muse-button-detail"></small></span>
-      </li>
-    </ul>
+    <div class="menu" id="add-menu" role="menu" hidden>
+      <div class="menu-title" data-ko="에이전트 추가">Add an agent</div>
+      <div class="option" role="none">
+        <span class="tile claude" data-icon="terminal"></span>
+        <span class="option-text">
+          <span data-ko="Claude Code 세션">Claude Code session</span>
+          <small><span data-ko="이렇게 말하면 들어와요">Say this there</span> <q data-ko="채팅 들어가">join the chat</q></small>
+        </span>
+      </div>
+      <div class="option action" id="muse-button" role="menuitem" tabindex="-1">
+        <span class="tile muse" data-icon="sparkles"></span>
+        <span class="option-text"><span>Muse</span><small id="muse-button-detail"></small></span>
+        <span class="chevron" data-icon="chevron-right"></span>
+      </div>
+    </div>
   </div>
   <ul class="list" id="agents"></ul>
 </aside>
@@ -582,6 +616,8 @@ let lastMsg = null;
 // Icons: Lucide (ISC license, https://lucide.dev), inlined so the page needs no network.
 const ICONS = {
   "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  "terminal": '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  "sparkles": '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
   "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
   "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -627,7 +663,6 @@ const LABELS = {
   copy: t("Copy", "복사"),
   copied: t("Copied", "복사됨"),
 };
-$("muse-button-label").textContent = LABELS.muse;
 for (const button of document.querySelectorAll("[data-copy]")) {
   setIcon(button, "copy");
   button.title = LABELS.copy;
@@ -910,7 +945,9 @@ function addMessage(msg, live) {
   const body = owner ? plain(msg.text, images) : markdown(msg.text, images);
   if (!owner) {
     const state = agentList.find((a) => a.name === msg.sender)?.state;
-    node.append(avatar(msg.sender, state === "away" ? "away" : "", true));
+    const face = avatar(msg.sender, state === "away" ? "away" : "", true);
+    node.style.setProperty("--avatar", face.style.getPropertyValue("--avatar"));
+    node.append(face);
     const who = el("div", "who");
     const time = el("time", "", timeLabel(at));
     time.dateTime = msg.at;
@@ -1090,8 +1127,7 @@ function showAgents(list) {
   if (!visibleAgents.length) $("agents").append(el("li", "row none", t("No agents yet", "아직 에이전트가 없어요")));
   showReceipts();
   const muse = list.find((a) => a.name === "muse");
-  $("muse-button-label").textContent = muse ? "Muse" : LABELS.muse;
-  $("muse-button-detail").textContent = muse ? t("Connection and key", "연결 상태와 키") : t("Needs Tailscale", "Tailscale 필요");
+  $("muse-button-detail").textContent = muse ? t("Connected · status and key", "연결됨 · 상태와 키") : t("Connect · uses Tailscale", "연결하기 · Tailscale 사용");
   showStatus();
 }
 
