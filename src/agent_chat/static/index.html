@@ -1207,8 +1207,21 @@ async function api(path, body) {
   return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
+// A mistyped @name would send the message to the wrong agents; it is caught once, before sending.
+let warnedText = null;
+
 async function post(text) {
   $("notice").hidden = true;
+  const unknown = [...new Set([...text.replace(QUOTED, " ").matchAll(MENTION)].map((m) => m[1].toLowerCase())
+    .filter((n) => !known.has(n) && n !== "owner"))];
+  if (unknown.length && warnedText !== text) {
+    warnedText = text;
+    const list = unknown.map((n) => "@" + n).join(", ");
+    keepBottom(() => showInfo(t(`No agent is named ${list}. Fix it, or send again to send as is.`,
+                                `${list}라는 에이전트는 없어요. 고치거나, 한 번 더 보내면 그대로 보내요.`)));
+    return false;
+  }
+  warnedText = null;
   if (text.length > 20000) {
     keepBottom(() => showInfo(t(`Too long to send: ${text.length} of 20000 characters. Shorten it or split it.`,
                                `너무 길어서 보낼 수 없어요: ${text.length}/20000자. 줄이거나 나눠 보내세요.`)));
@@ -1222,18 +1235,12 @@ async function post(text) {
       if (known.has("muse") && (everyone || names.includes("muse"))) museAsked = true;
       showStatus();
       const asked = visibleAgents.filter((a) => everyone || names.includes(a.name));
-      const unknown = [...text.replace(QUOTED, " ").matchAll(MENTION)].map((m) => m[1].toLowerCase())
-        .filter((n) => !known.has(n) && n !== "owner");
       if (!asked.some((a) => a.state !== "away" && !a.note)) {
         keepBottom(() => showInfo(asked.length
           ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} away; they get this when they come back.`,
               `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 받아요.`)
           : t('Nobody is listening. Say "join the chat" in Claude Code.',
               '듣는 에이전트가 없어요. Claude Code에서 "채팅 들어가"라고 말하세요.'), true));
-      } else if (unknown.length) {
-        const list = unknown.map((n) => "@" + n).join(", ");
-        keepBottom(() => showInfo(names.length ? t(`No agent is named ${list}.`, `${list}라는 에이전트는 없어요.`)
-          : t(`No agent is named ${list}, so this went to everyone.`, `${list}라는 에이전트는 없어서 모두에게 보냈어요.`), true));
       }
       return true;
     }
