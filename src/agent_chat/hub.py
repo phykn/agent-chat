@@ -344,6 +344,22 @@ class Hub:
             return {"new_messages": len(msgs), "expecting_your_reply": sum(m["expects_your_reply"] for m in msgs)}
 
         @self.mcp.tool()
+        async def wait_for_messages(ctx: Context, timeout: int = 40):
+            """Like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
+            then answers at once. Use it instead of polling check_messages to answer within a second or two."""
+            agent = self.identify(ctx)
+            if self.store.set_working(agent, False):
+                self.broadcast({"agents": self.agents()})
+            deadline = time.monotonic() + min(max(timeout, 1), 50)
+            while True:
+                # A plain check every half second; the database is local, so this costs next to nothing.
+                msgs = [] if self.is_paused() else self.mark_replies(agent, self.store.read_new(agent))
+                expecting = sum(m["expects_your_reply"] for m in msgs)
+                if expecting or time.monotonic() >= deadline:
+                    return {"new_messages": len(msgs), "expecting_your_reply": expecting}
+                await asyncio.sleep(0.5)
+
+        @self.mcp.tool()
         async def read_chat(ctx: Context, limit: int = 50):
             """Read the latest messages of the chat, oldest first, and who is in it."""
             agent = self.identify(ctx)

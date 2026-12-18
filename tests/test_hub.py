@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import time
 
 import httpx2
 import pytest
@@ -157,3 +158,26 @@ def test_a_running_hub_keeps_muses_public_address(store, tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "funnel_target", lambda: "http://127.0.0.1:18001/mcp")
     hub.funnel_off_if_mine()
     assert calls == [True, False]
+
+
+def test_waiting_answers_as_soon_as_a_message_is_for_you(store, start_hub):
+    alpha, beta = store.add_agent("alpha"), store.add_agent("beta")
+    mcp = f"http://127.0.0.1:{start_hub()}/mcp"
+
+    async def run():
+        # With nothing for it, the wait ends at the timeout.
+        started = time.monotonic()
+        assert await call_tool(mcp, beta, "wait_for_messages", {"timeout": 1}) == [{"new_messages": 0, "expecting_your_reply": 0}]
+        assert time.monotonic() - started >= 1
+        # A message that does not mention beta keeps it waiting; one that does ends the wait at once.
+        waiting = asyncio.create_task(call_tool(mcp, beta, "wait_for_messages", {"timeout": 4}))
+        await asyncio.sleep(0.5)
+        await call_tool(mcp, alpha, "reply", {"text": "a note for nobody"})
+        await asyncio.sleep(0.8)
+        assert not waiting.done()
+        started = time.monotonic()
+        await call_tool(mcp, alpha, "reply", {"text": "@beta your turn"})
+        assert await waiting == [{"new_messages": 2, "expecting_your_reply": 1}]
+        assert time.monotonic() - started < 1.5
+
+    asyncio.run(run())
