@@ -645,8 +645,44 @@ function el(tag, cls, text) {
 }
 
 function mentions(text) {
-  return [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
+  const names = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
+  // Other names an agent answers to, such as 뮤즈야 for muse; the hub reads them the same way.
+  const lower = text.toLowerCase();
+  for (const agent of agentList) {
+    for (const alias of agent.aliases || []) {
+      const end = /[\x00-\x7f]$/.test(alias) ? "(?![a-z0-9_])" : "";
+      const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!names.includes(agent.name) && new RegExp(`(?<![\\p{L}\\p{N}_@])@?${escaped}${end}`, "u").test(lower)) names.push(agent.name);
+    }
+  }
+  return names;
 }
+
+// Under the owner's latest message: who has read it and who still owes an answer, like a messenger's read marks.
+let lastOwner = null;
+const lastPost = {};
+function showReceipts() {
+  if (!lastOwner) return;
+  const { msg, time } = lastOwner;
+  const named = mentions(msg.text);
+  const targets = (named.includes("all") || !named.length ? visibleAgents.map((a) => a.name) : named)
+    .map((name) => agentList.find((a) => a.name === name)).filter(Boolean);
+  const waiting = targets.filter((a) => !(lastPost[a.name] > msg.id));
+  const read = waiting.filter((a) => a.read_upto >= msg.id);
+  const minutes = Math.floor((Date.now() - new Date(msg.at)) / 60000);
+  let text = "";
+  if (targets.length > 3) {
+    text = t(`Read ${targets.length - waiting.length + read.length}/${targets.length}`,
+             `읽음 ${targets.length - waiting.length + read.length}/${targets.length}`);
+  } else {
+    text = waiting.map((a) => a.read_upto >= msg.id
+      ? (minutes >= 3 ? t(`${a.name} read it, no answer for ${minutes} min`, `${a.name} 읽음 · ${minutes}분째 답 없음`)
+                      : t(`${a.name} read it`, `${a.name} 읽음`))
+      : t(`${a.name} has not read it`, `${a.name} 안 읽음`)).join(" · ");
+  }
+  time.textContent = timeLabel(new Date(msg.at)) + (text ? " · " + text : "");
+}
+setInterval(showReceipts, 30000);
 
 // One color per agent name, always the same.
 function avatar(name, state, large) {
@@ -871,6 +907,10 @@ function addMessage(msg, live) {
     const time = el("time", "under", timeLabel(at));
     time.dateTime = msg.at;
     node.append(time);
+    if (lastOwner) lastOwner.time.textContent = timeLabel(new Date(lastOwner.msg.at));
+    lastOwner = { msg, time };
+  } else {
+    lastPost[msg.sender] = msg.id;
   }
   for (const pre of body.querySelectorAll("pre")) {
     const tools = el("div", "tools pinned");
@@ -916,6 +956,7 @@ function addMessage(msg, live) {
     };
     node.append(more);
   }
+  showReceipts();
   if (atBottom) log.scrollTop = log.scrollHeight;
   if (msg.sender === "muse") museAsked = false;
   // An agent's result for the owner raises a Mac notification and the menu bar dot while the window is away.
@@ -1031,6 +1072,7 @@ function showAgents(list) {
     return item;
   }));
   if (!visibleAgents.length) $("agents").append(el("li", "row none", t("No agents yet", "아직 에이전트가 없어요")));
+  showReceipts();
   const muse = list.find((a) => a.name === "muse");
   $("muse-button-label").textContent = muse ? "Muse" : LABELS.muse;
   $("muse-button-detail").textContent = muse ? t("Connection and key", "연결 상태와 키") : t("Needs Tailscale", "Tailscale 필요");
