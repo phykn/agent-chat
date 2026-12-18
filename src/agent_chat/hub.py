@@ -6,12 +6,12 @@ import os
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import httpx2
@@ -56,9 +56,6 @@ def serve(home, stop_on_eof):
     logging.getLogger("mcp").setLevel(logging.WARNING)
     cfg = read_config(home)
     hub = Hub(cfg, Store(home / "chat.db"), home)
-    # Only the app's hub manages Muse's public address: on while it runs, off when it stops.
-    if stop_on_eof:
-        threading.Thread(target=hub.keep_funnel, daemon=True).start()
     # Open live streams from the app would otherwise keep shutdown waiting forever.
     app = hub.build_app()
 
@@ -72,8 +69,13 @@ def serve(home, stop_on_eof):
             return message
         return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
 
-    uvicorn.run(with_funnel_off, host="127.0.0.1", port=cfg["port"], timeout_graceful_shutdown=2,
-                access_log=False)
+    server = uvicorn.Server(uvicorn.Config(with_funnel_off, host="127.0.0.1", port=cfg["port"],
+                                          timeout_graceful_shutdown=2, access_log=False))
+    # Only the app's hub manages Muse's public address: on while it runs, off when it stops. It waits until
+    # this hub holds the port, so the address never points at another program that took the port first.
+    if stop_on_eof:
+        threading.Thread(target=hub.keep_funnel, args=(server,), daemon=True).start()
+    server.run()
 
 
 def find_tailscale():
@@ -207,7 +209,12 @@ class Hub:
             reachable = False
         result = {"url": url, "reachable": reachable}
         if new_key or not self.store.has_agent("muse"):
-            result["key"] = self.store.renew_key("muse") if self.store.has_agent("muse") else self.store.add_agent("muse")
+            if self.store.has_agent("muse"):
+                result["key"] = self.store.renew_key("muse")
+            else:
+                result["key"] = self.store.add_agent("muse")
+                # "뮤즈야" works from the start, without waiting for Muse to register it.
+                self.store.set_aliases("muse", ["뮤즈"])
         return result
 
     def funnel_args(self, off=False):
@@ -240,16 +247,18 @@ class Hub:
                      if "/mcp" in (site.get("Handlers") or {})), None)
 
     def funnel_taken(self):
-        """The port of another running hub that Muse's public address points to, or None."""
+        """The port of another running Agent Chat hub that Muse's public address points to, or None.
+        Anything else there, even a program listening on that port, does not keep the address."""
         target = self.funnel_target()
         match = re.fullmatch(r"http://127\.0\.0\.1:(\d+)/mcp", target or "")
         if not match or int(match[1]) == self.cfg["port"]:
             return None
         try:
-            socket.create_connection(("127.0.0.1", int(match[1])), timeout=1).close()
-        except OSError:
+            agents = httpx2.get(f"http://127.0.0.1:{match[1]}/api/agents", timeout=2).json()
+        except (httpx2.HTTPError, ValueError):
             return None
-        return int(match[1])
+        is_hub = isinstance(agents, list) and all(isinstance(a, dict) and {"name", "state"} <= a.keys() for a in agents)
+        return int(match[1]) if is_hub else None
 
     def claim_funnel(self):
         # Two copies of the app with Muse would take the address from each other every five minutes;
@@ -265,9 +274,13 @@ class Hub:
             return self.set_funnel(False)
         return None
 
-    def keep_funnel(self):
+    def keep_funnel(self, server):
         # Tailscale may not be up yet when the app starts at login, so keep trying while Muse is connected,
         # and set it again every five minutes in case something turned it off.
+        while not server.started:
+            if server.should_exit:
+                return
+            time.sleep(0.2)
         for tick in itertools.count():
             if self.store.has_agent("muse") and (self.funnel_error != "" or tick % 10 == 0):
                 self.claim_funnel()
@@ -377,7 +390,10 @@ class Hub:
             """Counts like check_messages, but waits up to timeout seconds (1-50) until a message expects your reply,
             then answers at once. Unlike check_messages, it leaves you shown as working until you reply. Use it instead of polling check_messages to answer within a second or two."""
             agent = self.identify(ctx)
-            # A remote agent may wait in a new run while an earlier run still works, so only a reply ends working.
+            # A remote agent may wait in a new run while an earlier run still works, so only a reply ends working,
+            # or five minutes: a request it chose not to answer ("thanks") must not spin for half an hour.
+            if self.store.set_working(agent, False, older_than=timedelta(minutes=5)):
+                self.broadcast({"agents": self.agents()})
             deadline = time.monotonic() + min(max(timeout, 1), 50)
             while True:
                 # A plain check every half second; the database is local, so this costs next to nothing.
@@ -417,7 +433,7 @@ class Hub:
                 result["note"] = (f"{', '.join(away)} is not listening now and will get your message when it "
                                   "comes back; do not wait for an answer.")
             # A typo such as @muze reaches nobody; say so rather than leave the sender waiting.
-            known = {a["name"] for a in self.store.list_agents()} | {"all", agent}
+            known = {a["name"] for a in self.store.list_agents()} | {"all", "owner", agent}
             unknown = sorted(set(MENTION.findall(QUOTED.sub(" ", text.lower()))) - known)
             if unknown:
                 result["note"] = (result.get("note", "") + " " + f"No agent is named {', '.join('@' + n for n in unknown)}; "

@@ -142,21 +142,23 @@ def test_inbox_after_a_long_absence_brings_the_latest(store, start_hub):
     assert [m["text"] for m in msgs[1:]] == [f"note {i}" for i in range(10, 60)]
 
 
-def test_a_running_hub_keeps_muses_public_address(store, tmp_path, monkeypatch):
+def test_a_running_hub_keeps_muses_public_address(store, tmp_path, monkeypatch, start_hub):
     hub = Hub({"port": 18001, "max_agent_turns": 10}, store, tmp_path)
     calls = []
     monkeypatch.setattr(hub, "set_funnel", lambda on: calls.append(on))
-    with socket.socket() as other:
-        other.bind(("127.0.0.1", 0))
-        other.listen()
-        port = other.getsockname()[1]
-        monkeypatch.setattr(hub, "funnel_target", lambda: f"http://127.0.0.1:{port}/mcp")
-        hub.claim_funnel()
-        assert calls == [] and str(port) in hub.funnel_error
-        hub.funnel_off_if_mine()
-        assert calls == []
-    # Once that hub is gone the address is taken back, and turned off only while it is ours.
+    # Another running Agent Chat keeps the address.
+    other = start_hub()
+    monkeypatch.setattr(hub, "funnel_target", lambda: f"http://127.0.0.1:{other}/mcp")
     hub.claim_funnel()
+    assert calls == [] and str(other) in hub.funnel_error
+    hub.funnel_off_if_mine()
+    assert calls == []
+    # Any other program on a port does not: the address is taken back, so it is never published.
+    with socket.socket() as stranger:
+        stranger.bind(("127.0.0.1", 0))
+        stranger.listen()
+        monkeypatch.setattr(hub, "funnel_target", lambda: f"http://127.0.0.1:{stranger.getsockname()[1]}/mcp")
+        hub.claim_funnel()
     assert calls == [True] and hub.funnel_error == ""
     monkeypatch.setattr(hub, "funnel_target", lambda: "http://127.0.0.1:18001/mcp")
     hub.funnel_off_if_mine()
@@ -232,6 +234,8 @@ def test_names_an_agent_answers_to(store, start_hub):
             await call_tool(mcp, alpha, "reply", {"text": text})
         msgs = await call_tool(mcp, muse, "get_new_messages")
         assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, False, False, False, False, False]
+        # The owner may call an agent by its own name with a Korean particle.
+        assert store.addressed("muse야 이것 좀", "owner") == {"muse"} and store.addressed("muse야", "alpha") == set()
         # A typo reaches nobody, and the sender hears so at once.
         [sent] = await call_tool(mcp, alpha, "reply", {"text": "@muze are you there?"})
         assert "@muze" in sent["note"]

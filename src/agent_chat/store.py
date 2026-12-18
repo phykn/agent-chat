@@ -82,11 +82,13 @@ class Store:
                         (now.isoformat(timespec="seconds"), name,
                          (now - timedelta(seconds=30)).isoformat(timespec="seconds")))
 
-    def set_working(self, name, working):
-        """Returns whether the state changed."""
-        value = datetime.now(UTC).isoformat(timespec="seconds") if working else None
-        return self.db.execute("update agents set working = ? where name = ? and working is not ?",
-                               (value, name, value)).rowcount > 0
+    def set_working(self, name, working, older_than=None):
+        """Returns whether the state changed. With older_than, ends working only once it is that old."""
+        now = datetime.now(UTC)
+        value = now.isoformat(timespec="seconds") if working else None
+        before = (now - older_than).isoformat(timespec="seconds") if older_than else "9999"
+        return self.db.execute("update agents set working = ? where name = ? and working is not ? "
+                               "and (working is null or working <= ?)", (value, name, value, before)).rowcount > 0
 
     def set_aliases(self, name, aliases):
         self.db.execute("update agents set aliases = ? where name = ?", (" ".join(aliases) or None, name))
@@ -104,6 +106,8 @@ class Store:
         # Only real names count: a typo such as @muze names nobody.
         names = set(MENTION.findall(text)) & known
         if sender == "owner":
+            # An agent's name with a Korean particle attached (muse야) calls it as a nickname does.
+            names |= {name for name in known if re.search(rf"(?<![\w@]){re.escape(name)}(?=[가-힣])", text)}
             for alias, name in self.aliases().items():
                 end = r"(?![a-z0-9_-])" if alias[-1].isascii() else ""
                 if re.search(rf"(?<![\w@])@?{re.escape(alias)}{end}", text):

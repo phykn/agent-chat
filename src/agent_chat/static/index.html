@@ -575,7 +575,7 @@
     </ul>
     <h3 class="group-title" data-ko="에이전트">Agents</h3>
     <ul class="group">
-      <li><span class="label"><span data-ko="자동 멈춤">Auto-pause</span><small data-ko="에이전트끼리 10분에 주고받는 메시지 수">Messages between agents in 10 minutes</small></span>
+      <li><span class="label"><span data-ko="자동 멈춤">Auto-pause</span><small data-ko="내가 없을 때 10분간 에이전트 메시지 수">Agent messages in 10 minutes without you</small></span>
         <input type="number" id="set-turns" min="1" max="100" step="1"></li>
       <li><span class="label"><span>Muse</span><small id="set-muse-state"></small></span>
         <button type="button" id="set-muse"></button></li>
@@ -674,16 +674,21 @@ function mentions(text) {
   const names = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
   // Nicknames count in the owner's messages, with a Korean particle attached or not.
   for (const m of text.toLowerCase().matchAll(nicknames())) {
-    const agent = agentList.find((a) => (a.aliases || []).includes(m[1].replace(/^@/, "")));
+    const said = m[1].replace(/^@/, "");
+    const agent = agentList.find((a) => a.name === said || (a.aliases || []).includes(said));
     if (agent && !names.includes(agent.name)) names.push(agent.name);
   }
   return names;
 }
 
 // Every agent's nicknames as one pattern, read as the hub reads them: a Latin nickname must end there.
+// An agent's own name with a Korean particle (muse야) counts the same way.
 function nicknames() {
-  const alts = agentList.flatMap((a) => a.aliases || []).map((alias) =>
-    alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/[\x00-\x7f]$/.test(alias) ? "(?![a-z0-9_-])" : ""));
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const alts = [
+    ...agentList.flatMap((a) => a.aliases || []).map((alias) => escape(alias) + (/[\x00-\x7f]$/.test(alias) ? "(?![a-z0-9_-])" : "")),
+    ...agentList.map((a) => escape(a.name) + "(?=[\uac00-\ud7a3])"),
+  ];
   return new RegExp(alts.length ? `(?<![\\p{L}\\p{N}_@])(@?(?:${alts.join("|")}))` : "(?!)", "giu");
 }
 
@@ -1050,7 +1055,6 @@ function showStatus() {
   }
   const parts = [];
   if (names.length) {
-    // At most two names, so the line never runs out of room.
     // One name, or two short ones; otherwise a count, so the line never runs out of room.
     const joined = names.join(", ");
     parts.push(names.length === 1 ? t(`${names[0]} is working`, `${names[0]} 작업 중`)
@@ -1058,7 +1062,8 @@ function showStatus() {
       : t(`${names.length} agents are working`, `에이전트 ${names.length}명 작업 중`));
     line.title = names.join(", ");
   }
-  if (museWaits) parts.push(t("Muse checks about once a minute", "Muse는 보통 1분 안에 확인해요"));
+  // The Muse note only when no names are shown, so the one line always fits.
+  if (museWaits && !names.length) parts.push(t("Muse checks about once a minute", "Muse는 보통 1분 안에 확인해요"));
   const faces = el("span", "faces");
   for (const name of names.slice(0, 3)) faces.append(avatar(name));
   const dots = el("span", "dots");
@@ -1222,16 +1227,18 @@ async function post(text) {
       if (known.has("muse") && (everyone || names.includes("muse"))) museAsked = true;
       showStatus();
       const asked = visibleAgents.filter((a) => everyone || names.includes(a.name));
-      const unknown = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((n) => !known.has(n));
+      const unknown = [...text.replace(QUOTED, " ").matchAll(MENTION)].map((m) => m[1].toLowerCase())
+        .filter((n) => !known.has(n) && n !== "owner");
       if (!asked.some((a) => a.state !== "away" && !a.note)) {
         keepBottom(() => showInfo(asked.length
           ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} away; they get this when they come back.`,
               `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 받아요.`)
           : t('Nobody is listening. Say "join the chat" in Claude Code.',
               '듣는 에이전트가 없어요. Claude Code에서 "채팅 들어가"라고 말하세요.'), true));
-      } else if (unknown.length && !names.length) {
-        keepBottom(() => showInfo(t(`${unknown.map((n) => "@" + n).join(", ")} is not an agent here, so this went to everyone.`,
-                                    `${unknown.map((n) => "@" + n).join(", ")}라는 에이전트는 없어서 모두에게 보냈어요.`), true));
+      } else if (unknown.length) {
+        const list = unknown.map((n) => "@" + n).join(", ");
+        keepBottom(() => showInfo(names.length ? t(`No agent is named ${list}.`, `${list}라는 에이전트는 없어요.`)
+          : t(`No agent is named ${list}, so this went to everyone.`, `${list}라는 에이전트는 없어서 모두에게 보냈어요.`), true));
       }
       return true;
     }
@@ -1494,7 +1501,7 @@ $("set-muse").onclick = async () => {
   const result = await disconnectMuse();
   if (!result) return;
   if (result.ok) {
-    settingsNote(result.warning ? t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요.") : "");
+    settingsNote(result.warning ? t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요.") : "");
     showAgents(await (await fetch("/api/agents")).json());
     openSettings();
   } else {
@@ -1598,7 +1605,7 @@ $("muse-disconnect").onclick = async () => {
   if (!result) return;
   if (result.ok && result.warning) {
     clearTimeout(setupTimer);
-    showStep("publish", t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요. Tailscale을 열면 다음 실행 때 꺼져요."));
+    showStep("publish", t(result.warning, "Muse 연결은 끊었지만 공개 주소가 아직 켜져 있을 수 있어요."));
     $("muse-disconnect").hidden = $("muse-newkey").hidden = true;
   } else if (result.ok) {
     $("muse").close();
