@@ -1,4 +1,5 @@
 import hashlib
+import os
 import re
 import secrets
 import sqlite3
@@ -13,11 +14,24 @@ QUOTED = re.compile(r"```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*
 
 SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
-    seen text, working text, aliases text);
+    seen text, working text, aliases text, pid integer);
 create table if not exists messages(id integer primary key, sender text not null, text text not null,
     at text not null);
 create table if not exists meta(key text primary key, value text not null);
 """
+
+
+def alive(pid):
+    """Whether a process runs; True when unknown (Muse, or a session that did not say)."""
+    if not pid:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
 
 
 def hash_key(key):
@@ -33,9 +47,9 @@ class Store:
         self.db.executescript(SCHEMA)
         # Keeps the chat and keys of a hub created before these columns existed.
         columns = [r["name"] for r in self.db.execute("pragma table_info(agents)")]
-        for column in ("seen", "working", "aliases"):
+        for column in ("seen", "working", "aliases", "pid"):
             if column not in columns:
-                self.db.execute(f"alter table agents add column {column} text")
+                self.db.execute(f"alter table agents add column {column} {'integer' if column == 'pid' else 'text'}")
 
     def add_agent(self, name):
         if not NAME.fullmatch(name) or name in RESERVED:
@@ -153,10 +167,15 @@ class Store:
         # Working: read a message meant for it and has not replied yet, for up to 30 minutes.
         listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
         working = (now - timedelta(minutes=30)).isoformat(timespec="seconds")
-        rows = self.db.execute("select name, seen, cursor, aliases, coalesce(working >= ?, 0) as working, "
+        rows = self.db.execute("select name, seen, cursor, aliases, pid, coalesce(working >= ?, 0) as working, "
                                "coalesce(seen >= ?, 0) as listening from agents order by rowid", (working, listening))
+        # A session whose Claude Code has quit is not working, whatever it read last.
         return [{"name": r["name"], "seen": r["seen"], "read_upto": r["cursor"], "aliases": (r["aliases"] or "").split(),
-                 "state": "working" if r["working"] else "listening" if r["listening"] else "away"} for r in rows]
+                 "state": "working" if r["working"] and alive(r["pid"]) else "listening" if r["listening"] else "away"}
+                for r in rows]
+
+    def set_pid(self, name, pid):
+        self.db.execute("update agents set pid = ? where name = ? and pid is not ?", (pid, name, pid))
 
     def read_messages(self, limit, upto=None):
         # Clearing the chat hides older messages; ids keep counting so every agent's cursor stays valid.

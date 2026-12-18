@@ -137,3 +137,17 @@ def test_muse_answers_to_its_name_without_at(store, tmp_path):
     assert store.addressed("Muse, draw a cat", "owner") == {"muse"}
     assert store.addressed("뮤즈야 그려줘", "owner") == {"muse"} and store.addressed("뮤봉식", "owner") == {"muse"}
     assert store.addressed("that was amusing", "owner") == set() and store.addressed("muse, hi", "web") == set()
+
+
+def test_a_session_whose_claude_code_quit_is_not_working(store):
+    import subprocess
+    store.add_agent("web")
+    store.set_working("web", True)
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    store.set_pid("web", gone.pid)
+    assert store.list_agents()[0]["state"] == "listening"
+    store.db.execute("update agents set seen = '2000-01-01T00:00:00+00:00'")
+    assert store.list_agents()[0]["state"] == "away"
+    store.set_pid("web", None)
+    assert store.list_agents()[0]["state"] == "working"
