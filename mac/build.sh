@@ -3,7 +3,8 @@ set -e
 cd "$(dirname "$0")/.."
 app="Agent Chat.app"
 res="$app/Contents/Resources"
-rm -rf "$app"
+# Only the contents are replaced: Finder and the Dock keep their link to the app instead of showing a broken icon.
+rm -rf "$app/Contents"
 mkdir -p "$app/Contents/MacOS" "$res/agent-chat"
 cp mac/Info.plist "$app/Contents/"
 # The app icon was drawn by Muse.
@@ -21,4 +22,5 @@ cp "$(readlink -f "$(command -v uv)")" "$res/uv"
 swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/AgentChat" mac/AgentChat.swift
 # An ad-hoc signature binds Info.plist, which macOS wants before it lets the app send notifications.
 codesign --force --deep -s - "$app"
+touch "$app"
 echo "Built $app"
