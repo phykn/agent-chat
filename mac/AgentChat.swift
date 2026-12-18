@@ -235,12 +235,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = menuIcon(unread: false)
         let menu = NSMenu()
-        // Three plain words with their shortcuts, no pictures or divider. macOS puts a gear before an item it
-        // recognizes as Settings by its title; a zero-width space keeps the title from matching.
+        // Three plain words with their shortcuts, no pictures or divider. macOS puts a gear before an item whose
+        // action is named like openSettings, so this one calls showPanel.
         for (title, action, key) in [(t("Chat", "채팅"), #selector(openChat), "o"),
-                                     (t("Settings", "설정"), #selector(openSettings), ","),
+                                     (t("Settings", "설정"), #selector(showPanel), ","),
                                      (t("Quit", "종료"), #selector(quit), "q")] {
-            menu.addItem(withTitle: title + "\u{200B}", action: action, keyEquivalent: key)
+            menu.addItem(withTitle: title, action: action, keyEquivalent: key)
         }
         statusItem.menu = menu
 
@@ -269,6 +269,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item.submenu = submenu
             NSApp.mainMenu?.addItem(item)
         }
+    }
+
+    @objc func showPanel() {
+        openSettings()
     }
 
     @objc func openSettings() {
