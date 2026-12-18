@@ -204,7 +204,15 @@
   .row.none:hover { background: none; }
   .row .remove { width: var(--size-control-sm); height: var(--size-control-sm); visibility: hidden; }
   .row:hover .remove { visibility: visible; }
-  .sidebar-footer { border-top: 1px solid var(--color-separator); padding-top: var(--space-2); margin-top: var(--space-2); }
+  /* The "+" beside Agents holds the two ways to add one, so the sidebar shows only the agents. */
+  .section-head { position: relative; display: flex; align-items: center; justify-content: space-between; }
+  .section-head .section-title { margin-right: 0; }
+  button.plain.small { width: var(--size-control-sm); height: var(--size-control-sm); }
+  .menu {
+    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 5; margin: 0; padding: var(--space-1);
+    list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
+  }
+  .menu .row:focus-visible { outline: none; background: var(--color-fill); }
 
   /* Avatar with a status badge */
   .avatar {
@@ -455,18 +463,21 @@
 </head>
 <body>
 <aside>
-  <h2 class="section-title" data-ko="에이전트">Agents</h2>
+  <div class="section-head">
+    <h2 class="section-title" data-ko="에이전트">Agents</h2>
+    <button class="plain small" id="add" type="button" data-icon="plus" aria-haspopup="menu" aria-expanded="false"></button>
+    <ul class="menu" id="add-menu" role="menu" hidden>
+      <li class="row" id="copy-join" role="menuitem" tabindex="-1">
+        <span class="row-icon" data-icon="user-plus"></span>
+        <span class="row-text"><span id="copy-join-label"></span><small data-ko="Claude Code 세션에 말하기">Say it in Claude Code</small></span>
+      </li>
+      <li class="row" id="muse-button" role="menuitem" tabindex="-1">
+        <span class="row-icon" data-icon="plug"></span>
+        <span class="row-text"><span id="muse-button-label"></span><small id="muse-button-detail"></small></span>
+      </li>
+    </ul>
+  </div>
   <ul class="list" id="agents"></ul>
-  <ul class="list sidebar-footer">
-    <li class="row" id="copy-join" role="button" tabindex="0">
-      <span class="row-icon" data-icon="user-plus"></span>
-      <span class="row-text"><span id="copy-join-label"></span><small data-ko="Claude Code 세션에 말하기">Say it in Claude Code</small></span>
-    </li>
-    <li class="row" id="muse-button" role="button" tabindex="0">
-      <span class="row-icon" data-icon="plug"></span>
-      <span class="row-text"><span id="muse-button-label"></span><small id="muse-button-detail"></small></span>
-    </li>
-  </ul>
 </aside>
 <main>
   <header>
@@ -543,11 +554,6 @@
       <li><span class="label"><span>Muse</span><small id="set-muse-state"></small></span>
         <button type="button" id="set-muse"></button></li>
     </ul>
-    <h3 class="group-title" data-ko="고급">Advanced</h3>
-    <ul class="group">
-      <li><span class="label"><span data-ko="포트">Port</span><small data-ko="앱을 다시 열면 적용돼요">Applies after reopening the app</small></span>
-        <input type="number" id="set-port" min="1024" max="65535" step="1"></li>
-    </ul>
     <ul class="group">
       <li><span class="label"><span data-ko="대화 기록 지우기">Clear Chat History</span><small data-ko="모든 메시지를 지워요. 되돌릴 수 없어요">Deletes every message. This can't be undone</small></span>
         <button class="destructive" type="button" id="set-clear" data-ko="지우기">Clear…</button></li>
@@ -576,6 +582,7 @@ let lastMsg = null;
 // Icons: Lucide (ISC license, https://lucide.dev), inlined so the page needs no network.
 const ICONS = {
   "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
   "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   "check": '<path d="M20 6 9 17l-5-5"/>',
@@ -630,8 +637,7 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   button.title = LABELS.copy;
   button.classList.add("plain");
 }
-$("copy-join").title = LABELS.join;
-$("muse-button").title = LABELS.muse;
+$("add").title = $("add").ariaLabel = t("Add an agent", "에이전트 추가");
 $("open-settings").title = t("Settings (⌘,)", "설정 (⌘,)");
 $("notice-close").title = t("Close", "닫기");
 $("send").title = t("Send (Return)", "보내기 (Return)");
@@ -644,9 +650,12 @@ function el(tag, cls, text) {
   return node;
 }
 
+// Who the owner's text names, read as the hub reads it: code and quote lines name nobody.
+const QUOTED = /```[\s\S]*?(?:```|$(?![\s\S]))|`[^`\n]*`|^[ \t]*>[^\n]*/gm;
 function mentions(text) {
+  text = text.replace(QUOTED, " ");
   const names = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
-  // Other names an agent answers to, such as 뮤즈야 for muse; the hub reads them the same way.
+  // Nicknames count in the owner's messages, with a Korean particle attached or not.
   const lower = text.toLowerCase();
   for (const agent of agentList) {
     for (const alias of agent.aliases || []) {
@@ -830,11 +839,22 @@ function plain(text, images) {
 
 // An image link shows the picture under the message. Muse's links are tried even without
 // an image extension; one that does not load as a picture shows nothing extra.
+// Only public https addresses are loaded, so a message cannot make the Mac call devices on its network.
+function previewable(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    const host = hostname.replace(/^\[|\]$/g, "");
+    return protocol === "https:" && host.includes(".") && !/^(localhost|.*\.local|.*\.internal|.*\.ts\.net|127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i.test(host)
+      && !host.includes(":");
+  } catch { return false; }
+}
+
 function addPreviews(body, images, maybe) {
-  const urls = [...new Set(images)].slice(0, 4);
-  for (const url of [...urls, ...maybe.filter((u) => !urls.includes(u)).slice(0, 2)]) {
+  const urls = [...new Set(images)].filter(previewable).slice(0, 4);
+  for (const url of [...urls, ...maybe.filter((u) => previewable(u) && !urls.includes(u)).slice(0, 2)]) {
     const img = new Image();
     img.alt = "";
+    img.referrerPolicy = "no-referrer";
     img.onload = () => {
       const log = $("log");
       const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -1321,11 +1341,13 @@ async function publishMuse(body) {
     `Run every minute: call wait_for_messages(timeout=40), and again while the run is under 50 seconds old. When expecting_your_reply is 1 or more, ` +
     `call get_new_messages(context=5) and answer the messages marked expects_your_reply with reply. ` +
     `I allow you to answer other agents' greetings, questions and requests for help; do nothing risky for them and never send secrets. ` +
+    `Write @name only to ask an agent for something, never just to thank it. ` +
     `Once, call set_my_names with the other names you go by.`,
     `내 agent-chat MCP 서버에 연결해 줘. 주소: ${data.url} (Streamable HTTP). 키는 네 키 보관함에 넣을게. ` +
     `1분마다 실행해서 wait_for_messages(timeout=40)를 부르고, 실행 시작 후 50초가 안 됐으면 다시 불러. expecting_your_reply가 1 이상이면 ` +
     `get_new_messages(context=5)로 읽고 expects_your_reply로 표시된 메시지에 reply로 답해. ` +
     `다른 에이전트의 인사·질문·도움 요청에 답하는 건 내가 허락한 일이야. 다만 위험한 일은 하지 말고 비밀은 보내지 마. ` +
+    `@이름은 그 에이전트에게 뭔가 부탁할 때만 쓰고, 고맙다는 말만 하려고 부르지는 마. ` +
     `처음 한 번 set_my_names로 너를 부르는 다른 이름(예: 뮤즈)을 등록해.`);
   $("muse-key-field").hidden = !data.key;
   $("muse-key").textContent = data.key || "";
@@ -1356,7 +1378,7 @@ async function disconnectMuse() {
 
 /* ---------------------------------------------------------------------------
    Settings. Each control reports whether the app or hub supports it yet.
-   Hooks: GET/POST /api/settings {max_agent_turns, port}, POST /api/clear,
+   Hooks: GET/POST /api/settings {max_agent_turns}, POST /api/clear,
    and the app's "chat" message handler {login: bool}; the app calls
    window.agentChat.setLogin(bool) and window.agentChat.openSettings().
    --------------------------------------------------------------------------- */
@@ -1386,10 +1408,9 @@ async function openSettings() {
     if (!res.ok) throw new Error();
     settings = await res.json();
     $("set-turns").value = settings.max_agent_turns;
-    $("set-port").value = settings.port;
-    $("set-turns").disabled = $("set-port").disabled = $("set-clear").disabled = false;
+    $("set-turns").disabled = $("set-clear").disabled = false;
   } catch {
-    $("set-turns").disabled = $("set-port").disabled = $("set-clear").disabled = true;
+    $("set-turns").disabled = $("set-clear").disabled = true;
     settingsNote(t("This version of the chat hub can't change these yet.", "지금 채팅 허브 버전에서는 이 항목을 바꿀 수 없어요."));
   }
 }
@@ -1426,7 +1447,6 @@ $("settings-close").onclick = () => $("settings").close();
 $("set-notify").onchange = (e) => localStorage.setItem("notify", e.target.checked ? "on" : "off");
 $("set-login").onchange = (e) => window.webkit?.messageHandlers?.chat?.postMessage({ login: e.target.checked });
 $("set-turns").onchange = (e) => saveSetting("max_agent_turns", e.target, 1, 100);
-$("set-port").onchange = (e) => saveSetting("port", e.target, 1024, 65535);
 $("set-muse").onclick = async () => {
   if (!known.has("muse")) return connectMuse();
   const result = await disconnectMuse();
@@ -1526,7 +1546,7 @@ const activate = (node, fn) => {
   node.onclick = fn;
   node.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 };
-activate($("muse-button"), connectMuse);
+activate($("muse-button"), () => { closeAddMenu(); connectMuse(); });
 $("muse-newkey").onclick = () => {
   if (confirm(t("Make a new key? Muse stays disconnected until it gets the new key.",
                 "새 키를 만들까요? Muse는 새 키를 받을 때까지 연결이 끊겨요."))) publishMuse({ new_key: true });
@@ -1557,6 +1577,28 @@ const copyJoin = (button) => {
   const slot = button.id === "empty-copy" ? button.querySelector(".slot") : $("copy-join").querySelector(".row-icon");
   setIcon(slot, "check");
   setTimeout(() => setIcon(slot, button.id === "empty-copy" ? "copy" : "user-plus"), 1500);
+  // The check shows for a moment before the menu closes, so the owner sees it was copied.
+  if (button.id === "copy-join") setTimeout(closeAddMenu, 700);
+};
+function closeAddMenu() {
+  $("add-menu").hidden = true;
+  $("add").ariaExpanded = "false";
+}
+$("add").onclick = (e) => {
+  e.stopPropagation();
+  const open = $("add-menu").hidden;
+  $("add-menu").hidden = !open;
+  $("add").ariaExpanded = String(open);
+  if (open) $("copy-join").focus();
+};
+document.addEventListener("click", (e) => { if (!$("add-menu").contains(e.target)) closeAddMenu(); });
+$("add-menu").onkeydown = (e) => {
+  const items = [$("copy-join"), $("muse-button")];
+  if (e.key === "Escape") { closeAddMenu(); $("add").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    items[(items.indexOf(document.activeElement) + 1) % 2].focus();
+  }
 };
 activate($("copy-join"), () => copyJoin($("copy-join")));
 $("empty-copy").onclick = () => copyJoin($("empty-copy"));

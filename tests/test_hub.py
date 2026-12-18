@@ -113,7 +113,9 @@ def test_settings_clear_and_forget(store, start_hub, tmp_path):
         # A higher turn limit applies at once and is saved for the next start.
         assert httpx2.post(url + "/api/settings", json={"max_agent_turns": 5}, headers=origin).json()["max_agent_turns"] == 5
         assert "max_agent_turns = 5" in (tmp_path / "config.toml").read_text()
-        assert httpx2.post(url + "/api/settings", json={"port": 80}, headers=origin).status_code == 400
+        assert httpx2.post(url + "/api/settings", json={"max_agent_turns": 0}, headers=origin).status_code == 400
+        bad = {**origin, "Content-Type": "application/json"}
+        assert httpx2.post(url + "/api/settings", content=b"{bad", headers=bad).status_code == 400
         for text in ("one", "two", "three"):
             [sent] = await call_tool(mcp, alpha, "reply", {"text": text})
             assert sent["posted"]
@@ -189,8 +191,9 @@ def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     def two_minutes_ago():
+        # Muse read its inbox two minutes ago.
         at = (datetime.now(UTC) - timedelta(minutes=2)).isoformat(timespec="seconds")
-        store.db.execute("update messages set at = ?", (at,))
+        store.db.execute("update meta set value = ? where key = 'read_at:muse'", (at,))
 
     async def run():
         await call_tool(mcp, alpha, "reply", {"text": "@muse hello"})
@@ -215,14 +218,19 @@ def test_names_an_agent_answers_to(store, start_hub):
     mcp = f"http://127.0.0.1:{start_hub()}/mcp"
 
     async def run():
-        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["뮤즈", "뮤봉식"]}]
+        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식", "bong"]}) == [{"names": ["뮤즈", "뮤봉식", "bong"]}]
         with pytest.raises(ValueError, match="already used"):
             await call_tool(mcp, alpha, "set_my_names", {"names": ["뮤즈"]})
-        for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인"):
+        with pytest.raises(ValueError, match="nickname"):
+            store.add_agent("bong")
+        # The owner may use a nickname, with a particle attached; a word that only starts the same does not count.
+        for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인", "bong, hi", "> @alpha said so\n@muse check", "뮤지컬 보러 갈래 bongo @alpha"):
+            store.add_message("owner", text)
+        # Agents write @name; a nickname in passing, or a name in code or a quote, wakes nobody.
+        for text in ("뮤즈가 만든 그림 좋다", "see `@muse` in the log", "```\n@muse\n```", "> @muse said hi"):
             await call_tool(mcp, alpha, "reply", {"text": text})
-        await call_tool(mcp, alpha, "reply", {"text": "뮤지컬 보러 갈래"})
         msgs = await call_tool(mcp, muse, "get_new_messages")
-        assert [m["expects_your_reply"] for m in msgs] == [True, True, True, False]
+        assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, True, False, False, False, False, False]
 
     asyncio.run(run())
 

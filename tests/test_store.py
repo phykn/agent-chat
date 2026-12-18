@@ -53,3 +53,21 @@ def test_an_agent_repeating_itself_pauses_the_chat(store):
     assert not store.is_paused(20)
     store.add_message("alpha", " THANKS! ")
     assert store.is_paused(20)
+
+
+def test_clearing_the_chat_clears_what_agents_have_not_read(store):
+    store.add_agent("alpha")
+    store.add_message("owner", "@alpha old task")
+    store.keep_pending("alpha", "kept during a pause")
+    store.clear()
+    assert store.read_new("alpha") == [] and store.take_pending() == []
+
+
+def test_a_new_session_keeps_recent_messages_that_named_it(store):
+    store.add_agent("alpha")
+    store.add_message("owner", "@alpha old news")
+    store.db.execute("update messages set at = '2000-01-01T00:00:00+00:00'")
+    store.add_message("owner", "hello everyone")
+    store.add_message("owner", "@alpha please fix the build")
+    store.start_fresh("alpha")
+    assert [m["text"] for m in store.read_new("alpha")] == ["@alpha please fix the build"]

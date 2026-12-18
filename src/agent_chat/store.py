@@ -6,6 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 NAME = re.compile(r"[a-z0-9_-]{1,32}")
 RESERVED = {"owner", "all", "you"}
+# The lookbehind keeps e-mail addresses such as x@all.com from waking agents; other scripts may touch the @.
+MENTION = re.compile(r"(?<![A-Za-z0-9_.])@([a-z0-9_-]+)")
+# Text in code or quotes never names anyone: a pasted log or a quoted message must not wake agents.
+QUOTED = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*", re.S | re.M)
 
 SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
@@ -36,6 +40,8 @@ class Store:
             raise ValueError(f"Invalid name {name!r}: use 1-32 of a-z 0-9 _ -, not 'owner', 'all' or 'you'.")
         if self.has_agent(name):
             raise ValueError(f"Agent {name!r} already exists.")
+        if name in self.aliases():
+            raise ValueError(f"{name!r} is another agent's nickname. Pick another name.")
         key = "ac_" + secrets.token_urlsafe(32)
         # A new agent starts after the existing history.
         try:
@@ -56,8 +62,11 @@ class Store:
         self.db.execute("delete from agents where name = ?", (name,))
 
     def clear(self):
+        # Agents start after the cleared history too, so nobody answers what the owner no longer sees.
         self.db.execute("insert or replace into meta values ('cleared_after', "
                         "(select coalesce(max(id), 0) from messages))")
+        self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0)")
+        self.db.execute("delete from meta where key like 'pending:%'")
 
     def has_agent(self, name):
         return self.db.execute("select 1 from agents where name = ?", (name,)).fetchone() is not None
@@ -83,9 +92,28 @@ class Store:
         self.db.execute("update agents set aliases = ? where name = ?", (" ".join(aliases) or None, name))
 
     def aliases(self):
-        """Other names agents answer to, such as 뮤즈 for muse."""
+        """Nicknames agents answer to in the owner's messages, written in any language."""
         rows = self.db.execute("select name, aliases from agents where aliases is not null")
         return {alias: r["name"] for r in rows for alias in r["aliases"].split()}
+
+    def addressed(self, text, sender):
+        """Who a message names: @name or @all anywhere outside code and quotes, and in the owner's
+        messages also a nickname, which may carry a particle (a Korean name followed by -ya)."""
+        text = QUOTED.sub(" ", text.lower())
+        known = {r["name"] for r in self.db.execute("select name from agents")} | {"all"}
+        # Only real names count: a typo such as @muze names nobody.
+        names = set(MENTION.findall(text)) & known
+        if sender == "owner":
+            for alias, name in self.aliases().items():
+                end = r"(?![a-z0-9_])" if alias[-1].isascii() else ""
+                if re.search(rf"(?<![\w@])@?{re.escape(alias)}{end}", text):
+                    names.add(name)
+        return names
+
+    def expects_reply(self, agent, msg):
+        names = self.addressed(msg["text"], msg["sender"])
+        # An owner message that names nobody is for everyone, so a first "hello" is never lost.
+        return agent in names or "all" in names or (msg["sender"] == "owner" and not names)
 
     def list_agents(self):
         now = datetime.now(UTC)
@@ -130,16 +158,18 @@ class Store:
         return [dict(r) for r in rows]
 
     def unanswered(self, agent):
-        """Messages the agent read over a minute ago, in the last 30 minutes, after its last message and not
-        delivered again yet: a run that stopped before replying gets them once more."""
+        """Messages from the last 30 minutes that the agent read over a minute ago, has posted nothing after,
+        and that did not come again yet: a run that stopped before replying gets them once more."""
         now = datetime.now(UTC)
+        read_at = self.db.execute("select value from meta where key = ?", (f"read_at:{agent}",)).fetchone()
+        if not read_at or read_at["value"] > (now - timedelta(seconds=60)).isoformat(timespec="seconds"):
+            return []
         rows = self.db.execute(
             "select * from messages where sender != :agent and id <= (select cursor from agents where name = :agent) "
             "and id > max(coalesce((select max(id) from messages where sender = :agent), 0), "
             "coalesce((select cast(value as integer) from meta where key = 'again:' || :agent), 0)) "
-            "and at >= :since and at <= :until order by id",
-            {"agent": agent, "since": (now - timedelta(minutes=30)).isoformat(timespec="seconds"),
-             "until": (now - timedelta(seconds=60)).isoformat(timespec="seconds")})
+            "and at >= :since order by id",
+            {"agent": agent, "since": (now - timedelta(minutes=30)).isoformat(timespec="seconds")})
         return [dict(r) for r in rows]
 
     def mark_delivered_again(self, agent, upto):
@@ -156,6 +186,17 @@ class Store:
     def mark_read(self, agent):
         self.db.execute("update agents set cursor = coalesce((select max(id) from messages), 0) where name = ?",
                         (agent,))
+        self.db.execute("insert or replace into meta values (?, ?)",
+                        (f"read_at:{agent}", datetime.now(UTC).isoformat(timespec="seconds")))
+
+    def start_fresh(self, agent):
+        """A new session taking a name skips the old history, but keeps what named it in the last 30 minutes,
+        so an order sent while nobody listened is not lost."""
+        since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
+        waiting = [m for m in self.read_new(agent) if m["at"] >= since and agent in self.addressed(m["text"], m["sender"])]
+        self.mark_read(agent)
+        if waiting:
+            self.db.execute("update agents set cursor = ? where name = ?", (waiting[0]["id"] - 1, agent))
 
     def resume(self):
         # Marks where the owner pressed Continue, so the burst before it no longer counts.
