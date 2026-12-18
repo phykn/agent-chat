@@ -146,19 +146,18 @@ class Store:
         return self.called(agent, msg) or self.answers(agent, msg)
 
     def answers(self, agent, msg):
-        """Whether msg answers this agent: it comes from an agent this agent asked, by @name or @all, in the
-        30 minutes before it. Everything that agent says then counts ("on it", then the result), so the asker
-        gets the result even after other talk. The answer wakes the asker, though it carries no @name."""
+        """Whether msg answers this agent: an agent's message goes back to whoever called it last, within
+        30 minutes. So "on it" and then the result both reach the asker, even after other talk, until someone
+        else (the owner too) calls that agent. The answer wakes the asker, though it carries no @name."""
         # A message that names someone else is for them, not an answer to this agent.
         if msg["sender"] in ("owner", agent) or self.addressed(msg["text"], msg["sender"]) - {agent}:
             return False
         since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
         cleared = self.db.execute("select cast(value as integer) from meta where key = 'cleared_after'").fetchone()
-        for asked in self.db.execute("select text from messages where sender = ? and id < ? and id > ? and at >= ?",
-                                     (agent, msg["id"], cleared[0] if cleared else 0, since)):
-            names = self.addressed(asked["text"], agent)
-            if msg["sender"] in names or "all" in names:
-                return True
+        for asked in self.db.execute("select * from messages where sender != ? and id < ? and id > ? and at >= ? "
+                                     "order by id desc", (msg["sender"], msg["id"], cleared[0] if cleared else 0, since)):
+            if self.called(msg["sender"], asked):
+                return asked["sender"] == agent
         return False
 
     def list_agents(self):

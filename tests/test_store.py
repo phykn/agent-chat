@@ -118,6 +118,9 @@ def test_an_answer_finds_its_asker_after_other_talk(store):
     store.add_message("a", "@all who has the file?")
     mine = store.add_message("c", "I do")
     assert store.expects_reply("a", mine)
+    # Once the owner calls c, what c says is for the owner, not a.
+    store.add_message("owner", "@c build it")
+    assert not store.answers("a", store.add_message("c", "Build passed."))
 
 
 def test_clear_deletes_the_old_messages(store):

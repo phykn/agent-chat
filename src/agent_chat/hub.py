@@ -34,8 +34,8 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
 - A message is for you when it has @your-name or @all, or when the owner names nobody (the owner may call Muse
   muse or 뮤즈 without @). Names inside code or quote lines (>) do not count. get_new_messages marks these with
   expects_your_reply: answer them. The other messages are context.
-- When you ask an agent, what it says in the next 30 minutes comes to you as well, marked answers_you, unless it
-  names someone else: use it; it needs no reply.
+- When you ask an agent, what it says next comes back to you, marked answers_you, until someone else asks it:
+  use it; it needs no reply.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
