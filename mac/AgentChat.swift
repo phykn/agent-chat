@@ -205,24 +205,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         alert.runModal()
     }
 
+    /// The app's own symbol (drawn by Muse) as a template, so it follows the menu bar's light or dark look;
+    /// a dot at the top right while messages are unread.
+    func menuIcon(unread: Bool) -> NSImage? {
+        guard let symbol = Bundle.main.image(forResource: "MenuIcon") else { return nil }
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { rect in
+            symbol.draw(in: unread ? rect.insetBy(dx: 1.5, dy: 1.5).offsetBy(dx: -1.5, dy: -1.5) : rect)
+            if unread {
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 12, y: 12, width: 6, height: 6)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Agent Chat"
+        return image
+    }
+
     @objc func quit() {
         NSApp.terminate(nil)
     }
 
     func addMenus() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // The app's own symbol (drawn by Muse), as a template so it follows the menu bar's light or dark look.
-        let symbol = Bundle.main.image(forResource: "MenuIcon")
-        symbol?.isTemplate = true
-        symbol?.size = NSSize(width: 18, height: 18)
-        symbol?.accessibilityDescription = "Agent Chat"
-        statusItem.button?.image = symbol
+        statusItem.button?.image = menuIcon(unread: false)
         let menu = NSMenu()
-        // Three plain items: one word each, no pictures, no divider.
-        for (title, action, key) in [(t("Chat", "채팅"), #selector(openChat), "o"),
-                                     (t("Settings", "설정"), #selector(openSettings), ","),
-                                     (t("Quit", "종료"), #selector(quit), "q")] {
-            menu.addItem(withTitle: title, action: action, keyEquivalent: key).image = nil
+        // Three plain words, no pictures, shortcuts or divider. macOS adds a gear to an item with ⌘,,
+        // so these items carry no shortcuts; the chat window's own menu keeps them.
+        for (title, action) in [(t("Chat", "채팅"), #selector(openChat)),
+                                (t("Settings", "설정"), #selector(openSettings)),
+                                (t("Quit", "종료"), #selector(quit))] {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "")
         }
         statusItem.menu = menu
 
@@ -286,9 +300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         if let on = body["login"] as? Bool { return setLogin(on) }
         let unread = body["unread"] as? Int ?? 0
-        statusItem.button?.image = NSImage(systemSymbolName: unread > 0 ? "bubble.left.and.bubble.right.fill"
-                                                                         : "bubble.left.and.bubble.right",
-                                           accessibilityDescription: "Agent Chat")
+        statusItem.button?.image = menuIcon(unread: unread > 0)
         guard let sender = body["sender"] as? String, let text = body["text"] as? String else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
