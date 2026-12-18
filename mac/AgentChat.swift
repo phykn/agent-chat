@@ -211,10 +211,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard let symbol = Bundle.main.image(forResource: "MenuIcon") else { return nil }
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
-            symbol.draw(in: unread ? rect.insetBy(dx: 1.5, dy: 1.5).offsetBy(dx: -1.5, dy: -1.5) : rect)
+            // The symbol keeps its full size; the dot sits on its top right with a thin gap cut around it.
+            symbol.draw(in: rect)
             if unread {
+                NSGraphicsContext.current?.compositingOperation = .clear
+                NSBezierPath(ovalIn: NSRect(x: 11, y: 11, width: 8, height: 8)).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
                 NSColor.black.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 12, y: 12, width: 6, height: 6)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 12.5, width: 5.5, height: 5.5)).fill()
             }
             return true
         }
@@ -231,12 +235,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = menuIcon(unread: false)
         let menu = NSMenu()
-        // Three plain words, no pictures, shortcuts or divider. macOS adds a gear to an item with ⌘,,
-        // so these items carry no shortcuts; the chat window's own menu keeps them.
-        for (title, action) in [(t("Chat", "채팅"), #selector(openChat)),
-                                (t("Settings", "설정"), #selector(openSettings)),
-                                (t("Quit", "종료"), #selector(quit))] {
-            menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        // Three plain words with their shortcuts, no pictures or divider. macOS puts a gear before an item it
+        // recognizes as Settings by its title; a zero-width space keeps the title from matching.
+        for (title, action, key) in [(t("Chat", "채팅"), #selector(openChat), "o"),
+                                     (t("Settings", "설정"), #selector(openSettings), ","),
+                                     (t("Quit", "종료"), #selector(quit), "q")] {
+            menu.addItem(withTitle: title + "\u{200B}", action: action, keyEquivalent: key)
         }
         statusItem.menu = menu
 
