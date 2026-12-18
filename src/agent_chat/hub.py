@@ -26,6 +26,7 @@ from .store import Store
 
 # The lookbehind keeps e-mail addresses such as x@all.com from waking agents; Hangul may touch the @.
 INBOX_LIMIT = 50
+RESERVED_NAMES = {"owner", "all", "you"}
 MENTION = re.compile(r"(?<![A-Za-z0-9_.])@([a-z0-9_-]+)")
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 TAILSCALE_PKG = "https://pkgs.tailscale.com/stable/Tailscale-latest-macos.pkg"
@@ -125,14 +126,38 @@ class Hub:
         self.store.mark_seen(agent)
         return agent
 
-    def mark_replies(self, agent, msgs):
+    def addressed(self, text):
+        """The agents a message names: @name, or a name an agent answers to (뮤즈야 names muse), and 'all'."""
         known = {a["name"] for a in self.store.list_agents()} | {"all"}
+        # Only real names count: a typo such as @muze or code such as @dataclass names nobody.
+        names = set(MENTION.findall(text.lower())) & known
+        for alias, name in self.store.aliases().items():
+            # Korean particles follow a name without a space (뮤즈야, 뮤즈한테); a Latin name must end there.
+            end = r"(?![a-z0-9_])" if alias[-1].isascii() else ""
+            if re.search(rf"(?<![\w@])@?{re.escape(alias)}{end}", text.lower()):
+                names.add(name)
+        return names
+
+    def mark_replies(self, agent, msgs):
         for msg in msgs:
-            # Only real names count: a typo such as @muze or code such as @dataclass names nobody.
-            names = set(MENTION.findall(msg["text"].lower())) & known
+            names = self.addressed(msg["text"])
             # An owner message that names nobody is for everyone, so a first "hello" is never lost.
             msg["expects_your_reply"] = agent in names or "all" in names or (msg["sender"] == "owner" and not names)
         return msgs
+
+    def inbox(self, agent):
+        """New messages, and messages that named this agent and got no answer, which come once more."""
+        if self.is_paused():
+            return [], []
+        again = [m for m in self.store.unanswered(agent) if agent in self.addressed(m["text"])]
+        for msg in again:
+            msg["expects_your_reply"], msg["again"] = True, True
+        return again, self.mark_replies(agent, self.store.read_new(agent))
+
+    def counts(self, agent):
+        again, new = self.inbox(agent)
+        return {"new_messages": len(new) + len(again),
+                "expecting_your_reply": len(again) + sum(m["expects_your_reply"] for m in new)}
 
     def is_paused(self):
         return self.store.is_held() or self.store.is_paused(self.cfg["max_agent_turns"])
@@ -313,24 +338,32 @@ class Hub:
 
     def add_tools(self):
         @self.mcp.tool()
-        async def get_new_messages(ctx: Context):
+        async def get_new_messages(ctx: Context, context: int = 0):
             """Get messages posted since your last call, oldest first, and mark them read.
-            expects_your_reply says which ones you should answer."""
+            expects_your_reply says which ones you should answer. A message that named you and got no reply
+            from you comes once more, marked again. context (0-20) adds that many earlier messages, marked
+            earlier, for an agent that keeps no memory between runs."""
             agent = self.identify(ctx)
             # While paused, messages stay unread so the owner's Continue brings them back.
             if self.is_paused():
                 return []
-            msgs = self.mark_replies(agent, self.store.read_new(agent))
+            again, msgs = self.inbox(agent)
             self.store.mark_read(agent)
+            if again:
+                self.store.mark_delivered_again(agent, again[-1]["id"])
+            msgs = again + msgs
             # After a long absence only the latest messages come; read_chat shows the rest.
             if len(msgs) > INBOX_LIMIT:
                 skipped = len(msgs) - INBOX_LIMIT
                 msgs = [{"id": 0, "sender": "agent-chat", "at": msgs[skipped]["at"], "expects_your_reply": False,
                          "text": f"{skipped} older messages were skipped; call read_chat to see them."}] + msgs[skipped:]
-            # Shows the owner at once that the agent got the request and is on it.
+            if msgs and context > 0:
+                earlier = self.store.earlier(msgs[0]["id"] or msgs[1]["id"], min(context, 20))
+                msgs = [{**m, "earlier": True, "expects_your_reply": False} for m in earlier] + msgs
+            # Shows the owner at once that the agent got the request and is on it; the app also shows who read what.
             if any(m["expects_your_reply"] for m in msgs):
                 self.store.set_working(agent, True)
-                self.broadcast({"agents": self.agents()})
+            self.broadcast({"agents": self.agents()})
             return msgs
 
         @self.mcp.tool()
@@ -340,8 +373,7 @@ class Hub:
             # Polling again means the agent finished what it took on and waits for more.
             if self.store.set_working(agent, False):
                 self.broadcast({"agents": self.agents()})
-            msgs = [] if self.is_paused() else self.mark_replies(agent, self.store.read_new(agent))
-            return {"new_messages": len(msgs), "expecting_your_reply": sum(m["expects_your_reply"] for m in msgs)}
+            return self.counts(agent)
 
         @self.mcp.tool()
         async def wait_for_messages(ctx: Context, timeout: int = 40):
@@ -353,10 +385,9 @@ class Hub:
             deadline = time.monotonic() + min(max(timeout, 1), 50)
             while True:
                 # A plain check every half second; the database is local, so this costs next to nothing.
-                msgs = [] if self.is_paused() else self.mark_replies(agent, self.store.read_new(agent))
-                expecting = sum(m["expects_your_reply"] for m in msgs)
-                if expecting or time.monotonic() >= deadline:
-                    return {"new_messages": len(msgs), "expecting_your_reply": expecting}
+                counts = self.counts(agent)
+                if counts["expecting_your_reply"] or time.monotonic() >= deadline:
+                    return counts
                 await asyncio.sleep(0.5)
 
         @self.mcp.tool()
@@ -380,7 +411,32 @@ class Hub:
                 return {"posted": False, "kept": True,
                         "reason": "The chat is paused. Your message is kept and posted when the owner continues; "
                                   "do not send it again."}
-            return {"posted": True, "message": self.post(agent, text)}
+            result = {"posted": True, "message": self.post(agent, text)}
+            # Tells the sender at once when someone it named is not listening, instead of leaving it waiting.
+            away = sorted(a["name"] for a in self.store.list_agents()
+                          if a["state"] == "away" and a["name"] in self.addressed(text) - {agent})
+            if away:
+                result["not_listening"] = away
+                result["note"] = (f"{', '.join(away)} is not listening now and will get your message when it "
+                                  "comes back; do not wait for an answer.")
+            return result
+
+        @self.mcp.tool()
+        async def set_my_names(names: list[str], ctx: Context):
+            """Set other names you answer to besides @your-name, such as 뮤즈 or 뮤봉식 (up to 5, no spaces).
+            A message that uses one of them, like 뮤즈야, is for you. An empty list removes them."""
+            agent = self.identify(ctx)
+            names = [n.strip().lower() for n in names if n.strip()]
+            taken = {a["name"] for a in self.store.list_agents()} | set(self.store.aliases())
+            mine = {a for a, n in self.store.aliases().items() if n == agent}
+            for name in names:
+                if len(names) > 5 or not 1 <= len(name) <= 20 or re.search(r"[\s@]", name):
+                    raise ToolError("Give up to 5 names of 1-20 characters, without spaces or @.")
+                if name in RESERVED_NAMES or (name in taken and name not in mine):
+                    raise ToolError(f"{name!r} is already used for someone else.")
+            self.store.set_aliases(agent, names)
+            self.broadcast({"agents": self.agents()})
+            return {"names": names}
 
     def add_routes(self):
         origins = {f"http://{host}:{self.cfg['port']}" for host in LOCAL_HOSTS}

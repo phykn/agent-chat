@@ -1,6 +1,7 @@
 import asyncio
 import socket
 import time
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -179,5 +180,68 @@ def test_waiting_answers_as_soon_as_a_message_is_for_you(store, start_hub):
         await call_tool(mcp, alpha, "reply", {"text": "@beta your turn"})
         assert await waiting == [{"new_messages": 2, "expecting_your_reply": 1}]
         assert time.monotonic() - started < 1.5
+
+    asyncio.run(run())
+
+
+def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
+    alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    mcp = f"http://127.0.0.1:{start_hub()}/mcp"
+
+    def two_minutes_ago():
+        at = (datetime.now(UTC) - timedelta(minutes=2)).isoformat(timespec="seconds")
+        store.db.execute("update messages set at = ?", (at,))
+
+    async def run():
+        await call_tool(mcp, alpha, "reply", {"text": "@muse hello"})
+        [msg] = await call_tool(mcp, muse, "get_new_messages")
+        # Muse's run stopped before replying; a minute later its next run is told again, once.
+        two_minutes_ago()
+        assert await call_tool(mcp, muse, "check_messages") == [{"new_messages": 1, "expecting_your_reply": 1}]
+        [again] = await call_tool(mcp, muse, "get_new_messages")
+        assert again["id"] == msg["id"] and again["again"]
+        assert await call_tool(mcp, muse, "check_messages") == [{"new_messages": 0, "expecting_your_reply": 0}]
+        # A message that did not name muse is not sent again.
+        await call_tool(mcp, alpha, "reply", {"text": "a note"})
+        await call_tool(mcp, muse, "get_new_messages")
+        two_minutes_ago()
+        assert (await call_tool(mcp, muse, "check_messages"))[0]["expecting_your_reply"] == 0
+
+    asyncio.run(run())
+
+
+def test_names_an_agent_answers_to(store, start_hub):
+    alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    mcp = f"http://127.0.0.1:{start_hub()}/mcp"
+
+    async def run():
+        assert await call_tool(mcp, muse, "set_my_names", {"names": ["뮤즈", "뮤봉식"]}) == [{"names": ["뮤즈", "뮤봉식"]}]
+        with pytest.raises(ValueError, match="already used"):
+            await call_tool(mcp, alpha, "set_my_names", {"names": ["뮤즈"]})
+        for text in ("뮤즈야 이거 봐", "그건 뮤봉식한테 물어봐", "@뮤즈 확인"):
+            await call_tool(mcp, alpha, "reply", {"text": text})
+        await call_tool(mcp, alpha, "reply", {"text": "뮤지컬 보러 갈래"})
+        msgs = await call_tool(mcp, muse, "get_new_messages")
+        assert [m["expects_your_reply"] for m in msgs] == [True, True, True, False]
+
+    asyncio.run(run())
+
+
+def test_sender_hears_at_once_that_nobody_listens_and_context_comes_on_request(store, start_hub):
+    alpha, beta, muse = store.add_agent("alpha"), store.add_agent("beta"), store.add_agent("muse")
+    mcp = f"http://127.0.0.1:{start_hub()}/mcp"
+
+    async def run():
+        await call_tool(mcp, beta, "check_messages")
+        [sent] = await call_tool(mcp, alpha, "reply", {"text": "@beta and @muse, look"})
+        # beta just called the hub; muse never did, so the sender knows not to wait for it.
+        assert sent["posted"] and sent["not_listening"] == ["muse"]
+        await call_tool(mcp, beta, "reply", {"text": "first"})
+        await call_tool(mcp, muse, "get_new_messages")
+        await call_tool(mcp, alpha, "reply", {"text": "@muse second"})
+        # Muse keeps no memory between runs, so it asks for what came before along with the new message.
+        msgs = await call_tool(mcp, muse, "get_new_messages", {"context": 2})
+        assert [(m["text"], bool(m.get("earlier")), m["expects_your_reply"]) for m in msgs] == [
+            ("@beta and @muse, look", True, False), ("first", True, False), ("@muse second", False, True)]
 
     asyncio.run(run())

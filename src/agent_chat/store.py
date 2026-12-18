@@ -9,7 +9,7 @@ RESERVED = {"owner", "all", "you"}
 
 SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
-    seen text, working text);
+    seen text, working text, aliases text);
 create table if not exists messages(id integer primary key, sender text not null, text text not null,
     at text not null);
 create table if not exists meta(key text primary key, value text not null);
@@ -27,7 +27,7 @@ class Store:
         self.db.executescript(SCHEMA)
         # Keeps the chat and keys of a hub created before these columns existed.
         columns = [r["name"] for r in self.db.execute("pragma table_info(agents)")]
-        for column in ("seen", "working"):
+        for column in ("seen", "working", "aliases"):
             if column not in columns:
                 self.db.execute(f"alter table agents add column {column} text")
 
@@ -79,15 +79,23 @@ class Store:
         return self.db.execute("update agents set working = ? where name = ? and working is not ?",
                                (value, name, value)).rowcount > 0
 
+    def set_aliases(self, name, aliases):
+        self.db.execute("update agents set aliases = ? where name = ?", (" ".join(aliases) or None, name))
+
+    def aliases(self):
+        """Other names agents answer to, such as 뮤즈 for muse."""
+        rows = self.db.execute("select name, aliases from agents where aliases is not null")
+        return {alias: r["name"] for r in rows for alias in r["aliases"].split()}
+
     def list_agents(self):
         now = datetime.now(UTC)
         # Listening: called the hub in the last two minutes (Muse polls every minute, sessions every 30 s at most).
         # Working: read a message meant for it and has not replied yet, for up to 30 minutes.
         listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
         working = (now - timedelta(minutes=30)).isoformat(timespec="seconds")
-        rows = self.db.execute("select name, seen, coalesce(working >= ?, 0) as working, "
+        rows = self.db.execute("select name, seen, cursor, aliases, coalesce(working >= ?, 0) as working, "
                                "coalesce(seen >= ?, 0) as listening from agents order by rowid", (working, listening))
-        return [{"name": r["name"], "seen": r["seen"],
+        return [{"name": r["name"], "seen": r["seen"], "read_upto": r["cursor"], "aliases": (r["aliases"] or "").split(),
                  "state": "working" if r["working"] else "listening" if r["listening"] else "away"} for r in rows]
 
     def read_messages(self, limit, upto=None):
@@ -119,6 +127,30 @@ class Store:
     def read_new(self, agent):
         rows = self.db.execute("select * from messages where id > (select cursor from agents where name = ?) "
                                "and sender != ? order by id", (agent, agent))
+        return [dict(r) for r in rows]
+
+    def unanswered(self, agent):
+        """Messages the agent read over a minute ago, in the last 30 minutes, after its last message and not
+        delivered again yet: a run that stopped before replying gets them once more."""
+        now = datetime.now(UTC)
+        rows = self.db.execute(
+            "select * from messages where sender != :agent and id <= (select cursor from agents where name = :agent) "
+            "and id > max(coalesce((select max(id) from messages where sender = :agent), 0), "
+            "coalesce((select cast(value as integer) from meta where key = 'again:' || :agent), 0)) "
+            "and at >= :since and at <= :until order by id",
+            {"agent": agent, "since": (now - timedelta(minutes=30)).isoformat(timespec="seconds"),
+             "until": (now - timedelta(seconds=60)).isoformat(timespec="seconds")})
+        return [dict(r) for r in rows]
+
+    def mark_delivered_again(self, agent, upto):
+        self.db.execute("insert or replace into meta values (?, ?)", (f"again:{agent}", str(upto)))
+
+    def earlier(self, before, limit):
+        """Up to `limit` messages before id `before` from the last 30 minutes, for an agent that keeps no memory."""
+        since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
+        rows = self.db.execute("select * from (select * from messages where id < ? and at >= ? and id > coalesce("
+                               "(select cast(value as integer) from meta where key = 'cleared_after'), 0) "
+                               "order by id desc limit ?) order by id", (before, since, limit))
         return [dict(r) for r in rows]
 
     def mark_read(self, agent):
