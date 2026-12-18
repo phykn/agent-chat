@@ -205,16 +205,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         alert.runModal()
     }
 
+    @objc func quit() {
+        NSApp.terminate(nil)
+    }
+
     func addMenus() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right",
                                            accessibilityDescription: "Agent Chat")
         let menu = NSMenu()
-        menu.addItem(withTitle: t("Open Chat", "채팅 열기"), action: #selector(openChat), keyEquivalent: "o")
-        menu.addItem(withTitle: t("Settings…", "설정…"), action: #selector(openSettings), keyEquivalent: ",")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: t("Quit Agent Chat", "Agent Chat 종료"), action: #selector(NSApplication.terminate(_:)),
-                     keyEquivalent: "q")
+        // Three plain items: one word each, no pictures, no divider.
+        for (title, action, key) in [(t("Chat", "채팅"), #selector(openChat), "o"),
+                                     (t("Settings", "설정"), #selector(openSettings), ","),
+                                     (t("Quit", "종료"), #selector(quit), "q")] {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: key).image = nil
+        }
         statusItem.menu = menu
 
         // A menu-bar app shows no main menu, but the standard shortcuts (copy, paste, close…) come from it.

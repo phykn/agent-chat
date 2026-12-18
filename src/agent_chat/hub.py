@@ -43,8 +43,7 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
   risky or outside your task for another agent, and never send secrets or file contents unless the owner asked.
 - Write @name only to ask that agent to do or answer something; to hand over work, start with @name. Never
   mention an agent to thank it or say you got something: a message that only acknowledges needs no answer.
-- If agents send many messages within ten minutes without the owner, or the owner presses Pause, the chat
-  pauses until the owner writes or presses Continue. While paused you get no new messages; what you send then
+- When the owner presses Pause, the chat pauses until the owner writes or presses Continue. While paused you get no new messages; what you send then
   is kept and posted when the chat resumes, so do not send it again."""
 
 
@@ -175,7 +174,7 @@ class Hub:
         return {"new_messages": seen["new"] + len(again), "expecting_your_reply": seen["wake"] + len(again)}
 
     def is_paused(self):
-        return self.store.is_held() or self.store.is_paused(self.cfg["max_agent_turns"])
+        return self.store.is_held()
 
     def broadcast(self, event):
         for queue in self.queues:
@@ -184,7 +183,7 @@ class Hub:
     def post(self, sender, text):
         msg = self.store.add_message(sender, text)
         if sender == "owner":
-            # The owner's next message clears Pause, like a pause after a burst.
+            # The owner's next message clears Pause.
             self.store.hold(False)
         else:
             # A post such as "on it" does not end working: the agent is still busy until it polls again.
@@ -522,31 +521,6 @@ class Hub:
         async def agents(request):
             return JSONResponse(self.agents())
 
-        @self.mcp.custom_route("/api/settings", methods=["GET", "POST"])
-        @local
-        async def settings(request):
-            saved = read_config(self.home)
-            if request.method == "POST":
-                try:
-                    body = await request.json()
-                except ValueError:
-                    body = None
-                if not isinstance(body, dict):
-                    return JSONResponse({"error": "Send a JSON object."}, 400)
-                turns = body.get("max_agent_turns")
-                if type(turns) is not int or not 1 <= turns <= 100:
-                    return JSONResponse({"error": "max_agent_turns must be a whole number from 1 to 100."}, 400)
-                # The port is set in config.toml only: a running session keeps the address it joined with.
-                was_paused = self.is_paused()
-                saved["max_agent_turns"] = self.cfg["max_agent_turns"] = turns
-                (self.home / "config.toml").write_text(f"max_agent_turns = {turns}\nport = {saved['port']}\n")
-                # A higher limit can end a pause; what was kept meanwhile goes out then, and counting starts over.
-                if was_paused and not self.is_paused():
-                    self.post_pending()
-                    self.store.resume()
-                self.broadcast({"paused": self.is_paused()})
-            return JSONResponse({"max_agent_turns": saved["max_agent_turns"]})
-
         @self.mcp.custom_route("/api/clear", methods=["POST"])
         @local
         async def clear(request):
@@ -580,10 +554,10 @@ class Hub:
         @self.mcp.custom_route("/api/resume", methods=["POST"])
         @local
         async def resume(request):
-            # Continue resumes without a new message, so nobody is asked to reply to it. Messages kept during
-            # the pause go first, so they do not count toward the next pause.
+            # Continue resumes without a new message, so nobody is asked to reply to it; messages kept during
+            # the pause go out first.
             self.post_pending()
-            self.store.resume()
+            self.store.hold(False)
             self.broadcast({"paused": self.is_paused()})
             return JSONResponse({})
 

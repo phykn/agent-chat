@@ -18,11 +18,11 @@ def store(tmp_path):
 def start_hub(store, tmp_path):
     servers = []
 
-    def start(max_agent_turns=10):
+    def start():
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
-        cfg = {"port": port, "max_agent_turns": max_agent_turns}
+        cfg = {"port": port}
         server = uvicorn.Server(uvicorn.Config(Hub(cfg, store, tmp_path).build_app(), port=port, log_level="warning"))
         threading.Thread(target=server.run, daemon=True).start()
         servers.append(server)

@@ -12,7 +12,7 @@ from agent_chat.session import call_tool
 
 def test_agents_talk_over_mcp(store, start_hub):
     alpha, beta = store.add_agent("alpha"), store.add_agent("beta")
-    port = start_hub(max_agent_turns=2)
+    port = start_hub()
     url, mcp = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/mcp"
 
     async def run():
@@ -25,14 +25,14 @@ def test_agents_talk_over_mcp(store, start_hub):
         [new] = await call_tool(mcp, beta, "get_new_messages")
         assert new["sender"] == "alpha" and new["expects_your_reply"]
         await call_tool(mcp, beta, "reply", {"text": "done @alpha"})
-        # Two agent messages in a row pause the chat; alpha's mention stays unread until the owner writes.
-        [refused] = await call_tool(mcp, alpha, "reply", {"text": "more"})
-        assert not refused["posted"]
-        assert await call_tool(mcp, alpha, "get_new_messages") == []
+        # Agents talk freely: nothing pauses the chat but the owner.
+        [sent] = await call_tool(mcp, alpha, "reply", {"text": "more"})
+        assert sent["posted"]
+        await call_tool(mcp, beta, "get_new_messages")
 
     asyncio.run(run())
     with httpx2.Client(base_url=url) as web:
-        assert web.get("/api/chat").json()["paused"]
+        assert not web.get("/api/chat").json()["paused"]
         assert web.get("/api/chat", headers={"Origin": "http://localhost:3000"}).status_code == 403
         assert web.post("/api/chat", content='{"text": "x"}').status_code == 415
         assert web.post("/api/chat", json=[1]).status_code == 400
@@ -78,13 +78,12 @@ def test_public_path_needs_a_key(store, start_hub):
 
 def test_continue_resumes_without_asking_anyone(store, start_hub):
     alpha = store.add_agent("alpha")
-    port = start_hub(max_agent_turns=2)
+    port = start_hub()
     url, mcp = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/mcp"
     origin = {"Origin": url}
 
     async def run():
-        await call_tool(mcp, alpha, "reply", {"text": "one"})
-        await call_tool(mcp, alpha, "reply", {"text": "two"})
+        httpx2.post(url + "/api/pause", json={}, headers=origin)
         [kept] = await call_tool(mcp, alpha, "reply", {"text": "first while paused"})
         assert kept["kept"] and not kept["posted"]
         await call_tool(mcp, alpha, "reply", {"text": "result made while paused"})
@@ -109,17 +108,13 @@ def test_continue_resumes_without_asking_anyone(store, start_hub):
 def test_settings_clear_and_forget(store, start_hub, tmp_path):
     alpha = store.add_agent("alpha")
     store.add_agent("gone")
-    port = start_hub(max_agent_turns=2)
+    port = start_hub()
     url, mcp = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/mcp"
     origin = {"Origin": url}
 
     async def run():
-        # A higher turn limit applies at once and is saved for the next start.
-        assert httpx2.post(url + "/api/settings", json={"max_agent_turns": 5}, headers=origin).json()["max_agent_turns"] == 5
-        assert "max_agent_turns = 5" in (tmp_path / "config.toml").read_text()
-        assert httpx2.post(url + "/api/settings", json={"max_agent_turns": 0}, headers=origin).status_code == 400
         bad = {**origin, "Content-Type": "application/json"}
-        assert httpx2.post(url + "/api/settings", content=b"{bad", headers=bad).status_code == 400
+        assert httpx2.post(url + "/api/agents/forget", content=b"{bad", headers=bad).status_code == 400
         for text in ("one", "two", "three"):
             [sent] = await call_tool(mcp, alpha, "reply", {"text": text})
             assert sent["posted"]
@@ -147,7 +142,7 @@ def test_inbox_after_a_long_absence_brings_the_latest(store, start_hub):
 
 
 def test_a_running_hub_keeps_muses_public_address(store, tmp_path, monkeypatch, start_hub):
-    hub = Hub({"port": 18001, "max_agent_turns": 10}, store, tmp_path)
+    hub = Hub({"port": 18001}, store, tmp_path)
     calls = []
     monkeypatch.setattr(hub, "set_funnel", lambda on: calls.append(on))
     # Another running Agent Chat keeps the address.

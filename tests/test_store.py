@@ -22,37 +22,11 @@ def test_add_agent_rejects_bad_names(store, name):
         store.add_agent(name)
 
 
-def test_pause_needs_a_recent_burst(store):
-    def add(sender, minute):
-        store.db.execute("insert into messages(sender, text, at) values (?, 'x', ?)",
-                         (sender, f"2026-12-17T10:{minute:02d}:00+00:00"))
-
-    for minute in (0, 15, 30, 45):
-        add("alpha", minute)
-    assert not store.is_paused(3)
-    add("beta", 46)
-    add("alpha", 47)
-    assert store.is_paused(3)
-    add("alpha", 59)
-    assert store.is_paused(3)
-    add("owner", 59)
-    assert not store.is_paused(3)
-
-
 def test_owner_pause_survives_a_restart(store):
     store.hold(True)
     assert store.is_held()
-    store.resume()
+    store.hold(False)
     assert not store.is_held()
-
-
-def test_an_agent_repeating_itself_pauses_the_chat(store):
-    for text in ("Thanks!", "thanks", "Sure, next?"):
-        store.add_message("alpha", text)
-        store.add_message("beta", text)
-    assert not store.is_paused(20)
-    store.add_message("alpha", " THANKS! ")
-    assert store.is_paused(20)
 
 
 def test_clearing_the_chat_clears_what_agents_have_not_read(store):
@@ -136,7 +110,7 @@ def test_muse_answers_to_its_name_without_at(store, tmp_path):
     from agent_chat.hub import Hub
     store.add_agent("muse")
     store.set_aliases("muse", ["뮤봉식"])
-    Hub({"port": 18001, "max_agent_turns": 10}, store, tmp_path)
+    Hub({"port": 18001}, store, tmp_path)
     assert store.addressed("Muse, draw a cat", "owner") == {"muse"}
     assert store.addressed("뮤즈야 그려줘", "owner") == {"muse"} and store.addressed("뮤봉식", "owner") == {"muse"}
     assert store.addressed("that was amusing", "owner") == set() and store.addressed("muse, hi", "web") == set()
