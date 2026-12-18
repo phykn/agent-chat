@@ -290,6 +290,8 @@
   .msg.owner .mention { color: inherit; font-weight: var(--weight-semibold); }
   .msg.owner a { color: inherit; text-decoration: underline; }
   .mention { color: var(--color-accent); font-weight: var(--weight-medium); }
+  /* A name in a quote calls nobody, so it is not marked. */
+  .md blockquote .mention { color: inherit; font-weight: inherit; }
 
   .msg .tools {
     position: absolute; top: var(--space-1); right: var(--space-6); display: flex; padding: 2px;
@@ -671,15 +673,18 @@ function mentions(text) {
   text = text.replace(QUOTED, " ");
   const names = [...text.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name));
   // Nicknames count in the owner's messages, with a Korean particle attached or not.
-  const lower = text.toLowerCase();
-  for (const agent of agentList) {
-    for (const alias of agent.aliases || []) {
-      const end = /[\x00-\x7f]$/.test(alias) ? "(?![a-z0-9_])" : "";
-      const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (!names.includes(agent.name) && new RegExp(`(?<![\\p{L}\\p{N}_@])@?${escaped}${end}`, "u").test(lower)) names.push(agent.name);
-    }
+  for (const m of text.toLowerCase().matchAll(nicknames())) {
+    const agent = agentList.find((a) => (a.aliases || []).includes(m[1].replace(/^@/, "")));
+    if (agent && !names.includes(agent.name)) names.push(agent.name);
   }
   return names;
+}
+
+// Every agent's nicknames as one pattern, read as the hub reads them: a Latin nickname must end there.
+function nicknames() {
+  const alts = agentList.flatMap((a) => a.aliases || []).map((alias) =>
+    alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/[\x00-\x7f]$/.test(alias) ? "(?![a-z0-9_-])" : ""));
+  return new RegExp(alts.length ? `(?<![\\p{L}\\p{N}_@])(@?(?:${alts.join("|")}))` : "(?!)", "giu");
 }
 
 // Under the owner's latest message: who has read it and who still owes an answer, like a messenger's read marks.
@@ -849,12 +854,13 @@ function museState(muse) {
 
 function plain(text, images) {
   const body = el("div", "body");
-  const TOKENS = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+  const TOKENS = new RegExp(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.\/])@([a-z0-9_-]+)|/.source + nicknames().source, "giu");
   let last = 0;
   for (const m of text.matchAll(TOKENS)) {
     let node;
     if (m[1]) { node = safeLink(m[1]); if (IMAGE.test(m[1])) images.push(m[1]); }
-    else if (known.has(m[2].toLowerCase()) && !inQuoted(text, m.index)) node = el("span", "mention", m[0]);
+    else if (m[2] !== undefined ? known.has(m[2].toLowerCase()) && !inQuoted(text, m.index) : m[3] && !inQuoted(text, m.index))
+      node = el("span", "mention", m[0]);
     else continue;
     body.append(document.createTextNode(text.slice(last, m.index)), node);
     last = m.index + m[0].length;
@@ -1026,7 +1032,7 @@ const STATES = {
 function showStatus() {
   const working = agentList.filter((a) => a.state === "working");
   const listening = agentList.filter((a) => a.state === "listening").length;
-  $("subtitle").textContent = agentList.length
+  $("subtitle").textContent = visibleAgents.length
     ? t(`${listening + working.length} of ${visibleAgents.length} connected`, `${visibleAgents.length}명 중 ${listening + working.length}명 연결됨`)
     : "";
   const line = $("status");
@@ -1285,7 +1291,8 @@ function showStep(step, text, action) {
 
 let setupTimer;
 
-// Walks through the Tailscale setup, checking every two seconds, and connects Muse once it is ready.
+// Walks through the Tailscale setup, checking every two seconds. Muse is connected, which makes the chat public
+// and issues its key, only when the owner presses Connect.
 async function setupMuse() {
   clearTimeout(setupTimer);
   if (!$("muse").open) return;
@@ -1297,7 +1304,12 @@ async function setupMuse() {
     setupTimer = setTimeout(setupMuse, 2000);
     return;
   }
-  if (state.step === "ready") return publishMuse({});
+  if (state.step === "ready") {
+    // Already connected: show its address and setup text again.
+    if (known.has("muse")) return publishMuse({});
+    return showStep("publish", t("Tailscale is ready.", "Tailscale이 준비됐어요."),
+                    [t("Connect Muse", "Muse 연결"), () => publishMuse({})]);
+  }
   if (state.step === "install") {
     const install = () => api("/api/muse", { install_tailscale: true }).then(setupMuse);
     const texts = {

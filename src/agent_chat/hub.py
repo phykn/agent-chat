@@ -22,7 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .config import read_config
-from .store import RESERVED, Store
+from .store import MENTION, QUOTED, RESERVED, Store
 
 INBOX_LIMIT = 50
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -34,7 +34,8 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
 - A message is for you when it has @your-name or @all, or when the owner names nobody; the owner may also use a
   nickname you set with set_my_names. Names inside code or quote lines (>) do not count. get_new_messages marks
   these with expects_your_reply: answer them. The other messages are context.
-- When you ask an agent, its next message is its answer and comes to you as well, without @your-name.
+- When you ask an agent, its next message is its answer and comes to you as well, without @your-name, marked
+  answers_you: use it; it needs no reply.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
@@ -130,7 +131,10 @@ class Hub:
 
     def mark_replies(self, agent, msgs):
         for msg in msgs:
-            msg["expects_your_reply"] = self.store.expects_reply(agent, msg)
+            msg["expects_your_reply"] = self.store.called(agent, msg)
+            # An answer to the agent's own question: it wakes the agent, which acts on it and need not reply.
+            if not msg["expects_your_reply"] and self.store.answers(agent, msg):
+                msg["expects_your_reply"] = msg["answers_you"] = True
         return msgs
 
     def inbox(self, agent):
@@ -354,7 +358,7 @@ class Hub:
                 earlier = self.store.earlier(next(m["id"] for m in msgs if m["id"]), min(context, 20))
                 msgs = [{**m, "earlier": True, "expects_your_reply": False} for m in earlier] + msgs
             # Shows the owner at once that the agent got the request and is on it; the app also shows who read what.
-            if any(m["expects_your_reply"] for m in msgs):
+            if any(m["expects_your_reply"] and not m.get("answers_you") for m in msgs):
                 self.store.set_working(agent, True)
             self.broadcast({"agents": self.agents()})
             return msgs
@@ -412,6 +416,12 @@ class Hub:
                 result["not_listening"] = away
                 result["note"] = (f"{', '.join(away)} is not listening now and will get your message when it "
                                   "comes back; do not wait for an answer.")
+            # A typo such as @muze reaches nobody; say so rather than leave the sender waiting.
+            known = {a["name"] for a in self.store.list_agents()} | {"all", agent}
+            unknown = sorted(set(MENTION.findall(QUOTED.sub(" ", text.lower()))) - known)
+            if unknown:
+                result["note"] = (result.get("note", "") + " " + f"No agent is named {', '.join('@' + n for n in unknown)}; "
+                                  "nobody got the message under that name.").strip()
             return result
 
         @self.mcp.tool()
@@ -457,8 +467,11 @@ class Hub:
         async def index(request):
             # Checked every time, so a window opened after an update never shows the old page.
             # No other site may frame the page to trick a click.
+            # The page talks only to this hub; images come only from https, so a message cannot reach the network.
+            csp = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
+                   "img-src https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             return FileResponse(Path(__file__).parent / "static" / "index.html", headers={
-                "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"})
+                "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Content-Security-Policy": csp})
 
         @self.mcp.custom_route("/api/chat", methods=["GET", "POST"])
         @local

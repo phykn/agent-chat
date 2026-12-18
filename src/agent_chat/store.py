@@ -112,11 +112,13 @@ class Store:
                     names.add(name)
         return names
 
-    def expects_reply(self, agent, msg):
+    def called(self, agent, msg):
         names = self.addressed(msg["text"], msg["sender"])
         # An owner message that names nobody is for everyone, so a first "hello" is never lost.
-        return (agent in names or "all" in names or (msg["sender"] == "owner" and not names)
-                or self.answers(agent, msg))
+        return agent in names or "all" in names or (msg["sender"] == "owner" and not names)
+
+    def expects_reply(self, agent, msg):
+        return self.called(agent, msg) or self.answers(agent, msg)
 
     def answers(self, agent, msg):
         """Whether msg is an answer to this agent: the first message from an agent that this agent asked

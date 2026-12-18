@@ -231,6 +231,9 @@ def test_names_an_agent_answers_to(store, start_hub):
             await call_tool(mcp, alpha, "reply", {"text": text})
         msgs = await call_tool(mcp, muse, "get_new_messages")
         assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, True, False, False, False, False, False]
+        # A typo reaches nobody, and the sender hears so at once.
+        [sent] = await call_tool(mcp, alpha, "reply", {"text": "@muze are you there?"})
+        assert "@muze" in sent["note"]
 
     asyncio.run(run())
 
