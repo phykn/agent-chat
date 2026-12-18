@@ -142,6 +142,7 @@ def test_muse_answers_to_its_name_without_at(store, tmp_path):
 def test_a_session_whose_claude_code_quit_is_not_working(store):
     import subprocess
     store.add_agent("web")
+    store.mark_seen("web")
     store.set_working("web", True)
     gone = subprocess.Popen(["true"])
     gone.wait()
