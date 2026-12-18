@@ -234,8 +234,6 @@ def test_names_an_agent_answers_to(store, start_hub):
             await call_tool(mcp, alpha, "reply", {"text": text})
         msgs = await call_tool(mcp, muse, "get_new_messages")
         assert [m["expects_your_reply"] for m in msgs] == [True, True, True, True, False, False, False, False, False]
-        # The owner may call an agent by its own name with a Korean particle.
-        assert store.addressed("muse야 이것 좀", "owner") == {"muse"} and store.addressed("muse야", "alpha") == set()
         # A typo reaches nobody, and the sender hears so at once.
         [sent] = await call_tool(mcp, alpha, "reply", {"text": "@muze are you there?"})
         assert "@muze" in sent["note"]

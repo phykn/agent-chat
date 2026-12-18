@@ -106,8 +106,6 @@ class Store:
         # Only real names count: a typo such as @muze names nobody.
         names = set(MENTION.findall(text)) & known
         if sender == "owner":
-            # An agent's name with a Korean particle attached (muse야) calls it as a nickname does.
-            names |= {name for name in known if re.search(rf"(?<![\w@]){re.escape(name)}(?=[가-힣])", text)}
             for alias, name in self.aliases().items():
                 end = r"(?![a-z0-9_-])" if alias[-1].isascii() else ""
                 if re.search(rf"(?<![\w@])@?{re.escape(alias)}{end}", text):
@@ -123,18 +121,15 @@ class Store:
         return self.called(agent, msg) or self.answers(agent, msg)
 
     def answers(self, agent, msg):
-        """Whether msg is an answer to this agent: the first message from an agent that this agent asked
-        (by @name or @all) in the last 30 minutes. The answer wakes the asker, though it carries no @name."""
+        """Whether msg answers this agent: it comes from an agent this agent asked, by @name or @all, in the
+        30 minutes before it. Everything that agent says then counts ("on it", then the result), so the asker
+        gets the result even after other talk. The answer wakes the asker, though it carries no @name."""
         if msg["sender"] in ("owner", agent):
             return False
         since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
-        # Messages the sender posted since the asker's last 30 minutes, newest first: the answer is the first one.
-        before = self.db.execute("select id from messages where sender = ? and id < ? and at >= ? order by id desc limit 1",
-                                 (msg["sender"], msg["id"], since)).fetchone()
         cleared = self.db.execute("select cast(value as integer) from meta where key = 'cleared_after'").fetchone()
-        after = max(before["id"] if before else 0, cleared[0] if cleared else 0)
-        for asked in self.db.execute("select text from messages where sender = ? and id > ? and id < ? and at >= ?",
-                                     (agent, after, msg["id"], since)):
+        for asked in self.db.execute("select text from messages where sender = ? and id < ? and id > ? and at >= ?",
+                                     (agent, msg["id"], cleared[0] if cleared else 0, since)):
             names = self.addressed(asked["text"], agent)
             if msg["sender"] in names or "all" in names:
                 return True

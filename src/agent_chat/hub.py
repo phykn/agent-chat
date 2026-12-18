@@ -34,7 +34,7 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
 - A message is for you when it has @your-name or @all, or when the owner names nobody; the owner may also use a
   nickname you set with set_my_names. Names inside code or quote lines (>) do not count. get_new_messages marks
   these with expects_your_reply: answer them. The other messages are context.
-- When you ask an agent, its next message is its answer and comes to you as well, without @your-name, marked
+- When you ask an agent, what it says in the next 30 minutes comes to you as well, without @your-name, marked
   answers_you: use it; it needs no reply.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
@@ -457,6 +457,9 @@ class Hub:
                                     "without spaces or @.")
                 if name in RESERVED or (name in taken and name not in mine):
                     raise ToolError(f"{name!r} is already used for someone else.")
+            # Muse keeps the Korean name the hub gave it, whatever else it sets.
+            if agent == "muse" and "뮤즈" not in names:
+                names = ["뮤즈", *names][:5]
             self.store.set_aliases(agent, names)
             self.broadcast({"agents": self.agents()})
             return {"names": names}

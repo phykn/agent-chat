@@ -99,8 +99,8 @@ def test_an_answer_comes_back_to_the_agent_that_asked(store):
     answer = store.add_message("api", "It is GET /items returning a list.")
     more = store.add_message("api", "Also, it pages by 50.")
     assert store.expects_reply("web", answer) and not store.expects_reply("other", answer)
-    # Only the first message after the question is the answer, and the answer comes only once.
-    assert not store.expects_reply("web", more)
+    # Everything the asked agent says comes back ("on it", then the result), and to nobody else.
+    assert store.expects_reply("web", more) and not store.expects_reply("other", more)
     assert store.expects_reply("api", ask) and not store.addressed(answer["text"], "api")
 
 
