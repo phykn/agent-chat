@@ -7,9 +7,33 @@ import WebKit
 let korean = Locale.preferredLanguages.first?.hasPrefix("ko") ?? false
 func t(_ en: String, _ ko: String) -> String { korean ? ko : en }
 
+/// Lies over the page's top row, so the window can be dragged there and a double-click does what System Settings says.
+final class TitleStrip: NSView {
+    // The page's own buttons at the right end of the row (pause, settings) stay clickable.
+    static let buttons: CGFloat = 92
+    // As tall as the page's header (--size-header), which the window buttons are centered in.
+    static let height: CGFloat = 52
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        convert(point, from: superview).x < bounds.width - Self.buttons ? super.hitTest(point) : nil
+    }
+
+    // A window behind others moves at the first press, as with any title bar.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "None": break
+        case "Minimize": window?.performMiniaturize(nil)
+        default: window?.performZoom(nil)
+        }
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
-    WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    WKScriptMessageHandler, UNUserNotificationCenterDelegate, NSWindowDelegate {
     let home = FileManager.default.homeDirectoryForCurrentUser
     var tool: URL { home.appending(path: ".local/bin/agent-chat") }
     var logURL: URL { home.appending(path: ".agent-chat/server.log") }
@@ -19,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var quitting = false
     var statusItem: NSStatusItem!
     var window: NSWindow?
+    var titleStrip: TitleStrip?
+    var sheetOpen = false
     var hubReady = false
     var webView: WKWebView? { window?.contentView as? WKWebView }
     var launchedAtLogin = false
@@ -62,8 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let version = try? String(contentsOf: resources.appending(path: "version"), encoding: .utf8)
         if FileManager.default.isExecutableFile(atPath: tool.path),
            version == nil || version == (try? String(contentsOf: stampURL, encoding: .utf8)) { return true }
-        showWaiting(t("Setting up Agent Chat… The first time, this downloads Python and takes about a minute.",
-                      "Agent Chat 준비 중… 처음에는 Python을 내려받느라 1분쯤 걸려요."))
+        showWaiting(t("Setting up Agent Chat", "Agent Chat 준비 중"),
+                    t("The first time takes about a minute.", "처음에는 1분쯤 걸려요."))
         let log = openLog()
         let status = await Task.detached {
             let process = Process()
@@ -139,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         server = process
         serverInput = input
-        showWaiting(t("Starting the chat…", "채팅을 시작하는 중…"))
+        showWaiting(t("Starting the chat", "채팅을 시작하는 중"))
         Task { await waitForHub(process) }
     }
 
@@ -158,11 +184,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    func showWaiting(_ text: String) {
+    /// The app's ring, turning, where the empty chat shows it; the colors and sizes are the page's.
+    func showWaiting(_ title: String, _ detail: String = "") {
         hubReady = false
-        let html = "<meta name='color-scheme' content='light dark'>"
-            + "<body style='font:15px -apple-system;color:#8a867d;display:grid;place-items:center;"
-            + "height:90vh;margin:0'><p style='max-width:420px;text-align:center'>\(text)</p></body>"
+        let html = """
+        <meta name="color-scheme" content="light dark">
+        <style>
+          body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; cursor: default; -webkit-user-select: none;
+            font: 13px/1.45 -apple-system; color: rgba(0, 0, 0, .6); background: #fcfcfd; -webkit-font-smoothing: antialiased; }
+          svg { width: 72px; height: 72px; margin-bottom: 20px; animation: turn 2.4s linear infinite; }
+          h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: rgba(0, 0, 0, .85); }
+          p { margin: 0; min-height: 1.45em; }
+          @keyframes turn { to { transform: rotate(360deg); } }
+          @media (prefers-reduced-motion: reduce) { svg { animation: none; } }
+          @media (prefers-color-scheme: dark) {
+            body { color: rgba(255, 255, 255, .62); background: #19191b; } h2 { color: rgba(255, 255, 255, .85); } }
+        </style>
+        <svg viewBox="0 0 100 100" fill="none" stroke-width="17" stroke-linecap="round" aria-hidden="true">
+          <path stroke="#4fb286" d="M39.4 19.7A32 32 0 0 0 19 56"/><path stroke="#e07a55" d="M60.6 19.7A32 32 0 0 1 81 56"/>
+          <path stroke="#5b8def" d="M29.4 74.5A32 32 0 0 0 70.6 74.5"/><circle cx="50" cy="50" r="8" fill="currentColor"/>
+        </svg><h2>\(title)</h2><p>\(detail)</p>
+        """
         webView?.loadHTMLString(html, baseURL: nil)
     }
 
@@ -294,6 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        sheetOpen = false
+        fitTitleBar(fullScreen: window?.styleMask.contains(.fullScreen) == true)
         if hubReady { sendLoginState() }
     }
 
@@ -307,6 +351,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
         if let on = body["login"] as? Bool { return setLogin(on) }
+        if let open = body["sheet"] as? Bool {
+            sheetOpen = open
+            titleStrip?.isHidden = open || window?.styleMask.contains(.fullScreen) == true
+            return
+        }
         let unread = body["unread"] as? Int ?? 0
         statusItem.button?.image = menuIcon(unread: unread > 0)
         guard let sender = body["sender"] as? String, let text = body["text"] as? String else { return }
@@ -336,11 +385,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // The page asks before making a new Muse key or disconnecting it.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+        // The page sends the question, a unit separator and the name of the action.
+        let parts = message.components(separatedBy: "\u{1f}")
+        let question = parts[0].components(separatedBy: "? ")
         let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: t("OK", "확인"))
-        alert.addButton(withTitle: t("Cancel", "취소"))
-        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+        alert.messageText = question[0] + (question.count > 1 ? "?" : "")
+        alert.informativeText = question.dropFirst().joined(separator: "? ")
+        // Nothing here can be undone, so Return presses neither button; Escape cancels.
+        let action = alert.addButton(withTitle: parts.count > 1 ? parts[1] : t("OK", "확인"))
+        action.hasDestructiveAction = true
+        action.keyEquivalent = ""
+        // AppKit gives Escape only to a button named "Cancel" in English.
+        alert.addButton(withTitle: t("Cancel", "취소")).keyEquivalent = "\u{1b}"
+        guard let window else { return completionHandler(false) }
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 
     func makeWindow() {
@@ -350,21 +408,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         web.navigationDelegate = self
         web.uiDelegate = self
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 680),
-                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         win.title = "Agent Chat"
-        // The title bar takes the window's color, so it reads as one piece with the page.
+        // The page fills the title bar too, so its header and the window buttons share one row. The empty toolbar
+        // only makes that row as tall as the header, with the buttons centered in it.
         win.titlebarAppearsTransparent = true
+        win.titleVisibility = .hidden
+        win.toolbar = NSToolbar()
+        win.toolbarStyle = .unified
+        win.titlebarSeparatorStyle = .none
+        win.delegate = self
         win.backgroundColor = .windowBackgroundColor
         // The page is laid out to fit from this size up; smaller would cut the header and the status line.
         win.contentMinSize = NSSize(width: 480, height: 420)
         win.contentView = web
+        let height = TitleStrip.height
+        let strip = TitleStrip(frame: NSRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - height, width: web.bounds.width, height: height))
+        strip.autoresizingMask = [.width, web.isFlipped ? .maxYMargin : .minYMargin]
+        web.addSubview(strip)
+        titleStrip = strip
         win.isReleasedWhenClosed = false
         win.center()
         win.setFrameAutosaveName("AgentChat")
         window = win
-        showWaiting(t("Starting the chat…", "채팅을 시작하는 중…"))
+        showWaiting(t("Starting the chat", "채팅을 시작하는 중"))
     }
+
+    // Room for the window buttons above the agents; full screen has none, and no title bar over the page's header.
+    func fitTitleBar(fullScreen: Bool) {
+        guard let window, let titleStrip else { return }
+        window.toolbar?.isVisible = !fullScreen
+        titleStrip.isHidden = fullScreen || sheetOpen
+        let style = "document.documentElement.style"
+        webView?.evaluateJavaScript("\(style).setProperty('--size-titlebar', '\(fullScreen ? 0 : titleStrip.frame.height)px');"
+            + "\(style).setProperty('--size-sidebar-compact', '\(fullScreen ? 60 : 84)px')")
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) { fitTitleBar(fullScreen: true) }
+    func windowWillExitFullScreen(_ notification: Notification) { fitTitleBar(fullScreen: false) }
 
     @objc func openChat() {
         window?.makeKeyAndOrderFront(nil)

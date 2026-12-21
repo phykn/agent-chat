@@ -18,7 +18,7 @@
 
     /* Color: labels and fills (HIG light values) */
     --color-label: rgba(0, 0, 0, 0.85);
-    --color-label-secondary: rgba(0, 0, 0, 0.5);
+    --color-label-secondary: rgba(0, 0, 0, 0.6);
     --color-label-tertiary: rgba(0, 0, 0, 0.26);
     --color-separator: rgba(0, 0, 0, 0.08);
     --color-fill: rgba(0, 0, 0, 0.045);
@@ -40,9 +40,13 @@
     --color-green: #34c759;
     --color-gray: #8e8e93;
 
+    /* Color: the app icon's three arcs, used wherever an agent is at work */
+    --brand-green: #4fb286; --brand-orange: #e07a55; --brand-blue: #5b8def;
+
     /* Color: agent avatars (HIG system colors) */
     --avatar-1: #007aff; --avatar-2: #af52de; --avatar-3: #ff2d55; --avatar-4: #ff9500;
     --avatar-5: #34c759; --avatar-6: #30b0c7; --avatar-7: #5856d6; --avatar-8: #a2845e;
+    --avatar-muse: #0064e0;
 
     /* Type: macOS text styles */
     --font-text: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Inter", "Noto Sans CJK KR", system-ui, sans-serif;
@@ -69,9 +73,10 @@
     --size-avatar-sm: 20px;
     --size-icon: 16px;
     --size-icon-sm: 14px;
-    --size-sidebar: 232px;
-    --size-sidebar-compact: 60px;
+    --size-sidebar: 244px;
+    --size-sidebar-compact: 60px; /* the app widens it to hold the window buttons */
     --size-header: 52px;
+    --size-titlebar: 0px;     /* room for the window buttons above the agents; the app sets it */
     --size-status: 20px;      /* status line under the message box */
     --size-measure: 720px;    /* longest readable message line */
 
@@ -95,7 +100,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --color-label: rgba(255, 255, 255, 0.85);
-      --color-label-secondary: rgba(255, 255, 255, 0.55);
+      --color-label-secondary: rgba(255, 255, 255, 0.62);
       --color-label-tertiary: rgba(255, 255, 255, 0.25);
       --color-separator: rgba(255, 255, 255, 0.08);
       --color-fill: rgba(255, 255, 255, 0.06);
@@ -113,7 +118,8 @@
       --color-green: #30d158;
       --color-gray: #98989d;
       --avatar-1: #0a84ff; --avatar-2: #bf5af2; --avatar-3: #ff375f; --avatar-4: #ff9f0a;
-      --avatar-5: #30d158; --avatar-6: #40c8e0; --avatar-7: #5e5ce6; --avatar-8: #ac8e68;
+      --avatar-5: #30d158; --avatar-6: #40c8e0; --avatar-7: #7d7aff; --avatar-8: #ac8e68;
+      --avatar-muse: #4a9dff;
       --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 10px 30px rgba(0, 0, 0, 0.5);
       --shadow-raised: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 4px 16px rgba(0, 0, 0, 0.35);
       --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 20px 50px rgba(0, 0, 0, 0.6);
@@ -123,10 +129,7 @@
   @supports (color: -apple-system-label) {
     :root {
       --color-label: -apple-system-label;
-      --color-label-secondary: -apple-system-secondary-label;
-      --color-label-tertiary: -apple-system-tertiary-label;
       --color-separator: -apple-system-separator;
-      --color-control: -apple-system-control-background;
       --color-accent: -apple-system-control-accent;
     }
   }
@@ -142,12 +145,19 @@
     font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font-text);
     color: var(--color-label); background: var(--color-content);
     -webkit-font-smoothing: antialiased; overflow: hidden;
+    -webkit-user-select: none; user-select: none; cursor: default;
   }
+  /* Only what people write can be selected, not the app around it. */
+  .msg .body, #muse-step-text, input, textarea { -webkit-user-select: text; user-select: text; cursor: auto; }
   a { color: var(--color-accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
   :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 1px; }
   .icon { width: var(--size-icon); height: var(--size-icon); flex: none; display: block; }
   .icon-sm { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation: none !important; transition: none !important; }
+  }
 
   /* Buttons: push button (default), primary, plain (toolbar icon) */
   button {
@@ -176,36 +186,39 @@
   aside {
     display: flex; flex-direction: column; min-height: 0;
     background: var(--color-sidebar); border-right: 1px solid var(--color-separator);
-    padding: var(--space-3) var(--space-3);
+    padding: max(var(--space-3), var(--size-titlebar)) var(--space-3) var(--space-3);
   }
   .section-title {
     margin: var(--space-2) var(--space-2) var(--space-2); font-size: var(--text-callout);
     font-weight: var(--weight-semibold); color: var(--color-label-secondary);
   }
   .list { list-style: none; margin: 0; padding: 0; }
-  #agents { flex: 1; overflow-y: auto; }
+  /* The ring of an agent at work reaches past its row. */
+  #agents { flex: 1; overflow: hidden auto; margin-inline: -4px; padding: 4px; }
   .row {
-    display: flex; align-items: center; gap: 10px; min-height: 34px;
+    display: flex; align-items: center; gap: 10px; min-height: 38px;
     padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); cursor: default;
   }
   #agents .row + .row { margin-top: 1px; }
   #agents .row .name { font-weight: var(--weight-medium); }
   .row:hover { background: var(--color-fill); }
   /* Long names wrap onto a second line instead of being cut. */
-  .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-tight); }
-  /* The state is an icon in a slot of fixed size, so nothing beside it moves when it changes. */
-  .row .state { flex: none; width: var(--size-icon); height: var(--size-icon); color: var(--color-label-tertiary); }
-  .row .state.working { color: var(--color-orange); }
-  .row .state.working .icon { animation: spin 1s linear infinite; }
-  .row .state.warn { color: var(--color-red); }
+  .row .name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-tight); text-wrap: balance; }
+  /* How long it has worked or been away, or an icon, in a slot of fixed size, so nothing beside it moves. */
+  .row .state { flex: none; width: 34px; height: var(--size-control-sm); display: flex; align-items: center; justify-content: flex-end;
+    font-size: var(--text-caption); color: var(--color-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row .state.warn .icon { color: var(--color-red); }
   @keyframes spin { to { transform: rotate(360deg); } }
   .row .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--leading-tight); }
   .row .row-text small { font-size: var(--text-caption); color: var(--color-label-secondary); }
   .row .row-icon { width: var(--size-avatar-sm); display: grid; place-items: center; color: var(--color-accent); }
   .row.none { color: var(--color-label-secondary); }
   .row.none:hover { background: none; }
-  .row .remove { width: var(--size-control-sm); height: var(--size-control-sm); visibility: hidden; }
-  .row:hover .remove { visibility: visible; }
+  /* Takes the place of the state while the pointer is on the row. */
+  .row { position: relative; }
+  .row .remove { position: absolute; right: var(--space-1); width: var(--size-control-sm); height: var(--size-control-sm); opacity: 0; }
+  .row:hover .remove { opacity: 1; }
+  .row:has(.remove):hover .state { visibility: hidden; }
   /* The "+" beside Agents holds the two ways to add one, so the sidebar shows only the agents. */
   .section-head { position: relative; display: flex; align-items: center; justify-content: space-between; }
   .section-head .section-title { margin-right: 0; }
@@ -235,23 +248,33 @@
 
   /* Avatar with a status badge */
   .avatar {
-    position: relative; flex: none; width: 22px; height: 22px;
-    border-radius: 7px; display: grid; place-items: center;
+    position: relative; flex: none; width: 24px; height: 24px;
+    border-radius: var(--radius-full); display: grid; place-items: center;
     background: color-mix(in srgb, var(--avatar) 16%, var(--color-content));
-    color: color-mix(in srgb, var(--avatar) 82%, var(--color-label));
+    color: color-mix(in srgb, var(--avatar) 60%, var(--color-label));
     box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--avatar) 30%, transparent);
     font-size: var(--text-caption); font-weight: var(--weight-semibold); text-transform: uppercase; line-height: 1;
   }
-  .avatar.lg { width: 30px; height: 30px; border-radius: 9px; font-size: var(--text-body); }
-  .avatar.away { filter: grayscale(1); opacity: 0.55; }
+  .avatar.lg { width: 30px; height: 30px; font-size: var(--text-body); }
+  .avatar .mark { width: 62%; height: 62%; display: block; }
+  .avatar.away { filter: grayscale(1); opacity: 0.85; background: color-mix(in srgb, var(--avatar) 8%, var(--color-content)); }
   .avatar .badge {
-    position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: var(--radius-full);
-    border: 2px solid var(--color-sidebar); background: var(--color-gray);
+    position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: var(--radius-full);
+    border: 2px solid var(--color-sidebar); background: transparent; display: none;
   }
-  .avatar .badge.listening { background: var(--color-green); }
-  .avatar .badge.working { background: var(--color-orange); animation: pulse 1.2s ease-in-out infinite; }
-  .avatar .badge.warn { background: var(--color-red); }
-  @keyframes pulse { 50% { opacity: 0.35; } }
+  .avatar .badge.listening { display: block; background: var(--color-green); }
+  .avatar .badge.warn { display: block; background: var(--color-red); }
+
+  /* The app icon's ring turns around an agent at work, and beside the status line. */
+  .avatar.working::after, .ring {
+    border-radius: var(--radius-full); animation: spin 2.4s linear infinite;
+    background: conic-gradient(transparent 8deg, var(--brand-orange) 8deg 112deg, transparent 112deg 128deg, var(--brand-blue) 128deg 232deg,
+      transparent 232deg 248deg, var(--brand-green) 248deg 352deg, transparent 352deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  }
+  .avatar.working::after { content: ""; position: absolute; inset: -4px; }
+  .ring { flex: none; width: 13px; height: 13px; }
 
   /* ==========================================================================
      Main: header, log, composer
@@ -265,9 +288,19 @@
   header .subtitle { color: var(--color-label-secondary); font-size: var(--text-callout); flex: 1; min-width: 0;
     white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+  /* A note over the end of the log makes room for itself, so it covers no message. */
+  main:has(.banner:not([hidden])) #log { padding-bottom: calc(var(--notice-height, 36px) + var(--space-4)); }
   #log { overflow-y: auto; padding: var(--space-4) 0 var(--space-2); display: flex; flex-direction: column; }
   #log > *, .side > .msg { width: 100%; max-width: calc(var(--size-measure) + 2 * var(--space-6)); margin-inline: auto;
     padding-inline: var(--space-6); }
+
+  /* The day, and where new messages begin after a while away */
+  .rule { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-6); font-size: var(--text-caption);
+    font-weight: var(--weight-medium); color: var(--color-label-secondary); }
+  #log > .rule:first-child { padding-top: 0; }
+  .rule::before, .rule::after { content: ""; flex: 1; height: 1px; background: var(--color-separator); }
+  .rule.new { color: var(--color-accent); }
+  .rule.new::before, .rule.new::after { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }
 
   /* Messages: flat rows for agents, a bubble for the owner */
   .msg { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr);
@@ -276,17 +309,18 @@
   .msg.cont .avatar, .msg.cont .who { display: none; }
   .msg .avatar { grid-row: span 2; }
   .msg .who { display: flex; align-items: baseline; gap: var(--space-2); line-height: var(--leading-tight); margin-bottom: 2px; }
-  .msg .who b { font-weight: var(--weight-semibold); color: color-mix(in srgb, var(--avatar, var(--color-label)) 78%, var(--color-label)); }
-  .msg .who time { font-size: var(--text-caption); color: var(--color-label-tertiary); font-variant-numeric: tabular-nums; }
+  .msg .who b { font-weight: var(--weight-semibold); color: color-mix(in srgb, var(--avatar, var(--color-label)) 60%, var(--color-label)); }
+  .msg .who time { font-size: var(--text-caption); color: var(--color-label-secondary); font-variant-numeric: tabular-nums; }
   .msg .body { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
   .msg.owner { display: flex; flex-direction: column; align-items: flex-end; }
   .msg.owner .who { display: none; }
+  .msg.owner .bubble { position: relative; max-width: min(78%, 560px); }
   .msg.owner .body {
-    max-width: min(78%, 560px); padding: 8px 14px; border-radius: var(--radius-bubble) var(--radius-bubble) 6px var(--radius-bubble);
+    padding: 8px 14px; border-radius: var(--radius-bubble) var(--radius-bubble) 6px var(--radius-bubble);
     background: var(--color-ink); color: var(--color-on-ink); white-space: pre-wrap; line-height: var(--leading-body);
   }
   .msg.owner.cont .body { border-top-right-radius: 6px; }
-  .msg.owner time.under { font-size: var(--text-caption); color: var(--color-label-tertiary); margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
+  .msg.owner time.under { font-size: var(--text-caption); color: var(--color-label-secondary); margin-top: var(--space-1); font-variant-numeric: tabular-nums; text-align: right; text-wrap: balance; }
   .msg.owner .mention { color: inherit; font-weight: var(--weight-semibold); }
   .msg.owner a { color: inherit; text-decoration: underline; }
   .mention { color: var(--color-accent); font-weight: var(--weight-medium); }
@@ -300,31 +334,49 @@
   }
   .msg:hover .tools, .msg .tools:focus-within { opacity: 1; pointer-events: auto; }
   /* A code block's copy button is always shown, so it always takes the click, hover or not. */
-  .msg pre .tools.pinned { top: var(--space-1); right: var(--space-1); opacity: 1; pointer-events: auto; box-shadow: none; background: var(--color-content); }
+  .msg .code .tools.pinned { top: var(--space-1); right: var(--space-1); opacity: 1; pointer-events: auto; box-shadow: none; background: none; }
+  /* The copy button has a strip of its own, and a follow-up's time shows where its avatar would be: neither covers text. */
+  .msg:not(.owner) .body { margin-right: 40px; }
+  .msg .at { position: absolute; grid-column: 1 / 2; justify-self: center; top: calc(var(--space-1) + 3px); font-size: 10px; white-space: nowrap;
+    color: var(--color-label-secondary); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--duration-fast); }
+  .msg:hover .at { opacity: 1; }
   .msg .tools button { width: var(--size-control-sm); height: var(--size-control-sm); }
-  .msg.owner .tools { right: auto; left: var(--space-6); }
+  .msg.owner .tools { top: 50%; right: calc(100% + 6px); transform: translateY(-50%); }
 
   /* Long messages fold */
-  .body.long { max-height: 18em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
+  .body.long { max-height: 24em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
   .more { grid-column: 2; justify-self: start; margin-top: var(--space-1); font-size: var(--text-callout); }
 
   /* Markdown */
   .md > :first-child { margin-top: 0; }
   .md > :last-child { margin-bottom: 0; }
-  .md p, .md ul, .md ol, .md pre, .md blockquote, .md table { margin: 0 0 var(--space-2); }
+  .md p, .md ul, .md ol, .md .code, .md blockquote, .md table { margin: 0 0 var(--space-2); }
   .md h3, .md h4, .md h5 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-body); font-weight: var(--weight-semibold); }
   .md h3 { font-size: var(--text-title3); }
   .md ul, .md ol { padding-left: 2.2em; }
   .md li + li { margin-top: 2px; }
+  .md li > p, .md li > .code, .md li > blockquote, .md li > table { margin: var(--space-1) 0 var(--space-2); }
+  .md li > ul, .md li > ol { margin: 2px 0 0; padding-left: 1.6em; }
+  .md li.task { list-style: none; }
+  .md .check { display: inline-grid; place-items: center; width: 14px; height: 14px; margin: 0 6px 0 -20px; vertical-align: -2px;
+    border-radius: var(--radius-full); box-shadow: inset 0 0 0 1.5px var(--color-label-tertiary); }
+  .md .check.on { box-shadow: none; background: var(--brand-green); color: #fff; }
+  .md .check .icon { width: 10px; height: 10px; stroke-width: 3; }
   .md code { font: 0.92em var(--font-mono); padding: 1px var(--space-1); border-radius: var(--radius-sm); background: var(--color-fill-strong); }
-  .md pre { position: relative; padding: 10px 40px 10px 14px; border-radius: var(--radius-lg); background: var(--color-fill);
-    overflow-x: auto; line-height: 1.5; }
+  /* Only the code scrolls; the strip at the right is the copy button's. */
+  .md .code { position: relative; padding-right: 40px; border-radius: var(--radius-lg); background: var(--color-fill); }
+  .md pre { margin: 0; padding: 10px 0 10px 14px; overflow-x: auto; line-height: 1.5; }
   .md pre code { padding: 0; background: none; font-size: var(--text-callout); white-space: pre; }
   .md blockquote { padding-left: var(--space-3); border-left: 2px solid var(--color-fill-strong); color: var(--color-label-secondary); }
   .md hr { border: 0; border-top: 1px solid var(--color-separator); margin: var(--space-3) 0; }
-  .md table { border-collapse: collapse; display: block; overflow-x: auto; font-size: var(--text-callout); }
-  .md th, .md td { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-separator); text-align: left; }
-  .md th { background: var(--color-fill); font-weight: var(--weight-semibold); }
+  .md table { border-collapse: collapse; display: block; overflow-x: auto; font-variant-numeric: tabular-nums; }
+  .md th, .md td { padding: 6px var(--space-6) 6px 0; border-bottom: 1px solid var(--color-separator); text-align: left; }
+  /* Short cells keep their words whole and a wide table scrolls; only long text wraps. */
+  .md th, .md td { overflow-wrap: normal; word-break: keep-all; }
+  .md th { white-space: nowrap; }
+  .md td.text { min-width: 14em; overflow-wrap: anywhere; }
+  .md tr:last-child td { border-bottom: 0; }
+  .md th { font-size: var(--text-callout); font-weight: var(--weight-medium); color: var(--color-label-secondary); }
   .preview { display: block; margin-top: var(--space-2); max-width: 320px; border-radius: var(--radius-lg); overflow: hidden;
     box-shadow: var(--shadow-raised); background: var(--color-fill); }
   .preview img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; }
@@ -335,12 +387,18 @@
     display: flex; align-items: center; gap: var(--space-2); list-style: none; cursor: default;
     font-size: var(--text-callout); color: var(--color-label-secondary); padding-left: calc(30px + var(--space-3));
   }
+  details.side summary > * { flex: none; }
+  details.side summary:hover { color: var(--color-label); }
   details.side summary::-webkit-details-marker { display: none; }
   details.side summary .icon { transition: transform var(--duration-fast); }
   details.side[open] summary .icon { transform: rotate(90deg); }
   details.side summary .faces { display: flex; }
   details.side summary .faces .avatar { width: 16px; height: 16px; font-size: 9px; margin-left: -4px; box-shadow: 0 0 0 1.5px var(--color-content); }
-  details.side .msg { padding-inline: 0; opacity: 0.85; }
+  details.side .msg .avatar.lg { width: 20px; height: 20px; font-size: var(--text-caption); }
+  /* Open, the talk hangs from a line under the fold, apart from what is said to the owner. */
+  details.side .msg { grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--space-2); width: auto;
+    margin-left: calc(30px + var(--space-3) + 7px); padding: var(--space-3) 0 0 var(--space-4); border-left: 1px solid var(--color-separator); }
+  details.side .msg.cont { padding-top: var(--space-1); }
   details.side .msg .tools { right: 0; }
 
   /* Status line under the message box: always the same height, so showing who works or that
@@ -348,20 +406,11 @@
   #status { display: flex; align-items: center; gap: var(--space-2); height: var(--size-status); padding: 0 var(--space-1);
     color: var(--color-label-secondary); font-size: var(--text-caption); white-space: nowrap; overflow: hidden; }
   #status .icon { width: var(--size-icon-sm); height: var(--size-icon-sm); }
-  #status.paused { color: var(--color-orange); }
-  #status .faces { display: flex; }
-  #status .faces .avatar { width: 14px; height: 14px; font-size: 8px; margin-left: -3px; box-shadow: 0 0 0 1.5px var(--color-content); }
-  #status .faces .avatar:first-child { margin-left: 0; }
-  .dots { display: inline-flex; gap: 3px; }
-  .dots i { width: 5px; height: 5px; border-radius: var(--radius-full); background: currentColor; animation: pulse 1.2s infinite; }
-  .dots i:nth-child(2) { animation-delay: 0.2s; }
-  .dots i:nth-child(3) { animation-delay: 0.4s; }
+  #status.paused .icon { color: var(--color-orange); }
 
   /* Empty state */
   .empty { margin: auto; text-align: center; color: var(--color-label-secondary); max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
-  .empty > [data-icon] { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px;
-    color: var(--color-label-secondary); background: var(--color-fill); margin-bottom: var(--space-2); }
-  .empty > [data-icon] .icon { width: 28px; height: 28px; stroke-width: 1.5; }
+  .empty .symbol { width: 72px; height: 72px; margin-bottom: var(--space-3); }
   .empty h2 { margin: 0; color: var(--color-label); font-size: var(--text-title2); font-weight: var(--weight-semibold); letter-spacing: -0.01em; }
   .empty b { color: var(--color-label); font-weight: var(--weight-semibold); }
   .empty p { margin: 0; }
@@ -378,8 +427,13 @@
     font-size: var(--text-callout);
   }
   .banner .text { flex: 1; }
-  .banner.error { color: var(--color-red); }
-  .banner .icon { color: inherit; }
+  .banner.error > [data-icon="circle-alert"] { color: var(--color-red); }
+  /* Back to the newest message, with how many came meanwhile */
+  #jump { position: absolute; right: var(--space-6); bottom: calc(100% + var(--space-2)); z-index: 1; height: 32px; min-width: 32px; padding: 0 var(--space-2);
+    border-radius: var(--radius-full); background: var(--color-control); box-shadow: var(--shadow-popover); font-size: var(--text-callout);
+    font-variant-numeric: tabular-nums; animation: pop var(--duration-fast) ease-out; }
+  #jump.new { color: var(--color-accent); }
+  .banner:not([hidden]) ~ #jump { bottom: calc(100% + var(--notice-height, 36px) + var(--space-3)); }
   form { position: relative; display: flex; align-items: flex-end; gap: var(--space-2);
     padding: 6px 6px 6px var(--space-4);
     border: 0; border-radius: var(--radius-xl); background: var(--color-control);
@@ -390,19 +444,21 @@
     background: transparent; color: inherit; font: inherit; line-height: 18px;
   }
   textarea:focus-visible { outline: 0; }
-  textarea::placeholder { color: var(--color-label-tertiary); }
+  textarea::placeholder { color: var(--color-label-secondary); }
   #send { width: var(--size-control); height: var(--size-control); padding: 0; border-radius: var(--radius-full);
     background: var(--color-ink); color: var(--color-on-ink); }
   #send:disabled { background: var(--color-fill-strong); color: var(--color-label-tertiary); opacity: 1; }
 
   /* @ suggestions: a popover above the composer */
   .suggest {
-    position: absolute; bottom: calc(100% + var(--space-1)); left: 0; min-width: 220px; margin: 0; padding: var(--space-1);
+    max-width: 100%;
+    position: absolute; bottom: calc(100% + var(--space-1)); left: 0; min-width: 220px; max-height: 260px; overflow-y: auto; margin: 0; padding: var(--space-1);
     list-style: none; background: var(--color-control); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover);
   }
-  .suggest li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
+  .suggest li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
   .suggest li.active { background: var(--color-fill-strong); }
-  .suggest li .detail { margin-left: auto; font-size: var(--text-caption); opacity: 0.7; }
+  .suggest li .name { min-width: 0; overflow-wrap: anywhere; line-height: var(--leading-tight); }
+  .suggest li .detail { flex: none; white-space: nowrap; margin-left: auto; font-size: var(--text-caption); color: var(--color-label-secondary); }
 
   /* ==========================================================================
      Sheets (Muse, Settings)
@@ -417,6 +473,7 @@
   @keyframes sheet-in { from { transform: translateY(-8px); opacity: 0; } }
   .sheet-body { padding: var(--space-5) var(--space-5) var(--space-4); overflow-y: auto; }
   .sheet-body h2 { margin: 0 0 var(--space-1); font-size: var(--text-title2); font-weight: var(--weight-semibold); }
+  .sheet-body h2:has(+ .group) { margin-bottom: var(--space-3); }
   .sheet-body > p { margin: 0 0 var(--space-4); color: var(--color-label-secondary); }
   .sheet-actions { display: flex; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-separator); }
   .sheet-actions .left { margin-right: auto; }
@@ -424,7 +481,6 @@
   /* Grouped form, as in System Settings */
   .group { margin: 0 0 var(--space-4); padding: 0; list-style: none; background: var(--color-control);
     border-radius: var(--radius-lg); border: 1px solid var(--color-separator); }
-  .group-title { margin: 0 var(--space-2) var(--space-1); font-size: var(--text-callout); font-weight: var(--weight-semibold); color: var(--color-label-secondary); }
   .group > li { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-2) var(--space-3); }
   .group > li + li { border-top: 1px solid var(--color-separator); }
   .group .label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -434,8 +490,8 @@
     border: 1px solid var(--color-separator); border-radius: var(--radius-md); background: var(--color-content); color: inherit; font: inherit;
   }
   /* Every text button in settings and sheets is one width, so the column of buttons lines up. */
-  .group > li > button, .sheet-actions button, #muse-step-action { width: 80px; }
-  .group .note { font-size: var(--text-callout); color: var(--color-label-secondary); padding: var(--space-1) var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); }
+  .group > li > button, .sheet-actions button, #muse-step-action { width: 96px; }
+  .note { font-size: var(--text-callout); color: var(--color-label-secondary); padding: var(--space-1) var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); }
 
   /* Switch */
   .switch { position: relative; flex: none; width: 32px; height: 18px; }
@@ -449,6 +505,14 @@
   .switch input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); }
 
   /* Muse setup steps */
+  /* One height from checking to done. */
+  #muse { height: 424px; }
+  #muse .sheet-body { flex: 1; }
+  @media (max-height: 470px) {
+    #muse .sheet-body { padding-block: var(--space-4) var(--space-3); }
+    #muse .sheet-body > p, #muse-steps { margin-bottom: var(--space-3); }
+    #muse #muse-step { margin-bottom: 0; height: 128px; }
+  }
   #muse-steps { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
   #muse-steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--color-label-secondary); }
   #muse-steps li::before {
@@ -458,9 +522,13 @@
   #muse-steps li.done::before { content: "✓"; background: var(--color-green); border-color: transparent; color: #fff; }
   #muse-steps li.now { color: var(--color-label); font-weight: var(--weight-medium); }
   #muse-steps li.now::before { border-color: var(--color-accent); color: var(--color-accent); }
-  #muse-step { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-control); border: 1px solid var(--color-separator); margin-bottom: var(--space-4); }
+  #muse-step { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-control); border: 1px solid var(--color-separator); margin-bottom: var(--space-4);
+    display: flex; flex-direction: column; align-items: flex-start; height: 132px; }
+  #muse-step-text { flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
+  /* As tall as its longest step, with the button always in one place, so the sheet stays still. */
+  #muse-step-action { margin-top: auto; }
+  #muse-step-action.none { visibility: hidden; }
   #muse-step p { margin: 0 0 var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-  #muse-step p:last-child { margin: 0; }
   #muse-seen { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); }
   #muse-seen::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--color-green); }
   #muse-seen.away::before { background: var(--color-gray); }
@@ -468,8 +536,9 @@
   .field label { display: block; font-size: var(--text-callout); font-weight: var(--weight-medium); color: var(--color-label-secondary); margin: 0 0 var(--space-1) var(--space-1); }
   .field div { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     background: var(--color-control); border: 1px solid var(--color-separator); border-radius: var(--radius-md); }
+  #muse-text { max-height: 9em; overflow-y: auto; }
   .field code { flex: 1; min-width: 0; font: var(--text-callout)/var(--leading-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
-  #muse-reach { color: var(--color-orange); font-size: var(--text-callout); margin: 0; }
+  #muse-reach { color: var(--color-label-secondary); font-size: var(--text-callout); margin: 0 0 var(--space-3); }
 
   /* ==========================================================================
      Narrow windows: the sidebar keeps only the avatars
@@ -477,7 +546,7 @@
   @media (max-width: 640px) {
     body { grid-template-columns: var(--size-sidebar-compact) minmax(0, 1fr); }
     aside { padding-inline: var(--space-1); align-items: center; }
-    aside .section-title, .row .name, .row .state, .row .row-text, .row .remove { display: none; }
+    aside .section-title, .row .name, .row .state, .row .row-text, .row .remove, .row.none { display: none; }
     .row { justify-content: center; padding: var(--space-1); }
     .avatar { width: var(--size-avatar); height: var(--size-avatar); font-size: var(--text-body); }
     .row .row-icon { width: var(--size-avatar); }
@@ -491,23 +560,23 @@
 <aside>
   <div class="section-head">
     <h2 class="section-title" data-ko="에이전트">Agents</h2>
-    <button class="plain small" id="add" type="button" data-icon="plus" aria-haspopup="menu" aria-expanded="false"></button>
-    <div class="menu" id="add-menu" role="menu" hidden>
-      <div class="option" role="none">
+    <button class="plain small" id="add" type="button" data-icon="plus" aria-expanded="false"></button>
+    <div class="menu" id="add-menu" hidden>
+      <div class="option">
         <span class="tile"><svg class="logo" aria-hidden="true" viewBox="0 0 248 248" fill="none" xmlns="http://www.w3.org/2000/svg"> <path d="M52.4285 162.873L98.7844 136.879L99.5485 134.602L98.7844 133.334H96.4921L88.7237 132.862L62.2346 132.153L39.3113 131.207L17.0249 130.026L11.4214 128.844L6.2 121.873L6.7094 118.447L11.4214 115.257L18.171 115.847L33.0711 116.911L55.485 118.447L71.6586 119.392L95.728 121.873H99.5485L100.058 120.337L98.7844 119.392L97.7656 118.447L74.5877 102.732L49.4995 86.1905L36.3823 76.62L29.3779 71.7757L25.8121 67.2858L24.2839 57.3608L30.6515 50.2716L39.3113 50.8623L41.4763 51.4531L50.2636 58.1879L68.9842 72.7209L93.4357 90.6804L97.0015 93.6343L98.4374 92.6652L98.6571 91.9801L97.0015 89.2625L83.757 65.2772L69.621 40.8192L63.2534 30.6579L61.5978 24.632C60.9565 22.1032 60.579 20.0111 60.579 17.4246L67.8381 7.49965L71.9133 6.19995L81.7193 7.49965L85.7946 11.0443L91.9074 24.9865L101.714 46.8451L116.996 76.62L121.453 85.4816L123.873 93.6343L124.764 96.1155H126.292V94.6976L127.566 77.9197L129.858 57.3608L132.15 30.8942L132.915 23.4505L136.608 14.4708L143.994 9.62643L149.725 12.344L154.437 19.0788L153.8 23.4505L150.998 41.6463L145.522 70.1215L141.957 89.2625H143.994L146.414 86.7813L156.093 74.0206L172.266 53.698L179.398 45.6635L187.803 36.802L193.152 32.5484H203.34L210.726 43.6549L207.415 55.1159L196.972 68.3492L188.312 79.5739L175.896 96.2095L168.191 109.585L168.882 110.689L170.738 110.53L198.755 104.504L213.91 101.787L231.994 98.7149L240.144 102.496L241.036 106.395L237.852 114.311L218.495 119.037L195.826 123.645L162.07 131.592L161.696 131.893L162.137 132.547L177.36 133.925L183.855 134.279H199.774L229.447 136.524L237.215 141.605L241.8 147.867L241.036 152.711L229.065 158.737L213.019 154.956L175.45 145.977L162.587 142.787H160.805V143.85L171.502 154.366L191.242 172.089L215.82 195.011L217.094 200.682L213.91 205.172L210.599 204.699L188.949 188.394L180.544 181.069L161.696 165.118H160.422V166.772L164.752 173.152L187.803 207.771L188.949 218.405L187.294 221.832L181.308 223.959L174.813 222.777L161.187 203.754L147.305 182.486L136.098 163.345L134.745 164.2L128.075 235.42L125.019 239.082L117.887 241.8L111.902 237.31L108.718 229.984L111.902 215.452L115.722 196.547L118.779 181.541L121.58 162.873L123.291 156.636L123.14 156.219L121.773 156.449L107.699 175.752L86.304 204.699L69.3663 222.777L65.291 224.431L58.2867 220.768L58.9235 214.27L62.8713 208.48L86.304 178.705L100.44 160.155L109.551 149.507L109.462 147.967L108.959 147.924L46.6977 188.512L35.6182 189.93L30.7788 185.44L31.4156 178.115L33.7079 175.752L52.4285 162.873Z" fill="#D97757"/> </svg></span>
         <span class="option-text">
           <span>Claude Code</span>
           <small data-ko="“채팅 들어가”라고 말하기">Say “join the chat”</small>
         </span>
       </div>
-      <div class="option action" id="muse-button" role="menuitem" tabindex="-1">
+      <div class="option action" id="muse-button" role="button" tabindex="0">
         <span class="tile"><svg class="logo" aria-hidden="true" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"> <path d="M24.6257 16.1214C28.2365 16.1214 30.8187 18.9408 30.8187 23.3643C30.8185 27.7868 30.1055 31.7765 28.9225 40.2466C28.0743 46.1813 26.62 55.2418 26.0132 59.0088C27.1782 56.7815 29.9074 51.5757 30.3914 50.5982C36.1081 39.061 42.0657 28.7544 43.7826 26.0254C46.0594 22.382 48.062 20.9229 51.1597 20.9229C52.7685 20.923 54.6826 21.7357 55.6315 22.819C56.9178 24.2895 57.1859 26.6602 57.1411 29.244C57.0738 33.2073 56.5599 39.5264 55.8553 46.5698C55.5416 49.7057 54.9365 56.1066 54.5288 60.4004C58.1883 53.8532 64.9609 41.8109 67.6921 37.6058C70.0727 33.9402 72.466 31.5797 75.6836 31.5796C78.4595 31.5796 81.8809 33.5416 81.6772 38.7573C81.3774 46.4556 80.2673 63.2232 79.7607 70.7479C83.1662 65.7913 87.6377 58.4543 89.3148 55.6966C91.0104 52.908 92.75 50.6542 95.3898 50.5778C98.0987 50.4995 99.913 52.341 99.9959 55.1839C100.078 58.0277 98.3835 61.2256 96.1344 64.856C93.6937 68.7957 90.9621 73.0123 87.6383 76.9491C84.3148 80.8856 81.2604 83.8782 76.5991 83.8786C72.4243 83.8786 69.4869 81.1043 69.283 76.0254C69.1768 73.364 69.6804 67.6405 70.0602 63.1673C70.5 57.9875 71.0315 52.9861 71.403 49.6786C67.7337 56.3979 60.0101 70.4676 56.5348 75.9603C53.1343 81.3339 51.4774 83.2269 47.8882 83.2275C44.2977 83.2275 42.7226 80.6416 42.6717 76.7497C42.6142 72.5285 45.7852 47.1821 46.8587 38.737C45.1183 42.4616 40.839 51.6056 38.1551 57.0435C35.5587 62.3055 31.204 71.3978 28.0436 76.6357C25.7668 80.4094 23.2092 83.2273 19.4173 83.2275C15.6252 83.2275 13.4847 80.6784 13.4847 76.5788C13.4847 72.4794 14.6716 65.6492 15.9465 57.1777C16.5839 53.0781 17.3108 48.6133 18.1315 43.8761C18.7324 40.448 19.7764 34.4169 20.4183 30.7129C17.502 35.2539 12.2536 43.4278 10.6567 45.8903C8.88113 48.6291 7.28747 50.626 4.64681 50.6266C1.7329 50.6266 0.000532901 48.3522 0 45.7113C0 43.0703 1.34323 41.0344 3.52376 37.4512C6.32403 32.8465 11.3578 26.57 14.1154 23.2747C17.3656 19.3912 20.6139 16.1219 24.6257 16.1214Z" fill="url(#paint0_linear_454_562)"/> <defs> <linearGradient id="paint0_linear_454_562" x1="133.245" y1="109.046" x2="24.9203" y2="-12.5565" gradientUnits="userSpaceOnUse"> <stop offset="0.254808" stop-color="#0082FB" style="stop-color:#0082FB;stop-color:color(display-p3 0.0000 0.5098 0.9843);stop-opacity:1;"/> <stop offset="0.697115" stop-color="#0064E0" style="stop-color:#0064E0;stop-color:color(display-p3 0.0000 0.3922 0.8784);stop-opacity:1;"/> <stop offset="1" stop-color="#0040DC" style="stop-color:#0040DC;stop-color:color(display-p3 0.0000 0.2510 0.8627);stop-opacity:1;"/> </linearGradient> </defs> </svg></span>
         <span class="option-text"><span>Muse</span><small id="muse-button-detail"></small></span>
         <span class="chevron" data-icon="chevron-right"></span>
       </div>
     </div>
   </div>
-  <ul class="list" id="agents"></ul>
+  <ul class="list" id="agents" role="group" data-label="agents"></ul>
 </aside>
 <main>
   <header>
@@ -517,10 +586,10 @@
     <button class="plain" id="open-settings" type="button" data-icon="settings"></button>
   </header>
   <div id="log">
-    <div class="empty">
-      <span data-icon="messages-square"></span>
+    <div class="empty" hidden>
+      <svg class="symbol" aria-hidden="true" viewBox="0 0 100 100" fill="none" stroke-width="17" stroke-linecap="round"><path stroke="var(--brand-green)" d="M39.4 19.7A32 32 0 0 0 19 56"/><path stroke="var(--brand-orange)" d="M60.6 19.7A32 32 0 0 1 81 56"/><path stroke="var(--brand-blue)" d="M29.4 74.5A32 32 0 0 0 70.6 74.5"/><circle cx="50" cy="50" r="8" fill="var(--color-ink)"/></svg>
       <h2 data-ko="아직 대화가 없어요">No messages yet</h2>
-      <p data-ko="Claude Code에서 <b>“채팅 들어가”</b>라고 말하세요.">Say <b>“join the chat”</b> in Claude Code.</p>
+      <p id="empty-hint" data-ko="Claude Code에서 <b>“채팅 들어가”</b>라고 말하세요.">Say <b>“join the chat”</b> in Claude Code.</p>
     </div>
   </div>
   <div class="composer-area">
@@ -530,9 +599,10 @@
       <button id="retry" type="button" data-ko="다시 시도">Try Again</button>
       <button class="plain" id="notice-close" type="button" data-icon="x"></button>
     </div>
+    <button id="jump" type="button" hidden></button>
     <form id="form">
-      <ul class="suggest" id="suggest" hidden></ul>
-      <textarea id="text" rows="1" autofocus></textarea>
+      <ul class="suggest" id="suggest" role="listbox" hidden></ul>
+      <textarea id="text" rows="1" autofocus aria-controls="suggest" aria-autocomplete="list"></textarea>
       <button class="primary" id="send" type="submit" data-icon="arrow-up" disabled></button>
     </form>
     <div id="status" aria-live="polite"></div>
@@ -541,7 +611,7 @@
 
 <dialog id="muse">
   <div class="sheet-body">
-    <h2 data-ko="Muse 연결">Connect Muse</h2>
+    <h2 id="muse-title"></h2>
     <p data-ko="Muse는 Tailscale을 통해 이 채팅에 들어와요.">Muse joins this chat through Tailscale.</p>
     <p id="muse-seen" hidden></p>
     <ol id="muse-steps">
@@ -550,31 +620,29 @@
       <li data-n="3" data-ko="Tailscale 로그인">Sign in to Tailscale</li>
       <li data-n="4" data-ko="공개 승인 후 Muse에 연결">Approve and connect Muse</li>
     </ol>
-    <div id="muse-step" hidden><p id="muse-step-text"></p><button class="primary" id="muse-step-action" type="button" hidden></button></div>
+    <div id="muse-step" hidden><p id="muse-step-text"></p><button class="primary" id="muse-step-action" type="button"></button></div>
     <div id="muse-result" hidden>
-      <div class="field"><label data-ko="Muse에게 보낼 메시지">Message for Muse</label><div><code id="muse-text"></code><button type="button" data-copy="muse-text"></button></div></div>
-      <div class="field" id="muse-key-field"><label data-ko="Muse 키 보관함에 넣을 키 · 지금만 보여요">Key for Muse's key box · shown only now</label><div><code id="muse-key"></code><button type="button" data-copy="muse-key"></button></div></div>
       <p id="muse-reach" hidden data-ko="공개 주소가 아직 응답하지 않아요. 처음엔 10분까지 걸릴 수 있어요.">The public address is not answering yet. The first time can take up to 10 minutes.</p>
+      <div class="field" id="muse-key-field"><label data-ko="Muse 키 보관함에 넣을 키 · 지금만 보여요">Key for Muse's key box · shown only now</label><div><code id="muse-key"></code><button type="button" data-copy="muse-key"></button></div></div>
+      <div class="field"><label data-ko="Muse에게 보낼 메시지">Message for Muse</label><div><code id="muse-text"></code><button type="button" data-copy="muse-text"></button></div></div>
     </div>
   </div>
   <div class="sheet-actions">
     <button class="destructive left" id="muse-disconnect" type="button" hidden data-ko="해제">Disconnect</button>
     <button id="muse-newkey" type="button" hidden data-ko="새 키">New Key</button>
-    <button class="primary" id="muse-close" type="button" autofocus data-ko="완료">Done</button>
+    <button id="muse-close" type="button" autofocus></button>
   </div>
 </dialog>
 
 <dialog id="settings">
   <div class="sheet-body">
     <h2 data-ko="설정">Settings</h2>
-    <h3 class="group-title" data-ko="일반">General</h3>
     <ul class="group">
       <li><span class="label" data-ko="로그인 시 열기">Open at Login</span>
         <label class="switch"><input type="checkbox" id="set-login"><span></span></label></li>
       <li><span class="label"><span data-ko="알림">Notifications</span><small data-ko="창이 뒤에 있을 때">When the window is in the background</small></span>
         <label class="switch"><input type="checkbox" id="set-notify"><span></span></label></li>
     </ul>
-    <h3 class="group-title" data-ko="에이전트">Agents</h3>
     <ul class="group">
       <li><span class="label"><span>Muse</span><small id="set-muse-state"></small></span>
         <button type="button" id="set-muse"></button></li>
@@ -583,7 +651,7 @@
       <li><span class="label"><span data-ko="대화 기록 지우기">Clear Chat History</span><small data-ko="되돌릴 수 없어요">This can't be undone</small></span>
         <button class="destructive" type="button" id="set-clear" data-ko="지우기">Clear</button></li>
     </ul>
-    <p class="group note" id="settings-note" hidden></p>
+    <p class="note" id="settings-note" hidden></p>
   </div>
   <div class="sheet-actions">
     <button class="primary" id="settings-close" type="button" autofocus data-ko="완료">Done</button>
@@ -601,6 +669,7 @@ let agentList = [];
 let visibleAgents = [];
 // The latest message that names Muse; Muse reads the chat only when the owner tells it to.
 let museCall = 0;
+let museCallAt = 0;
 let unread = 0;
 let paused = false;
 let lastMsg = null;
@@ -608,21 +677,19 @@ let lastMsg = null;
 // Icons: Lucide (ISC license, https://lucide.dev), inlined so the page needs no network.
 const ICONS = {
   "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  "arrow-down": '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
   "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   "check": '<path d="M20 6 9 17l-5-5"/>',
   "pause": '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
   "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-  "loader-circle": '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
-  "moon": '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   "unplug": '<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>',
   "circle-play": '<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/>',
   "circle-pause": '<circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/>',
   "chevron-right": '<path d="m9 18 6-6-6-6"/>',
   "circle-alert": '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
-  "messages-square": '<path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/>',
 };
 function icon(name, small) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -658,7 +725,9 @@ $("add").title = $("add").ariaLabel = t("Add", "추가");
 $("open-settings").title = t("Settings (⌘,)", "설정 (⌘,)");
 $("notice-close").title = t("Close", "닫기");
 $("send").title = t("Send (Return)", "보내기 (Return)");
-$("text").placeholder = t("Message", "메시지");
+$("text").placeholder = t("Message everyone, or @ one agent", "모두에게 말하기 · @로 한 명 부르기");
+$("text").ariaLabel = t("Message", "메시지");
+$("agents").ariaLabel = t("Agents", "에이전트");
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -698,6 +767,8 @@ function showReceipts() {
     .map((name) => agentList.find((a) => a.name === name)).filter(Boolean);
   const waiting = targets.filter((a) => !(lastPost[a.name] > msg.id));
   const read = waiting.filter((a) => a.read_upto >= msg.id);
+  // At work on it is no lack of an answer.
+  const late = (a) => minutes >= 3 && a.state !== "working";
   const minutes = Math.floor((Date.now() - new Date(msg.at)) / 60000);
   let text = "";
   if (targets.length > 3) {
@@ -705,20 +776,36 @@ function showReceipts() {
              `읽음 ${targets.length - waiting.length + read.length}/${targets.length}`);
   } else {
     text = waiting.map((a) => a.read_upto >= msg.id
-      ? (minutes >= 3 ? t(`${a.name} read it, no answer for ${minutes} min`, `${a.name} 읽음 · ${minutes}분째 답 없음`)
+      ? (late(a) ? t(`${a.name} read it, no answer for ${minutes} min`, `${a.name} 읽음 · ${minutes}분째 답 없음`)
                       : t(`${a.name} read it`, `${a.name} 읽음`))
       : t(`${a.name} has not read it`, `${a.name} 안 읽음`)).join(" · ");
   }
   time.textContent = timeLabel(new Date(msg.at)) + (text ? " · " + text : "");
 }
-setInterval(showReceipts, 30000);
+setInterval(() => {
+  showReceipts();
+  for (const day of document.querySelectorAll(".rule.day")) day.textContent = dayLabel(new Date(day.dataset.at));
+}, 30000);
+
+// Muse's own mark in its avatar, drawn from the logo in the + menu.
+function museMark() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("class", "mark");
+  path.setAttribute("d", document.querySelector("#muse-button .logo path").getAttribute("d"));
+  path.setAttribute("fill", "var(--avatar-muse)");
+  svg.append(path);
+  return svg;
+}
 
 // One color per agent name, always the same.
 function avatar(name, state, large) {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  const node = el("span", "avatar" + (large ? " lg" : "") + (state === "away" ? " away" : ""), [...name][0] || "?");
-  node.style.setProperty("--avatar", `var(--avatar-${(hash % 8) + 1})`);
+  const node = el("span", "avatar" + (large ? " lg" : "") + (state === "away" || state === "working" ? " " + state : ""), [...name][0] || "?");
+  node.style.setProperty("--avatar", name === "muse" ? "var(--avatar-muse)" : `var(--avatar-${(hash % 8) + 1})`);
+  if (name === "muse") node.replaceChildren(museMark());
   node.setAttribute("aria-hidden", "true");
   return node;
 }
@@ -728,7 +815,15 @@ function avatar(name, state, large) {
    is created here, and only http(s) links become links.
    --------------------------------------------------------------------------- */
 const IMAGE = /\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i;
-const INLINE = /(`+)([^`]+?)\1|\*\*([^*]+?)\*\*|__([^_]+?)__|(?<![\w*])\*([^*\s][^*]*?)\*(?!\w)|(?<![\w_])_([^_\s][^_]*?)_(?!\w)|~~([^~]+?)~~|!?\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/gi;
+// A bare address ends before Hangul, since Korean writes particles right after it, and before closing punctuation.
+const ADDRESS = String.raw`https?:\/\/(?:[^\s<>"()\u3131-\u318E\uAC00-\uD7A3]|\([^\s<>"()]*\))*(?:[^\s<>"().,;:!?\]\u3131-\u318E\uAC00-\uD7A3]|\([^\s<>"()]*\))`;
+const INLINE = new RegExp([
+  /(`+)([^`]+?)\1/,
+  // Marks that are part of file names stay as they are: __init__.py, *.ts, src/**/*.js.
+  /\*\*(?![\s/])((?:`[^`]*`|\*(?!\*)|[^*`])+?)(?<!\s)\*\*/, /(?<!\w)__(?=[^_]*[^\w])([^_]+?)__(?!\w|\.\w)/,
+  /(?<![\w*])\*([^*\s.](?:[^*]*[^*\s])?)\*(?!\w|\.\w)/, /(?<![\w_])_([^_\s][^_]*?)_(?!\w)/,
+  /~~([^~]+?)~~/, /!?\[([^\]]*)\]\(((?:[^\s()]|\([^\s()]*\))+)\)/, { source: `(${ADDRESS})` }, /(?<![A-Za-z0-9_.])@([a-z0-9_-]+)/,
+].map((r) => r.source).join("|"), "gi");
 
 function safeLink(url, label) {
   const a = el("a", "", label || url);
@@ -751,7 +846,12 @@ function inline(text, images) {
     else if (m[3] !== undefined || m[4] !== undefined) { node = el("strong"); node.append(...inline(m[3] ?? m[4], images)); }
     else if (m[5] !== undefined || m[6] !== undefined) { node = el("em"); node.append(...inline(m[5] ?? m[6], images)); }
     else if (m[7] !== undefined) { node = el("del"); node.append(...inline(m[7], images)); }
-    else if (m[9] !== undefined) {
+    else if (m[9] !== undefined && !/^https?:/i.test(m[9])) {
+      // A file in the project: its label, with the path in the tooltip.
+      if (!m[8] || !/[./#]/.test(m[9]) || /\w/.test(text[m.index - 1] || "")) continue;
+      node = el("code", "", m[8].replaceAll("`", ""));
+      node.title = m[9];
+    } else if (m[9] !== undefined) {
       node = safeLink(m[9], m[8] || m[9]);
       if (m[0].startsWith("!") || IMAGE.test(m[9])) images.push(m[9]);
     } else if (m[10] !== undefined) {
@@ -760,28 +860,96 @@ function inline(text, images) {
       else images.maybe?.push(m[10]);
     } else if (m[11] !== undefined && known.has(m[11].toLowerCase())) node = el("span", "mention", m[0]);
     else continue;
-    out.push(document.createTextNode(text.slice(last, m.index)), node);
-    last = m.index + m[0].length;
+    const end = m.index + m[0].length;
+    const angled = m[10] && text[m.index - 1] === "<" && text[end] === ">" ? 1 : 0;
+    out.push(document.createTextNode(text.slice(last, m.index - angled)), node);
+    last = end + angled;
   }
   out.push(document.createTextNode(text.slice(last)));
   return out;
 }
+
+// A list. What is indented under an item belongs to it: more text, a code block, another list.
+const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const FENCE = /^\s*(`{3,}|~{3,})[^`]*$/;
+const indent = (line) => line.match(/^\s*/)[0].length;
+const dedent = (line, by) => line.slice(Math.min(by, indent(line)));
+function listBlock(lines, i, images) {
+  const [, lead, mark] = lines[i].match(ITEM);
+  const ordered = /\d/.test(mark);
+  const list = el(ordered ? "ol" : "ul");
+  if (ordered) list.start = parseInt(mark, 10);
+  let loose = false;
+  while (i < lines.length) {
+    const item = lines[i].match(ITEM);
+    if (!item || item[1].length < lead.length || /\d/.test(item[2]) !== ordered) break;
+    const own = [];
+    let by = Infinity;
+    for (i++; i < lines.length; i++) {
+      let next = i;
+      while (next < lines.length && !lines[next].trim()) next++;
+      if (next === lines.length || indent(lines[next]) < lead.length + 2) break;
+      while (i < next) own.push(lines[i++]);
+      by = Math.min(by, indent(lines[i]));
+      own.push(lines[i]);
+      const fence = lines[i].match(FENCE)?.[1];
+      if (fence) while (++i < lines.length) { own.push(lines[i]); if (lines[i].trim().startsWith(fence)) break; }
+    }
+    // Bullets right under a step belong to it too, indented or not, when the steps go on after them.
+    const kind = (line) => line?.match(ITEM)?.[2];
+    if (ordered && /^[-*+]$/.test(kind(lines[i]))) {
+      let end = i;
+      while (end < lines.length && lines[end].trim() && !/\d/.test(kind(lines[end]))) end++;
+      let next = end;
+      while (next < lines.length && !lines[next].trim()) next++;
+      loose ||= parseInt(kind(lines[next]), 10) > parseInt(item[2], 10);
+      if (loose) {
+        by = Math.min(by, indent(lines[i]));
+        own.push(...lines.slice(i, end));
+        i = end;
+      }
+    }
+    const li = el("li");
+    const task = item[3].match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) {
+      li.className = "task";
+      const box = el("span", "check" + (task[1] === " " ? "" : " on"));
+      box.setAttribute("role", "img");
+      box.ariaLabel = task[1] === " " ? t("To do", "할 일") : t("Done", "완료");
+      if (task[1] !== " ") box.append(icon("check", true));
+      li.append(box);
+    }
+    const parts = markdown([task ? task[2] : item[3], ...own.map((line) => dedent(line, by))].join("\n"), images);
+    if (parts.firstChild?.tagName === "P") parts.firstChild.replaceWith(...parts.firstChild.childNodes);
+    li.append(...parts.childNodes);
+    list.append(li);
+    // Blank lines between items do not end the list.
+    let next = i;
+    while (next < lines.length && !lines[next].trim()) next++;
+    if (next < lines.length && ITEM.test(lines[next])) i = next;
+  }
+  return [list, i];
+}
+
+const DIVIDER = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?$/; // the row under a table's head
+const isTable = (lines, i) => lines[i].includes("|") && DIVIDER.test(lines[i + 1] || "");
+// A | inside code, or after a backslash, does not end a cell.
+const cells = (row) => row.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|(?=(?:[^`]*`[^`]*`)*[^`]*$)/)
+  .map((cell) => cell.trim().replaceAll("\\|", "|"));
 
 // Block markdown: fences, headings, lists, quotes, tables, rules, paragraphs.
 function markdown(text, images) {
   const root = el("div", "body md");
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let i = 0;
-  const isTableRow = (s) => /^\s*\|.*\|\s*$/.test(s);
-  const cells = (s) => s.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
   while (i < lines.length) {
     const line = lines[i];
     let m;
-    if ((m = line.match(/^\s*(```|~~~)\s*([\w+-]*)\s*$/))) {
+    if ((m = line.match(FENCE))) {
       const fence = m[1];
       const code = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i++]);
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) code.push(dedent(lines[i++], indent(line)));
       i++;
       const pre = el("pre");
       pre.append(el("code", "", code.join("\n")));
@@ -802,35 +970,27 @@ function markdown(text, images) {
       const bq = el("blockquote");
       bq.append(...markdown(quote.join("\n"), images).childNodes);
       root.append(bq);
-    } else if (isTableRow(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+    } else if (isTable(lines, i)) {
       const table = el("table");
       const head = el("tr");
       for (const c of cells(line)) { const th = el("th"); th.append(...inline(c, images)); head.append(th); }
       table.append(head);
+      const sides = cells(lines[i + 1]).map((c) => (/:\s*$/.test(c) ? (/^\s*:/.test(c) ? "center" : "right") : ""));
       i += 2;
-      while (i < lines.length && isTableRow(lines[i])) {
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
         const tr = el("tr");
-        for (const c of cells(lines[i++])) { const td = el("td"); td.append(...inline(c, images)); tr.append(td); }
+        for (const c of cells(lines[i++])) { const td = el("td", c.length > 24 ? "text" : ""); td.append(...inline(c, images)); tr.append(td); }
         table.append(tr);
       }
+      for (const tr of table.rows) [...tr.cells].forEach((cell, n) => (cell.style.textAlign = sides[n] || ""));
       root.append(table);
-    } else if ((m = line.match(/^\s*([-*+]|\d+[.)])\s+/))) {
-      const ordered = /\d/.test(m[1]);
-      const list = el(ordered ? "ol" : "ul");
-      if (ordered) list.start = parseInt(m[1], 10);
-      while (i < lines.length && (m = lines[i].match(/^\s*([-*+]|\d+[.)])\s+(.*)$/)) && /\d/.test(m[1]) === ordered) {
-        const li = el("li");
-        let item = m[2];
-        i++;
-        // Indented continuation lines belong to the item.
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) item += "\n" + lines[i++].trim();
-        item.split("\n").forEach((part, n) => { if (n) li.append(el("br")); li.append(...inline(part, images)); });
-        list.append(li);
-      }
+    } else if (ITEM.test(line)) {
+      const [list, next] = listBlock(lines, i, images);
       root.append(list);
+      i = next;
     } else {
       const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(\s*(```|~~~|>|[-*+]\s|\d+[.)]\s)|#{1,6}\s)/.test(lines[i]) && !isTableRow(lines[i])) para.push(lines[i++]);
+      while (i < lines.length && lines[i].trim() && !/^(\s*(```|~~~|>|[-*+]\s|\d+[.)]\s)|#{1,6}\s)/.test(lines[i]) && !isTable(lines, i)) para.push(lines[i++]);
       if (!para.length) para.push(lines[i++]);
       const p = el("p");
       para.forEach((part, n) => { if (n) p.append(el("br")); p.append(...inline(part, images)); });
@@ -855,7 +1015,7 @@ function museState(muse) {
 
 function plain(text, images) {
   const body = el("div", "body");
-  const TOKENS = new RegExp(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])|(?<![A-Za-z0-9_.\/])@([a-z0-9_-]+)|/.source + nicknames().source, "giu");
+  const TOKENS = new RegExp(`(${ADDRESS})|` + /(?<![A-Za-z0-9_.\/])@([a-z0-9_-]+)|/.source + nicknames().source, "giu");
   let last = 0;
   for (const m of text.matchAll(TOKENS)) {
     let node;
@@ -910,10 +1070,27 @@ function isSideTalk(msg) {
   return msg.sender !== "owner" && !!first && first !== "all" && known.has(first);
 }
 
+// The day stands on its own line above, so messages show only the time.
 function timeLabel(at) {
-  return at.toDateString() === new Date().toDateString()
-    ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function dayLabel(at) {
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (at.toDateString() === today.toDateString()) return t("Today", "오늘");
+  if (at.toDateString() === yesterday.toDateString()) return t("Yesterday", "어제");
+  const year = at.getFullYear() === today.getFullYear() ? {} : { year: "numeric" };
+  return at.toLocaleDateString([], { ...year, month: "long", day: "numeric", weekday: "short" });
+}
+
+// How long since a time, short enough for the slot beside a name: 5m, 3h, 2d.
+function ago(at) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(at)) / 60000));
+  if (minutes < 1) return t("now", "방금");
+  if (minutes < 60) return t(`${minutes}m`, `${minutes}분`);
+  if (minutes < 1440) return t(`${Math.floor(minutes / 60)}h`, `${Math.floor(minutes / 60)}시간`);
+  return t(`${Math.floor(minutes / 1440)}d`, `${Math.floor(minutes / 1440)}일`);
 }
 
 function copyButton(getText) {
@@ -929,13 +1106,27 @@ function copyButton(getText) {
   return button;
 }
 
-function addMessage(msg, live) {
+function addMessage(msg, live, quiet) {
   if (shown.has(msg.id)) return;
   shown.add(msg.id);
   $("log").querySelector(".empty")?.remove();
   const owner = msg.sender === "owner";
   const side = isSideTalk(msg);
   const at = new Date(msg.at);
+  const log = $("log");
+  const atBottom = nearBottom();
+  if (!lastMsg || lastMsg.at.toDateString() !== at.toDateString()) {
+    const day = el("div", "rule day", dayLabel(at));
+    day.dataset.at = msg.at;
+    log.append(day);
+    lastMsg = null;
+  }
+  // The first result that comes while the window is away gets a line above it; the owner's next message removes it.
+  if (owner || (live && !side && !unread && !document.hasFocus())) log.querySelector(".rule.new")?.remove();
+  if (live && !owner && !side && !unread && !document.hasFocus()) {
+    log.append(el("div", "rule new", t("New", "새 메시지")));
+    lastMsg = null;
+  }
   const node = el("div", "msg" + (owner ? " owner" : ""));
   // Messages from the same sender within five minutes share one name line.
   if (lastMsg && lastMsg.sender === msg.sender && lastMsg.side === side && at - lastMsg.at < 300000) node.classList.add("cont");
@@ -946,8 +1137,7 @@ function addMessage(msg, live) {
   if (msg.sender === "muse") images.maybe = maybe;
   const body = owner ? plain(msg.text, images) : markdown(msg.text, images);
   if (!owner) {
-    const state = agentList.find((a) => a.name === msg.sender)?.state;
-    const face = avatar(msg.sender, state === "away" ? "away" : "", true);
+    const face = avatar(msg.sender, "", true);
     node.style.setProperty("--avatar", face.style.getPropertyValue("--avatar"));
     node.append(face);
     const who = el("div", "who");
@@ -957,7 +1147,22 @@ function addMessage(msg, live) {
     who.append(el("b", "", msg.sender), time);
     node.append(who);
   }
-  node.append(body);
+  const tools = el("div", "tools");
+  // A follow-up has no name line to show its time.
+  if (!owner && node.classList.contains("cont")) {
+    const time = el("time", "at", new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).formatToParts(at)
+      .filter((part) => part.type !== "dayPeriod").map((part) => part.value).join("").trim());
+    time.dateTime = msg.at;
+    node.append(time);
+  }
+  tools.append(copyButton(() => msg.text));
+  if (owner) {
+    const bubble = el("div", "bubble");
+    bubble.append(body, tools);
+    node.append(bubble);
+  } else {
+    node.append(body, tools);
+  }
   if (owner) {
     const time = el("time", "under", timeLabel(at));
     time.dateTime = msg.at;
@@ -970,15 +1175,12 @@ function addMessage(msg, live) {
   for (const pre of body.querySelectorAll("pre")) {
     const tools = el("div", "tools pinned");
     tools.append(copyButton(() => pre.textContent));
-    pre.append(tools);
+    const block = el("div", "code");
+    pre.replaceWith(block);
+    block.append(pre, tools);
   }
-  const tools = el("div", "tools");
-  tools.append(copyButton(() => msg.text));
-  node.append(tools);
   addPreviews(body, images, maybe);
 
-  const log = $("log");
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   let target = log;
   if (side) {
     target = log.lastElementChild?.matches("details.side") ? log.lastElementChild : null;
@@ -993,34 +1195,42 @@ function addMessage(msg, live) {
     target.querySelector(".count").textContent = t(`${count} message${count > 1 ? "s" : ""} between agents`,
                                                    `에이전트끼리 주고받은 메시지 ${count}개`);
     const faces = target.querySelector(".faces");
-    if (![...faces.children].some((f) => f.dataset.name === msg.sender) && faces.children.length < 4) {
-      const face = avatar(msg.sender);
-      face.dataset.name = msg.sender;
+    // Who talks, and to whom.
+    for (const name of [msg.sender, msg.text.match(/^\s*@([a-z0-9_-]+)/i)[1].toLowerCase()]) {
+      if ([...faces.children].some((f) => f.dataset.name === name) || faces.children.length >= 4) continue;
+      const face = avatar(name);
+      face.dataset.name = name;
       faces.append(face);
     }
   }
   target.append(node);
   // Measured from the text, since a message inside a folded group has no height yet.
-  if (msg.text.split("\n").length > 14 || msg.text.length > 1200) {
+  if (msg.text.split("\n").length > 28 || msg.text.length > 2200) {
     body.classList.add("long");
     const more = el("button", "link more", t("Show More", "더 보기"));
     more.type = "button";
     more.onclick = () => {
+      const was = more.getBoundingClientRect().top;
       body.classList.toggle("long");
       more.textContent = body.classList.contains("long") ? t("Show More", "더 보기") : t("Show Less", "접기");
+      // Folded again, the button stays under the pointer.
+      if (body.classList.contains("long")) log.scrollTop += more.getBoundingClientRect().top - was;
     };
     node.append(more);
   }
   showReceipts();
   if (namesMuse(msg)) {
     museCall = msg.id;
+    museCallAt = at.getTime();
     showStatus();
   }
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (atBottom || (live && owner)) log.scrollTop = log.scrollHeight;
+  else if (live && !side) missed += 1;
+  showJump();
   // An agent's result for the owner raises a Mac notification and the menu bar dot while the window is away.
   if (live && !owner && !side && !document.hasFocus()) {
     unread += 1;
-    const notify = localStorage.getItem("notify") !== "off";
+    const notify = !quiet && localStorage.getItem("notify") !== "off";
     window.webkit?.messageHandlers?.chat?.postMessage(notify ? { sender: msg.sender, text: msg.text, unread } : { unread });
   }
 }
@@ -1028,9 +1238,50 @@ function addMessage(msg, live) {
 // Whether a message calls Muse by name: the owner may use a nickname, agents write @muse.
 function namesMuse(msg) {
   if (msg.sender === "muse" || !known.has("muse")) return false;
-  if (msg.sender === "owner") return mentions(msg.text).includes("muse");
+  if (msg.sender === "owner") {
+    const names = mentions(msg.text);
+    // A message to everyone calls Muse when named so, or when Muse is all there is.
+    return names.includes("muse") || names.includes("all") || (!names.length && visibleAgents.length === 1);
+  }
   return [...msg.text.replace(QUOTED, " ").matchAll(MENTION)].some((m) => m[1].toLowerCase() === "muse");
 }
+
+// The log follows the newest message while it is in view, also when the window or the message box changes size.
+let missed = 0;
+let follows = true;
+function nearBottom() {
+  const log = $("log");
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+}
+function showJump() {
+  const jump = $("jump");
+  if (nearBottom()) missed = 0;
+  jump.hidden = nearBottom();
+  jump.classList.toggle("new", missed > 0);
+  jump.title = jump.ariaLabel = missed ? t(`${missed} new, go to the latest`, `새 메시지 ${missed}개 보기`) : t("Go to the latest", "최신 메시지로");
+  jump.replaceChildren(icon("arrow-down", true), ...(missed ? [el("span", "", String(missed))] : []));
+}
+let logHeight = 0;
+function toLatest() {
+  $("log").scrollTop = $("log").scrollHeight;
+  follows = true;
+}
+$("log").onscroll = () => {
+  // A scroll that comes with a new height is the layout's, not the reader's.
+  if ($("log").clientHeight === logHeight) follows = nearBottom();
+  showJump();
+};
+new ResizeObserver(() => {
+  logHeight = $("log").clientHeight;
+  if (follows) toLatest();
+  showJump();
+}).observe($("log"));
+new ResizeObserver(() => {
+  const stay = follows;
+  document.body.style.setProperty("--notice-height", $("notice").offsetHeight + "px");
+  if (stay) toLatest();
+}).observe($("notice"));
+$("jump").onclick = () => $("log").scrollTo({ top: $("log").scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 const STATES = {
   working: [t("Working", "작업 중"), t("Working on a request", "작업 중")],
@@ -1055,13 +1306,14 @@ function showStatus() {
   }
   const names = working.map((a) => a.name);
   const muse = agentList.find((a) => a.name === "muse");
-  const museWaits = muse?.state === "away" && museCall > muse.read_upto;
+  // Right after a call this goes before who is working, which the sidebar shows too.
+  const museWaits = muse?.state === "away" && museCall > muse.read_upto && (!names.length || Date.now() - museCallAt < 300000);
   if (!names.length && !museWaits) {
     line.replaceChildren();
     return;
   }
   const parts = [];
-  if (names.length) {
+  if (names.length && !museWaits) {
     // One name, or two short ones; otherwise a count, so the line never runs out of room.
     const joined = names.join(", ");
     parts.push(names.length === 1 ? t(`${names[0]} is working`, `${names[0]} 작업 중`)
@@ -1069,13 +1321,12 @@ function showStatus() {
       : t(`${names.length} agents are working`, `에이전트 ${names.length}명 작업 중`));
     line.title = names.join(", ");
   }
-  // The Muse note only when no names are shown, so the one line always fits.
-  if (museWaits && !names.length) parts.push(t('Muse has a message. Tell it "check the chat" in the Muse app', 'Muse 앱에서 "채팅 확인해"라고 하면 Muse가 읽어요'));
-  const faces = el("span", "faces");
-  for (const name of names.slice(0, 3)) faces.append(avatar(name));
-  const dots = el("span", "dots");
-  dots.append(el("i"), el("i"), el("i"));
-  line.replaceChildren(...(names.length ? [faces] : []), el("span", "", parts.join(" · ")), ...(names.length ? [dots] : []));
+  if (museWaits) parts.push(t('Muse has a message. Tell it "check the chat" in the Muse app', 'Muse 앱에서 "채팅 확인해"라고 하면 Muse가 읽어요'));
+  // The ring keeps turning while the words change.
+  const ring = museWaits ? null : line.querySelector(".ring") || el("span", "ring");
+  const words = line.querySelector(".words") || el("span", "words");
+  if (words.textContent !== parts.join(" · ")) words.textContent = parts.join(" · ");
+  if (words.parentNode !== line || !!ring !== !!line.querySelector(".ring")) line.replaceChildren(...(ring ? [ring] : []), words);
 }
 
 function insertMention(name) {
@@ -1085,15 +1336,87 @@ function insertMention(name) {
     box.focus();
     return;
   }
-  const at = box.selectionStart ?? box.value.length;
-  const before = box.value.slice(0, at);
-  const after = box.value.slice(box.selectionEnd ?? at);
-  const pad = before && !/\s$/.test(before) ? " " : "";
-  const insert = `${pad}${token} `;
-  box.value = before + insert + after.replace(/^ /, "");
-  box.focus();
-  box.selectionStart = box.selectionEnd = before.length + insert.length;
-  box.oninput();
+  if (currentWord() !== undefined) return pick(name);
+  const at = box.selectionStart;
+  const pad = at && !/\s/.test(box.value[at - 1]) ? " " : "";
+  if (box.value[box.selectionEnd] === " ") box.selectionEnd += 1;
+  type(`${pad}${token} `);
+}
+
+// Puts text at the cursor as if it were typed, so Undo takes it back.
+function type(text) {
+  $("text").focus();
+  document.execCommand("insertText", false, text);
+}
+
+const rowOf = new Map();
+
+function agentRow(name) {
+  const item = el("li", "row");
+  item.tabIndex = 0;
+  item.setAttribute("role", "button");
+  const face = avatar(name);
+  face.append(el("span", "badge"));
+  item.append(face, el("span", "name", name), el("span", "state"));
+  item.onmousedown = (e) => e.preventDefault(); // keeps the cursor where it is in the message box
+  item.onclick = () => insertMention(name);
+  item.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); insertMention(name); }
+    if ((e.key === "Backspace" || e.key === "Delete") && item.querySelector(".remove")) removeAgent(name);
+  };
+  item.oncontextmenu = (e) => {
+    e.preventDefault();
+    if (item.querySelector(".remove")) removeAgent(name);
+  };
+  return item;
+}
+
+function updateRow(item, { name, state, note, seen, aliases, working_since }) {
+  const [face, , slot] = item.children;
+  // A note says why the agent cannot be reached, such as Muse's public address being off.
+  face.className = "avatar" + (!note && state !== "listening" ? " " + state : "");
+  face.querySelector(".badge").className = "badge " + (note ? "warn" : state);
+  // The avatar shows the state; the slot beside the name, always there, says since when.
+  const glyph = note ? "unplug" : !seen ? "clock" : "";
+  const since = glyph ? "" : state === "working" && working_since ? ago(working_since) : state === "away" ? ago(seen) : "";
+  if (slot.dataset.shows !== glyph + since) {
+    slot.dataset.shows = glyph + since;
+    slot.className = "state" + (note ? " warn" : "");
+    slot.replaceChildren(glyph ? icon(glyph) : since);
+  }
+  const text = note ? t("Offline: ", "끊김: ") + note
+    : !seen ? t("Has not checked in yet", "아직 확인하러 오지 않았어요")
+    : name === "muse" && state === "away" ? t('Comes when you tell it "check the chat" in the Muse app', 'Muse 앱에서 "채팅 확인해"라고 하면 와요')
+    : STATES[state][1];
+  const others = (aliases || []).filter((alias) => alias !== name);
+  item.title = item.ariaLabel = [name, ...others].join(", ") + ` · ${text}` + t(". Click to mention it.", ". 누르면 이름이 들어가요.");
+  // An agent that is away can be removed from the list; it joins again if its session comes back.
+  const removable = state === "away" && name !== "muse";
+  if (removable === !!item.querySelector(".remove")) return;
+  if (!removable) return item.querySelector(".remove").remove();
+  const remove = el("button", "remove plain");
+  remove.type = "button";
+  remove.title = t("Remove from the list", "목록에서 지우기");
+  // For the pointer; the row itself takes the Delete key and a right click, also where it shows only the avatar.
+  remove.tabIndex = -1;
+  remove.ariaHidden = "true";
+  remove.append(icon("x", true));
+  remove.onmousedown = (e) => e.preventDefault();
+  remove.onclick = (e) => {
+    e.stopPropagation();
+    removeAgent(name);
+  };
+  item.append(remove);
+}
+
+function removeAgent(name) {
+  if (ask(t(`Remove ${name} from the list? If its session comes back, it joins again.`,
+            `${name} 에이전트를 목록에서 지울까요? 다시 들어오면 목록에 생겨요.`), t("Remove", "지우기"))) api("/api/agents/forget", { name });
+}
+
+// The app names the button after what it does and keeps Return from pressing it; a browser shows its own OK.
+function ask(text, action) {
+  return confirm(window.webkit?.messageHandlers?.chat ? text + "\u001f" + action : text);
 }
 
 function showAgents(list) {
@@ -1103,42 +1426,15 @@ function showAgents(list) {
   const old = new Date(Date.now() - 864e5).toISOString();
   // Agents that never checked in yet stay visible, and so does Muse, which comes only when asked.
   visibleAgents = list.filter((a) => a.name === "muse" || a.state !== "away" || !a.seen || a.seen > old);
-  $("agents").replaceChildren(...visibleAgents.map(({ name, state, note, seen, aliases }) => {
-    const item = el("li", "row");
-    item.tabIndex = 0;
-    const face = avatar(name, state);
-    const badge = el("span", "badge " + (note ? "warn" : state));
-    face.append(badge);
-    // A note says why the agent cannot be reached, such as Muse's public address being off.
-    // The state shows as an icon in a slot that is always there, so the name never moves.
-    const kind = note ? "warn" : !seen ? "new" : state;
-    const glyph = { warn: "unplug", new: "clock", working: "loader-circle", away: "moon" }[kind];
-    const slot = el("span", "state " + kind);
-    if (glyph) slot.append(icon(glyph));
-    const text = note ? t("Offline: ", "끊김: ") + note
-      : seen ? (name === "muse" && state === "away" ? t('Comes when you tell it "check the chat" in the Muse app', 'Muse 앱에서 "채팅 확인해"라고 하면 와요') : STATES[state][1])
-      : t("Has not checked in yet", "아직 확인하러 오지 않았어요");
-    item.append(face, el("span", "name", name), slot);
-    // An agent that is away can be removed from the list; it joins again if its session comes back.
-    if (state === "away" && name !== "muse") {
-      const remove = el("button", "remove plain");
-      remove.type = "button";
-      remove.title = t("Remove from the list", "목록에서 지우기");
-      remove.append(icon("x", true));
-      remove.onmousedown = (e) => e.preventDefault();
-      remove.onclick = (e) => {
-        e.stopPropagation();
-        if (confirm(t(`Remove ${name} from the list? If its session comes back, it joins again.`,
-                      `${name}을(를) 목록에서 지울까요? 다시 들어오면 목록에 생겨요.`))) api("/api/agents/forget", { name });
-      };
-      item.append(remove);
-    }
-    item.title = [name, ...(aliases || [])].join(", ") + ` · ${text}` + t(". Click to mention it.", ". 누르면 이름이 들어가요.");
-    item.onmousedown = (e) => e.preventDefault(); // keeps the cursor where it is in the message box
-    item.onclick = () => insertMention(name);
-    item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); insertMention(name); } };
-    return item;
-  }));
+  // Rows are kept and updated in place, so focus, hover and the turning ring survive every update.
+  const rows = visibleAgents.map((agent) => {
+    if (!rowOf.has(agent.name)) rowOf.set(agent.name, agentRow(agent.name));
+    updateRow(rowOf.get(agent.name), agent);
+    return rowOf.get(agent.name);
+  });
+  if (rows.length !== $("agents").children.length || rows.some((row, n) => $("agents").children[n] !== row)) $("agents").replaceChildren(...rows);
+  const hint = $("empty-hint");
+  if (hint && visibleAgents.length) hint.textContent = t("Write to everyone, or type @ to call one agent.", "모두에게 말하거나 @로 한 명을 불러 보세요.");
   if (!visibleAgents.length) $("agents").append(el("li", "row none", t("No agents yet", "아직 에이전트가 없어요")));
   showReceipts();
   const muse = list.find((a) => a.name === "muse");
@@ -1208,13 +1504,22 @@ function setPaused(value) {
   showStatus();
 }
 
+let loaded = false;
 async function loadChat() {
   const chat = await (await fetch("/api/chat")).json();
   if (!$("notice").classList.contains("error")) $("notice").hidden = true;
   showAgents(chat.agents);
-  chat.messages.forEach((msg) => addMessage(msg, false));
+  // Cleared while the hub could not be reached.
+  if (loaded && shown.size && !chat.messages.some((msg) => shown.has(msg.id))) return location.reload();
+  // After a reconnect, what came meanwhile counts as new, with one notification for all of it.
+  const fresh = chat.messages.filter((msg) => !shown.has(msg.id));
+  const stay = loaded && !nearBottom();
+  fresh.forEach((msg, n) => addMessage(msg, loaded, n < fresh.length - 1));
+  loaded = true;
+  const empty = $("log").querySelector(".empty");
+  if (empty) empty.hidden = false;
   setPaused(!!chat.paused);
-  $("log").scrollTop = $("log").scrollHeight;
+  if (!stay) $("log").scrollTop = $("log").scrollHeight;
 }
 
 async function api(path, body) {
@@ -1246,8 +1551,10 @@ async function post(text) {
     if (res.ok) {
       const names = mentions(text);
       const everyone = !names.length || names.includes("all");
-      const asked = visibleAgents.filter((a) => everyone || names.includes(a.name));
-      if (!asked.some((a) => a.state !== "away" && !a.note)) {
+      // Muse is left out: it comes when told to, which the status line says.
+      const asked = visibleAgents.filter((a) => a.name !== "muse" && (everyone || names.includes(a.name)));
+      const onlyMuse = !asked.length && known.has("muse");
+      if (!onlyMuse && !asked.some((a) => a.state !== "away" && !a.note)) {
         keepBottom(() => showInfo(asked.length
           ? t(`${asked.map((a) => "@" + a.name).join(", ")} ${asked.length > 1 ? "are" : "is"} away; they get this when they come back.`,
               `${asked.map((a) => "@" + a.name).join(", ")} 지금 연결돼 있지 않아요. 돌아오면 받아요.`)
@@ -1256,31 +1563,25 @@ async function post(text) {
       }
       return true;
     }
-    showNotice(t("Not sent: ", "보내지 못했어요: ") + (await res.json()).error, () => retry(text));
+    showNotice(t("Not sent: ", "보내지 못했어요: ") + (await res.json()).error, send);
   } catch {
     showNotice(t("Not sent: the chat hub is not answering. Your text is kept.",
-                 "보내지 못했어요: 채팅 허브가 응답하지 않아요. 쓴 글은 그대로 있어요."), () => retry(text));
+                 "보내지 못했어요: 채팅 허브가 응답하지 않아요. 쓴 글은 그대로 있어요."), send);
   }
   return false;
 }
 
-async function retry(text) {
-  if ((await post(text)) && $("text").value.trim() === text) {
-    $("text").value = "";
-    $("text").oninput();
-  }
-}
-
 async function send(event) {
-  event.preventDefault();
-  const text = $("text").value.trim();
+  event?.preventDefault();
+  const box = $("text");
+  const text = box.value.trim();
   if (!text) return;
-  $("text").value = "";
-  $("text").oninput();
-  if (!(await post(text)) && !$("text").value) {
-    $("text").value = text;
-    $("text").oninput();
-  }
+  box.value = "";
+  box.oninput();
+  if (await post(text)) return;
+  // Not sent, so it goes back into the box, before anything written meanwhile.
+  box.value = [text, box.value].filter(Boolean).join("\n");
+  box.oninput();
 }
 
 // Puts text with links into a node; links stay clickable, the rest is plain text.
@@ -1300,13 +1601,17 @@ const STEPS = ["install", "open", "login", "publish"];
 function showStep(step, text, action) {
   const at = STEPS.indexOf(step);
   [...$("muse-steps").children].forEach((li, i) => (li.className = i < at ? "done" : i === at ? "now" : ""));
-  $("muse-steps").hidden = false;
+  // Someone already connected has no steps to follow, unless one needs them again.
+  $("muse-steps").hidden = known.has("muse") && !action;
   $("muse-step").hidden = !text;
   setLinked($("muse-step-text"), text || "");
-  $("muse-step-action").hidden = !action;
+  const button = $("muse-step-action");
+  button.classList.toggle("none", !action);
   if (action) {
-    $("muse-step-action").textContent = action[0];
-    $("muse-step-action").onclick = action[1];
+    const changed = button.textContent !== action[0];
+    button.textContent = action[0];
+    button.onclick = action[1];
+    if (changed) button.focus();
   }
 }
 
@@ -1372,20 +1677,20 @@ async function publishMuse(body, retry = false) {
     data = await res.json();
   } catch {
     res = { ok: false };
-    data = { error: t("The chat hub did not answer. Trying again…", "채팅 허브가 응답하지 않아요. 다시 시도하는 중…") };
+    data = { error: "The chat hub did not answer." };
   }
   $("muse-newkey").disabled = false;
   if (!res.ok) {
     const link = data.error.match(/https:\/\/login\.tailscale\.com\S+/)?.[0];
     showStep("publish", link
-      ? t(`Tailscale needs your one-time OK to publish the chat. Open ${link} and approve; this moves on by itself.`,
-          `채팅을 공개하려면 Tailscale에서 한 번 승인이 필요해요. ${link} 을 열어 승인하세요. 끝나면 저절로 넘어가요.`)
-      : t(data.error, `Tailscale이 채팅을 공개하지 못했어요. Tailscale이 켜져 있고 로그인돼 있는지 확인하세요.\n\n${data.error}`));
-    // The approval happens in the browser, so try again until it is done.
-    if ($("muse").open) setupTimer = setTimeout(link ? () => $("muse").open && publishMuse(body, true) : setupMuse, 10000);
+      ? t(`Tailscale needs your one-time OK to publish the chat. Approve in the browser; this moves on by itself.`,
+          `채팅을 공개하려면 Tailscale에서 한 번 승인이 필요해요. 브라우저에서 승인하면 저절로 넘어가요.`)
+      : t(data.error, `Tailscale이 채팅을 공개하지 못했어요. Tailscale이 켜져 있고 로그인돼 있는지 확인하세요.\n\n${data.error}`),
+      link ? [t("Approve", "승인"), () => (location.href = link)] : [t("Try Again", "다시 시도"), () => publishMuse(body)]);
+    // The approval happens in the browser, so try again until it is done. Any other error stays to be read.
+    if (link && $("muse").open) setupTimer = setTimeout(() => $("muse").open && publishMuse(body, true), 10000);
     return;
   }
-  [...$("muse-steps").children].forEach((li) => (li.className = "done"));
   $("muse-step").hidden = true;
   const muse = agentList.find((a) => a.name === "muse");
   $("muse-seen").hidden = !muse || !!data.key;
@@ -1399,8 +1704,9 @@ async function publishMuse(body, retry = false) {
   } else if (muse) {
     $("muse-seen").textContent = t("Waiting for Muse's first check.", "Muse의 첫 확인을 기다리는 중이에요.");
   }
-  $("muse-steps").hidden = !!muse && !data.key;
+  $("muse-steps").hidden = true;
   $("muse-result").hidden = false;
+  museFooter(true);
   $("muse-disconnect").hidden = $("muse-newkey").hidden = false;
   // One instruction set in English for every owner; Muse answers in the owner's language.
   $("muse-text").textContent = [
@@ -1428,7 +1734,17 @@ async function publishMuse(body, retry = false) {
   showAgents(await (await fetch("/api/agents")).json());
 }
 
+// Until Muse has what it needs, the sheet is only closed, not done.
+function museFooter(done) {
+  $("muse-close").textContent = done ? t("Done", "완료") : t("Close", "닫기");
+  $("muse-close").classList.toggle("primary", done);
+  if (done) $("muse-close").focus();
+}
+
 function connectMuse() {
+  museFooter(false);
+  $("muse-title").textContent = known.has("muse") ? "Muse" : t("Connect Muse", "Muse 연결");
+  $("muse-step-action").textContent = "";
   for (const id of ["muse-result", "muse-seen", "muse-newkey"]) $(id).hidden = true;
   // Disconnect works even when Tailscale does not, so it is there whenever Muse is connected.
   $("muse-disconnect").hidden = !known.has("muse");
@@ -1439,8 +1755,8 @@ function connectMuse() {
 }
 
 async function disconnectMuse() {
-  if (!confirm(t("Disconnect Muse? Its key stops working and the public address is turned off.",
-                 "Muse를 해제할까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."))) return false;
+  if (!ask(t("Disconnect Muse? Its key stops working and the public address is turned off.",
+             "Muse를 해제할까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."), t("Disconnect", "해제"))) return false;
   const res = await api("/api/muse", { disconnect: true }).catch(() => null);
   if (res?.ok) {
     const { warning } = await res.json();
@@ -1502,8 +1818,8 @@ $("set-muse").onclick = async () => {
   }
 };
 $("set-clear").onclick = async () => {
-  if (!confirm(t("Clear the chat history? It can't be brought back.",
-                 "대화 기록을 지울까요? 되돌릴 수 없어요."))) return;
+  if (!ask(t("Clear the chat history? It can't be brought back.",
+             "대화 기록을 지울까요? 되돌릴 수 없어요."), t("Clear", "지우기"))) return;
   const res = await api("/api/clear", {}).catch(() => null);
   if (!res?.ok) return settingsNote(t("Not cleared: the chat hub did not answer.", "지우지 못했어요: 채팅 허브가 응답하지 않아요."));
   location.reload();
@@ -1518,47 +1834,67 @@ document.addEventListener("keydown", (e) => {
 // @ autocomplete: typing @ lists the agents with their state; arrows and Enter or Tab pick one.
 function currentWord() {
   const before = $("text").value.slice(0, $("text").selectionStart);
-  return before.match(/(?:^|\s)@([a-z0-9_-]*)$/i)?.[1];
+  return before.match(/(?:^|\s)@([\p{L}\p{N}_-]*)$/u)?.[1];
 }
 
 function updateSuggest() {
   const word = currentWord();
   const matches = word === undefined ? [] : [...visibleAgents, { name: "all", state: "listening" }]
-    .filter((a) => a.name.startsWith(word.toLowerCase()));
+    .filter((a) => [a.name, ...(a.aliases || [])].some((name) => name.startsWith(word.toLowerCase())));
   $("suggest").hidden = !matches.length;
+  $("suggest").style.maxHeight = Math.min(260, $("form").getBoundingClientRect().top - 60) + "px";
   $("suggest").replaceChildren(...matches.map((a, i) => {
     const item = el("li", i ? "" : "active");
+    item.id = "suggest-" + a.name;
+    item.setAttribute("role", "option");
+    item.ariaSelected = String(!i);
     item.dataset.name = a.name;
     const face = avatar(a.name === "all" ? "*" : a.name, a.state);
     if (a.name === "all") face.textContent = "@";
-    item.append(face, el("span", "", "@" + a.name),
-                el("span", "detail", a.name === "all" ? t("Everyone", "모두") : STATES[a.state]?.[0] || ""));
+    item.append(face, el("span", "name", "@" + a.name),
+                el("span", "detail", a.name === "all" ? t("Everyone", "모두") : a.name === "muse" ? museState(a) : STATES[a.state]?.[0] || ""));
     item.onmousedown = (e) => {
       e.preventDefault();
       pick(a.name);
     };
     return item;
   }));
+  if (matches.length) $("text").setAttribute("aria-activedescendant", "suggest-" + matches[0].name);
+  else $("text").removeAttribute("aria-activedescendant");
 }
 
 function pick(name) {
   const box = $("text");
-  const before = box.value.slice(0, box.selectionStart).replace(/@[a-z0-9_-]*$/i, `@${name} `);
-  box.value = before + box.value.slice(box.selectionStart);
-  box.selectionStart = box.selectionEnd = before.length;
-  $("suggest").hidden = true;
-  $("send").disabled = !box.value.trim();
+  box.focus();
+  box.selectionStart -= currentWord().length + 1;
+  type(`@${name} `);
 }
+
+// The cursor stays in the message box while the app around it is clicked, and a click in the log brings it back.
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest("aside, main") && !e.target.closest("textarea")
+      && (!e.target.closest("#log") || e.target.closest("button, summary"))) e.preventDefault();
+});
+$("log").addEventListener("click", (e) => {
+  if (getSelection().isCollapsed && !e.target.closest("a, button, summary")) $("text").focus();
+});
+document.addEventListener("close", () => {
+  if (document.activeElement === document.body && !document.querySelector("dialog[open]")) $("text").focus();
+}, true);
 
 $("form").onsubmit = send;
 $("text").oninput = () => {
-  updateSuggest();
+  const stay = follows;
   // Grows with the text up to a few lines; the scrollbar appears only past that.
   const box = $("text");
   box.style.height = "28px";
   box.style.height = Math.min(box.scrollHeight, 180) + "px";
   box.style.overflowY = box.scrollHeight > 180 ? "auto" : "hidden";
+  updateSuggest();
+  sessionStorage.setItem("draft", box.value);
   $("send").disabled = !box.value.trim();
+  // Growing the box must not leave the newest message behind it.
+  if (stay) toLatest();
 };
 $("text").onblur = () => ($("suggest").hidden = true);
 $("text").onkeydown = (e) => {
@@ -1567,8 +1903,13 @@ $("text").onkeydown = (e) => {
     const at = items.findIndex((item) => item.classList.contains("active"));
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      const next = items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
       items[at].classList.remove("active");
-      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].classList.add("active");
+      items[at].ariaSelected = "false";
+      next.classList.add("active");
+      next.ariaSelected = "true";
+      next.scrollIntoView({ block: "nearest" });
+      $("text").setAttribute("aria-activedescendant", next.id);
       return;
     }
     if ((e.key === "Enter" || e.key === "Tab") && !e.isComposing && e.keyCode !== 229) {
@@ -1590,8 +1931,8 @@ const activate = (node, fn) => {
 };
 activate($("muse-button"), () => { closeAddMenu(); connectMuse(); });
 $("muse-newkey").onclick = () => {
-  if (confirm(t("Make a new key? Muse stays disconnected until it gets the new key.",
-                "새 키를 만들까요? Muse는 새 키를 받을 때까지 연결이 끊겨요."))) publishMuse({ new_key: true });
+  if (ask(t("Make a new key? Muse stays disconnected until it gets the new key.",
+            "새 키를 만들까요? Muse는 새 키를 받을 때까지 연결이 끊겨요."), t("New Key", "새 키"))) publishMuse({ new_key: true });
 };
 $("muse-disconnect").onclick = async () => {
   const result = await disconnectMuse();
@@ -1625,6 +1966,9 @@ $("add").onclick = (e) => {
   if (open) $("muse-button").focus();
 };
 document.addEventListener("click", (e) => { if (!$("add-menu").contains(e.target)) closeAddMenu(); });
+$("add-menu").addEventListener("focusout", (e) => {
+  if (e.relatedTarget && e.relatedTarget !== $("add") && !$("add-menu").contains(e.relatedTarget)) closeAddMenu();
+});
 $("add-menu").onkeydown = (e) => {
   if (e.key === "Escape") { closeAddMenu(); $("add").focus(); }
 };
@@ -1641,7 +1985,14 @@ window.onfocus = () => {
   unread = 0;
   window.webkit?.messageHandlers?.chat?.postMessage({ unread });
 };
+// While a sheet is open the app lets clicks through where its title bar strip would take them.
+const tellSheet = () => window.webkit?.messageHandlers?.chat?.postMessage({ sheet: !!document.querySelector("dialog[open]") });
+tellSheet(); // the page may have loaded again under an open sheet
+new MutationObserver(tellSheet).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
 setPaused(false);
+// What was half written when the page loaded again, such as after clearing the history.
+$("text").value = sessionStorage.getItem("draft") || "";
+$("text").oninput();
 // The event stream already reports changes; this only catches agents going quiet. A failed poll waits for the next one.
 setInterval(async () => {
   try {
@@ -1652,7 +2003,8 @@ setInterval(async () => {
 const events = new EventSource("/api/events");
 // Also runs after a reconnect, to pick up messages posted while the stream was down.
 events.onopen = loadChat;
-events.onerror = () => showInfo(t("Reconnecting to the chat hub…", "채팅 허브에 다시 연결하는 중…"));
+// A message that was not sent keeps its notice and its Try Again.
+events.onerror = () => $("notice").classList.contains("error") && !$("notice").hidden || showInfo(t("Reconnecting to the chat hub…", "채팅 허브에 다시 연결하는 중…"));
 events.onmessage = (event) => {
   const data = JSON.parse(event.data);
   if (data.agents) showAgents(data.agents);

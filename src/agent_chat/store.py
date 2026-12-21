@@ -192,6 +192,7 @@ class Store:
         rows = self.db.execute("select name, seen, cursor, aliases, pid, working, "
                                "coalesce(seen >= ?, 0) as listening from agents order by rowid", (listening,))
         return [{"name": r["name"], "seen": r["seen"], "read_upto": r["cursor"], "aliases": (r["aliases"] or "").split(),
+                 "working_since": r["working"],
                  "state": "working" if is_working(r) else "listening" if r["listening"] else "away"}
                 for r in rows]
 
