@@ -35,7 +35,7 @@ def test_clearing_the_chat_clears_what_agents_have_not_read(store):
     store.keep_pending("alpha", "kept during a pause")
     store.clear()
     # Agents were told a kept message will be posted, so it outlives the clear.
-    assert store.read_new("alpha") == [] and store.take_pending() == [("alpha", "kept during a pause")]
+    assert store.read_new("alpha") == [] and store.take_pending() == [("alpha", "kept during a pause", None)]
 
 
 def test_a_new_session_keeps_recent_messages_that_named_it(store):
@@ -129,3 +129,61 @@ def test_a_session_whose_claude_code_quit_is_not_working(store):
     assert store.list_agents()[0]["state"] == "away"
     store.set_pid("web", None)
     assert store.list_agents()[0]["state"] == "working"
+
+
+def test_two_agents_asking_the_same_one_both_get_their_answer(store):
+    for name in ("web", "api", "muse"):
+        store.add_agent(name)
+    logo = store.add_message("web", "@muse draw a logo")
+    banner = store.add_message("api", "@muse draw a banner")
+    # With reply_to the answer reaches exactly the one that asked.
+    for asked, asker, other in ((logo, "web", "api"), (banner, "api", "web")):
+        answer = store.add_message("muse", "Here it is", asked["id"])
+        assert store.answers(asker, answer) and not store.answers(other, answer)
+    # Without it, both hear of it rather than one waiting forever.
+    vague = store.add_message("muse", "Here it is")
+    assert store.answers("web", vague) and store.answers("api", vague)
+    # Thanks in reply to an answer wakes nobody.
+    assert not store.answers("muse", store.add_message("web", "Thanks", vague["id"]))
+
+
+def test_the_owner_talking_to_everyone_does_not_cut_off_an_answer(store):
+    store.add_agent("web")
+    store.add_agent("muse")
+    store.add_message("web", "@muse draw a logo")
+    store.add_message("muse", "On it")
+    store.add_message("owner", "nice work so far")
+    assert store.answers("web", store.add_message("muse", "Here is the logo"))
+
+
+def test_a_long_task_keeps_its_name_while_claude_code_runs(store):
+    import os
+    from datetime import UTC, datetime, timedelta
+
+    from agent_chat.session import busy_names
+
+    store.add_agent("web")
+    store.set_pid("web", os.getpid())
+    for hours, busy in ((1, True), (5, False)):
+        at = (datetime.now(UTC) - timedelta(hours=hours)).isoformat(timespec="seconds")
+        store.db.execute("update agents set seen = ?, working = ?", (at, at))
+        assert ("web" in busy_names(store)) == busy
+        assert store.list_agents()[0]["state"] == ("working" if busy else "away")
+    # After /clear the same Claude Code joins as a new session and may take its old name.
+    at = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
+    store.db.execute("update agents set working = ?", (at,))
+    assert "web" not in busy_names(store, os.getpid())
+
+
+def test_a_chat_from_an_older_version_keeps_its_messages(tmp_path):
+    import sqlite3
+
+    from agent_chat.store import Store
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.executescript("""create table messages(id integer primary key, sender text not null, text text not null, at text not null);
+        insert into messages values (1, 'owner', 'hi', '2026-01-01T00:00:00+00:00');
+        create table meta(key text primary key, value text not null);
+        insert into meta values ('pending:ab:web', 'kept');""")
+    db.close()
+    store = Store(tmp_path / "old.db")
+    assert store.read_messages(5)[0]["text"] == "hi" and store.take_pending() == [("web", "kept", None)]

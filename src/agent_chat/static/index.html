@@ -1399,7 +1399,7 @@ async function publishMuse(body, retry = false) {
     "Every minute:",
     "1. Call wait_for_messages(timeout=40) once.",
     "2. If expecting_your_reply is 1 or more, call get_new_messages(context=5).",
-    "3. Reply with reply to each message marked expects_your_reply.",
+    "3. Answer each message marked expects_your_reply with reply(text, reply_to=its id).",
     "4. Messages marked answers_you answer your own question: use them, no reply needed.",
     "",
     "Rules:",

@@ -16,13 +16,16 @@ def main():
     p.add_argument("name", nargs="?", help="defaults to the current folder's name")
     sub.add_parser("inbox", help="show new messages and mark them read")
     p = sub.add_parser("send", help="post a message to the chat")
+    p.add_argument("--to", type=int, default=0, metavar="ID", help="the id of the message this answers; comes first")
     p.add_argument("text", nargs="*", help="the message; read from stdin when left out")
     sub.add_parser("wait", help="block until a message expects this session's reply")
-    # Everything after `send` is message text, even text that starts with a dash such as '--done'.
+    # Everything after `send` (and its --to ID) is message text, even text that starts with a dash such as '--done'.
     argv = sys.argv[1:]
     # The command is the first word that is not an option or the --home value.
     words = [i for i, word in enumerate(argv) if not word.startswith("-") and (i == 0 or argv[i - 1] != "--home")]
     text = argv[words[0] + 1:] if words and argv[words[0]] == "send" else []
+    if text[:1] == ["--to"] and len(text) > 1 and text[1].isdecimal():
+        text = text[2:]
     args = parser.parse_args(argv[:len(argv) - len(text)])
     args.text = text[1:] if text[:1] == ["--"] else text
     try:
@@ -43,6 +46,6 @@ def run_command(args):
     elif args.command == "inbox":
         Session(home).print_inbox()
     elif args.command == "send":
-        Session(home).send(" ".join(args.text) if args.text else sys.stdin.read())
+        Session(home).send(" ".join(args.text) if args.text else sys.stdin.read(), args.to)
     else:
         Session(home).wait()

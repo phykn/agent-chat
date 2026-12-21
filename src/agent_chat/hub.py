@@ -34,8 +34,10 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
 - A message is for you when it has @your-name or @all, or when the owner names nobody (the owner may call Muse
   muse or 뮤즈 without @). Names inside code or quote lines (>) do not count. get_new_messages marks these with
   expects_your_reply: answer them. The other messages are context.
-- When you ask an agent, what it says next comes back to you, marked answers_you, until someone else asks it:
-  use it; it needs no reply.
+- Answer with reply_to set to the id of the message you answer, so the answer reaches the agent that asked, also
+  when several asked you.
+- When you ask an agent, its answer comes back to you, marked answers_you: use it; it needs no reply. An answer
+  without reply_to goes to every agent that asked lately, so check that it is about your question.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
@@ -58,7 +60,6 @@ def serve(home, stop_on_eof):
     logging.getLogger("mcp").setLevel(logging.WARNING)
     cfg = read_config(home)
     hub = Hub(cfg, Store(home / "chat.db"), home)
-    # Open live streams from the app would otherwise keep shutdown waiting forever.
     app = hub.build_app()
 
     async def with_funnel_off(scope, receive, send):
@@ -66,13 +67,19 @@ def serve(home, stop_on_eof):
         # Muse's public address is turned off during the shutdown step instead.
         async def on_receive():
             message = await receive()
-            if message["type"] == "lifespan.shutdown" and hub.store.has_agent("muse"):
+            # A hub that never got its port (another one runs) must leave that one's address alone.
+            if message["type"] == "lifespan.shutdown" and server.started and hub.store.has_agent("muse"):
                 await asyncio.to_thread(hub.funnel_off_if_mine)
             return message
         return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
 
-    server = uvicorn.Server(uvicorn.Config(with_funnel_off, host="127.0.0.1", port=cfg["port"],
-                                          timeout_graceful_shutdown=2, access_log=False))
+    class HubServer(uvicorn.Server):
+        async def shutdown(self, sockets=None):
+            hub.stop_waiting()
+            await super().shutdown(sockets)
+
+    server = HubServer(uvicorn.Config(with_funnel_off, host="127.0.0.1", port=cfg["port"],
+                                      timeout_graceful_shutdown=2, access_log=False))
     # Only the app's hub manages Muse's public address: on while it runs, off when it stops. It waits until
     # this hub holds the port, so the address never points at another program that took the port first.
     if stop_on_eof:
@@ -101,6 +108,7 @@ class Hub:
         # Why Muse's public address is off right now, shown next to Muse in the app.
         self.funnel_error = None
         self.scored = {}
+        self.stopping = False
         # Muse connected before its English name was built in gets it too.
         if store.has_agent("muse"):
             aliases = next(a["aliases"] for a in store.list_agents() if a["name"] == "muse")
@@ -180,8 +188,13 @@ class Hub:
         for queue in self.queues:
             queue.put_nowait(event)
 
-    def post(self, sender, text):
-        msg = self.store.add_message(sender, text)
+    def stop_waiting(self):
+        """Ends the app's live streams and agents' waits, so the hub stops at once instead of cutting them off."""
+        self.stopping = True
+        self.broadcast(None)
+
+    def post(self, sender, text, reply_to=None):
+        msg = self.store.add_message(sender, text, reply_to)
         if sender == "owner":
             # The owner's next message clears Pause.
             self.store.hold(False)
@@ -312,6 +325,9 @@ class Hub:
         for tick in itertools.count():
             if self.store.has_agent("muse") and (self.funnel_error != "" or tick % 10 == 0):
                 self.claim_funnel()
+                # Disconnected meanwhile: do not leave the address on behind the owner's back.
+                if not self.store.has_agent("muse"):
+                    self.funnel_off_if_mine()
             time.sleep(30)
 
     def agents(self):
@@ -358,9 +374,9 @@ class Hub:
             self.install = "failed"
 
     def post_pending(self):
-        for agent, text in self.store.take_pending():
+        for agent, text, reply_to in self.store.take_pending():
             if self.store.has_agent(agent):
-                self.post(agent, text)
+                self.post(agent, text, reply_to)
 
     def disconnect_muse(self):
         # Removing the agent revokes the key at once; turning the public address off is best effort.
@@ -426,7 +442,7 @@ class Hub:
             while True:
                 # A plain check every half second; the database is local, so this costs next to nothing.
                 counts = self.counts(agent)
-                if counts["expecting_your_reply"] or time.monotonic() >= deadline:
+                if counts["expecting_your_reply"] or self.stopping or time.monotonic() >= deadline:
                     return counts
                 await asyncio.sleep(0.5)
 
@@ -440,19 +456,21 @@ class Hub:
                     "messages": self.store.read_messages(min(max(limit, 1), 200), upto)}
 
         @self.mcp.tool()
-        async def reply(text: str, ctx: Context):
-            """Post a message to the chat. Write @name only to ask that agent to do or answer something,
-            never just to thank or acknowledge."""
+        async def reply(text: str, ctx: Context, reply_to: int = 0):
+            """Post a message to the chat. reply_to is the id of the message you answer; leave it out when you answer
+            none. Write @name only to ask that agent to do or answer something, never just to thank or acknowledge."""
             agent = self.identify(ctx)
             text = text.strip()
             if not text or len(text) > 20000:
                 raise ToolError("Text must be 1-20000 characters.")
+            # An id that is not in the chat counts as none, so the answer still finds its asker.
+            reply_to = reply_to if self.store.message(reply_to) else None
             if self.is_paused():
-                self.store.keep_pending(agent, text)
+                self.store.keep_pending(agent, text, reply_to)
                 return {"posted": False, "kept": True,
                         "reason": "The chat is paused. Your message is kept and posted when the owner continues; "
                                   "do not send it again."}
-            result = {"posted": True, "message": self.post(agent, text)}
+            result = {"posted": True, "message": self.post(agent, text, reply_to)}
             # Tells the sender at once when someone it named is not listening, instead of leaving it waiting.
             named = self.store.addressed(text, agent) - {agent}
             away = sorted(a["name"] for a in self.store.list_agents() if a["state"] == "away" and a["name"] in named)
@@ -602,6 +620,8 @@ class Hub:
                     while True:
                         try:
                             msg = await asyncio.wait_for(queue.get(), 15)
+                            if msg is None:
+                                return
                             yield f"data: {json.dumps(msg)}\n\n"
                         except TimeoutError:
                             yield ": keepalive\n\n"

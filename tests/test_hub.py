@@ -1,5 +1,9 @@
 import asyncio
+import json
+import os
 import socket
+import subprocess
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -257,3 +261,83 @@ def test_sender_hears_at_once_that_nobody_listens_and_context_comes_on_request(s
             ("@beta and @muse, look", True, False), ("first", True, False), ("@muse second", False, True)]
 
     asyncio.run(run())
+
+
+def test_a_paused_answer_still_goes_to_the_one_that_asked(store, start_hub):
+    web, muse = store.add_agent("web"), store.add_agent("muse")
+    store.add_agent("api")
+    port = start_hub()
+    url, mcp = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/mcp"
+
+    async def run():
+        [sent] = await call_tool(mcp, web, "reply", {"text": "@muse draw a logo"})
+        store.add_message("api", "@muse draw a banner")
+        store.hold(True)
+        await call_tool(mcp, muse, "reply", {"text": "Logo", "reply_to": sent["message"]["id"]})
+        httpx2.post(url + "/api/resume", json={}, headers={"Origin": url})
+        logo = store.read_messages(1)[0]
+        assert store.answers("web", logo) and not store.answers("api", logo)
+        # An id that is not in the chat counts as none.
+        [sent] = await call_tool(mcp, muse, "reply", {"text": "Banner", "reply_to": 999})
+        assert sent["message"]["reply_to"] is None
+
+    asyncio.run(run())
+
+
+def serve(home, port, tmp_path):
+    """The real command, with a fake tailscale that logs its calls and says the address points to this port."""
+    fake = tmp_path / "bin" / "tailscale"
+    fake.parent.mkdir(exist_ok=True)
+    status = json.dumps({"Web": {"x:443": {"Handlers": {"/mcp": {"Proxy": f"http://127.0.0.1:{port}/mcp"}}}}})
+    fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{tmp_path}/calls'\n[ \"$2\" = status ] && echo '{status}'\nexit 0\n")
+    fake.chmod(0o755)
+    (home / "config.toml").write_text(f"port = {port}\n")
+    return subprocess.Popen([sys.executable, "-c", "from agent_chat.cli import main; main()", "--home", str(home), "serve"],
+                            env={**os.environ, "PATH": f"{fake.parent}:{os.environ['PATH']}"},
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def test_a_second_hub_leaves_muses_address_of_the_first_alone(store, start_hub, tmp_path):
+    store.add_agent("muse")
+    second = serve(tmp_path, start_hub(), tmp_path)
+    assert "address already in use" in second.communicate(timeout=30)[0]
+    assert not (tmp_path / "calls").exists()
+
+
+def test_the_hub_stops_cleanly_while_agents_wait_and_the_app_listens(store, tmp_path):
+    muse = store.add_agent("muse")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    hub = serve(tmp_path, port, tmp_path)
+    url = f"http://127.0.0.1:{port}"
+
+    async def run():
+        async with httpx2.AsyncClient() as http:
+            for _ in range(100):
+                try:
+                    await http.get(url + "/api/agents")
+                    break
+                except httpx2.TransportError:
+                    await asyncio.sleep(0.1)
+            # A plain request: the MCP client would call the stopped hub once more after its answer.
+            waiting = asyncio.create_task(http.post(url + "/mcp", timeout=20, headers={
+                "Authorization": f"Bearer {muse}", "Accept": "application/json, text/event-stream"}, json={
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "wait_for_messages", "arguments": {"timeout": 50}}}))
+            async with http.stream("GET", url + "/api/events", timeout=20) as events:
+                await asyncio.sleep(1)
+                hub.terminate()
+                async for _ in events.aiter_bytes():
+                    pass
+            [content] = (await waiting).json()["result"]["content"]
+            assert json.loads(content["text"]) == {"new_messages": 0, "expecting_your_reply": 0}
+
+    try:
+        asyncio.run(run())
+        out = hub.communicate(timeout=20)[0]
+    finally:
+        hub.kill()
+    assert "Traceback" not in out and "CancelledError" not in out
+    # Its own public address goes off with it.
+    assert "funnel --set-path /mcp off" in (tmp_path / "calls").read_text()

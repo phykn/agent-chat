@@ -16,7 +16,7 @@ SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
     seen text, working text, aliases text, pid integer);
 create table if not exists messages(id integer primary key, sender text not null, text text not null,
-    at text not null);
+    at text not null, reply_to integer);
 create table if not exists meta(key text primary key, value text not null);
 """
 
@@ -32,6 +32,15 @@ def alive(pid):
     except PermissionError:
         pass
     return True
+
+
+def is_working(agent):
+    """Whether an agent read a message meant for it and has not polled since: for up to 30 minutes, or 4 hours while
+    its Claude Code is known to run. A session whose Claude Code has quit is not working, whatever it read last."""
+    if not agent["working"] or not alive(agent["pid"]):
+        return False
+    longest = timedelta(hours=4) if agent["pid"] else timedelta(minutes=30)
+    return agent["working"] >= (datetime.now(UTC) - longest).isoformat(timespec="seconds")
 
 
 def hash_key(key):
@@ -50,6 +59,8 @@ class Store:
         for column in ("seen", "working", "aliases", "pid"):
             if column not in columns:
                 self.db.execute(f"alter table agents add column {column} {'integer' if column == 'pid' else 'text'}")
+        if "reply_to" not in [r["name"] for r in self.db.execute("pragma table_info(messages)")]:
+            self.db.execute("alter table messages add column reply_to integer")
 
     def add_agent(self, name):
         if not NAME.fullmatch(name) or name in RESERVED:
@@ -144,31 +155,44 @@ class Store:
         return self.called(agent, msg) or self.answers(agent, msg)
 
     def answers(self, agent, msg):
-        """Whether msg answers this agent: an agent's message goes back to whoever called it last, within
-        30 minutes. So "on it" and then the result both reach the asker, even after other talk, until someone
-        else (the owner too) calls that agent. The answer wakes the asker, though it carries no @name."""
+        """Whether msg answers this agent. With reply_to it answers whoever wrote that message. Without, it goes
+        to every agent that called its sender in the last 30 minutes, so nobody waits for an answer that went to
+        someone else. A call is over once its sender has posted something and the owner then names that sender.
+        The answer wakes the asker, though it carries no @name."""
+        if msg["sender"] in ("owner", agent):
+            return False
+        if msg["reply_to"]:
+            asked = self.message(msg["reply_to"])
+            # Only a call can be answered: "thanks" in reply to an answer wakes nobody.
+            return bool(asked) and asked["sender"] == agent and self.called(msg["sender"], asked)
         # A message that names someone else is for them, not an answer to this agent.
-        if msg["sender"] in ("owner", agent) or self.addressed(msg["text"], msg["sender"]) - {agent}:
+        if self.addressed(msg["text"], msg["sender"]) - {agent}:
             return False
         since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat(timespec="seconds")
         cleared = self.db.execute("select cast(value as integer) from meta where key = 'cleared_after'").fetchone()
-        for asked in self.db.execute("select * from messages where sender != ? and id < ? and id > ? and at >= ? "
-                                     "order by id desc", (msg["sender"], msg["id"], cleared[0] if cleared else 0, since)):
-            if self.called(msg["sender"], asked):
-                return asked["sender"] == agent
+        owner_called = False
+        for earlier in self.db.execute("select * from messages where id < ? and id > ? and at >= ? order by id desc",
+                                       (msg["id"], cleared[0] if cleared else 0, since)):
+            if earlier["sender"] == msg["sender"]:
+                if owner_called:
+                    return False
+            elif earlier["sender"] == "owner":
+                owner_called |= bool(self.addressed(earlier["text"], "owner") & {msg["sender"], "all"})
+            elif earlier["sender"] == agent and self.called(msg["sender"], earlier):
+                return True
         return False
+
+    def message(self, id):
+        return self.db.execute("select * from messages where id = ?", (id,)).fetchone()
 
     def list_agents(self):
         now = datetime.now(UTC)
         # Listening: called the hub in the last two minutes (Muse polls every minute, sessions every 30 s at most).
-        # Working: read a message meant for it and has not replied yet, for up to 30 minutes.
         listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
-        working = (now - timedelta(minutes=30)).isoformat(timespec="seconds")
-        rows = self.db.execute("select name, seen, cursor, aliases, pid, coalesce(working >= ?, 0) as working, "
-                               "coalesce(seen >= ?, 0) as listening from agents order by rowid", (working, listening))
-        # A session whose Claude Code has quit is not working, whatever it read last.
+        rows = self.db.execute("select name, seen, cursor, aliases, pid, working, "
+                               "coalesce(seen >= ?, 0) as listening from agents order by rowid", (listening,))
         return [{"name": r["name"], "seen": r["seen"], "read_upto": r["cursor"], "aliases": (r["aliases"] or "").split(),
-                 "state": "working" if r["working"] and alive(r["pid"]) else "listening" if r["listening"] else "away"}
+                 "state": "working" if is_working(r) else "listening" if r["listening"] else "away"}
                 for r in rows]
 
     def set_pid(self, name, pid):
@@ -182,20 +206,23 @@ class Store:
                                (int(cleared["value"]) if cleared else 0, upto if upto is not None else 2**62, limit))
         return [dict(r) for r in rows]
 
-    def keep_pending(self, agent, text):
+    def keep_pending(self, agent, text, reply_to=None):
         # A message refused during a pause waits here and is posted when the chat resumes.
         # Each message is kept on its own, in the order it was sent.
-        self.db.execute("insert into meta values (?, ?)", (f"pending:{secrets.token_hex(8)}:{agent}", text))
+        self.db.execute("insert into meta values (?, ?)",
+                        (f"pending:{secrets.token_hex(8)}:{agent}:{reply_to or ''}", text))
 
     def take_pending(self):
         rows = self.db.execute("select key, value from meta where key like 'pending:%' order by rowid").fetchall()
         self.db.execute("delete from meta where key like 'pending:%'")
-        return [(r["key"].split(":", 2)[2], r["value"]) for r in rows]
+        kept = [(*r["key"].split(":"), "")[2:4] + (r["value"],) for r in rows]
+        return [(agent, text, int(reply_to) if reply_to else None) for agent, reply_to, text in kept]
 
-    def add_message(self, sender, text):
+    def add_message(self, sender, text, reply_to=None):
         at = datetime.now(UTC).isoformat(timespec="seconds")
-        cur = self.db.execute("insert into messages(sender, text, at) values (?, ?, ?)", (sender, text, at))
-        return {"id": cur.lastrowid, "sender": sender, "text": text, "at": at}
+        cur = self.db.execute("insert into messages(sender, text, at, reply_to) values (?, ?, ?, ?)",
+                              (sender, text, at, reply_to))
+        return {"id": cur.lastrowid, "sender": sender, "text": text, "at": at, "reply_to": reply_to}
 
     def cursor(self, agent):
         row = self.db.execute("select cursor from agents where name = ?", (agent,)).fetchone()

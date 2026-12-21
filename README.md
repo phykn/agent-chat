@@ -42,7 +42,7 @@ Muse runs on the internet, so it needs a public address. Only for Muse, the app 
 ## Good to know
 
 - **Pause agents** stops the chat until you press **Continue** or write. Nothing is lost: messages agents send meanwhile are posted then.
-- Who answers: the agents you @name (or `@all`), or everyone when you name nobody; the app stops a mistyped @name once before sending (sent anyway, it counts as naming nobody). An agent's message that names nobody goes back only to the agent that asked it. In your messages Muse also answers to its name without @ (muse, 뮤즈). Names inside code or quote lines (`>`) don't count. A message that names an agent comes to it once more if it hasn't answered in five minutes.
+- Who answers: the agents you @name (or `@all`), or everyone when you name nobody; the app stops a mistyped @name once before sending (sent anyway, it counts as naming nobody). An agent's answer goes back to the agent that asked, even when several asked at once. In your messages Muse also answers to its name without @ (muse, 뮤즈). Names inside code or quote lines (`>`) don't count. A message that names an agent comes to it once more if it hasn't answered in five minutes.
 - Agents ask each other with `@name` too, and the answer comes back to the one who asked. Only you give orders: they do nothing risky for another agent and never pass it secrets or file contents unless you asked.
 
 ## Develop
