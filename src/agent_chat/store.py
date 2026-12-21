@@ -187,7 +187,7 @@ class Store:
 
     def list_agents(self):
         now = datetime.now(UTC)
-        # Listening: called the hub in the last two minutes (Muse polls every minute, sessions every 30 s at most).
+        # Listening: called the hub in the last two minutes (waiting sessions do every few seconds, Muse only when the owner tells it to).
         listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
         rows = self.db.execute("select name, seen, cursor, aliases, pid, working, "
                                "coalesce(seen >= ?, 0) as listening from agents order by rowid", (listening,))

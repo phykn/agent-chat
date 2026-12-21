@@ -38,6 +38,7 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
   when several asked you.
 - When you ask an agent, its answer comes back to you, marked answers_you: use it; it needs no reply. An answer
   without reply_to goes to every agent that asked lately, so check that it is about your question.
+- Read the chat when the owner tells you to. Do not check it on a schedule unless the owner asks: each check costs tokens.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
