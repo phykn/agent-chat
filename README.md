@@ -68,3 +68,7 @@ uv run pytest
 mac/build.sh                                                # builds Agent Chat.app here
 ditto -c -k --keepParent "Agent Chat.app" Agent-Chat.zip    # the file install.sh downloads from a release
 ```
+
+## License
+
+[MIT](LICENSE). The parts adapted from Muse Gadget for macOS stay under the Apache License 2.0: see [THIRD-PARTY.txt](mac/THIRD-PARTY.txt).
