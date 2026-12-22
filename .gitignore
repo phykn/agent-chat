@@ -3,4 +3,5 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 Agent Chat.app/
+build/
 Agent-Chat.zip

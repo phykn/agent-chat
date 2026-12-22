@@ -9,8 +9,8 @@ func t(_ en: String, _ ko: String) -> String { korean ? ko : en }
 
 /// Lies over the page's top row, so the window can be dragged there and a double-click does what System Settings says.
 final class TitleStrip: NSView {
-    // The page's own buttons at the right end of the row (pause, settings) stay clickable.
-    static let buttons: CGFloat = 92
+    // The page's own button at the right end of the row (settings) stays clickable.
+    static let buttons: CGFloat = 52
     // As tall as the page's header (--size-header), which the window buttons are centered in.
     static let height: CGFloat = 52
 
@@ -37,9 +37,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let home = FileManager.default.homeDirectoryForCurrentUser
     var tool: URL { home.appending(path: ".local/bin/agent-chat") }
     var logURL: URL { home.appending(path: ".agent-chat/server.log") }
-    var chatURL = URL(string: "http://127.0.0.1:8000")!
+    /// Read each time: the hub moves to another port when a program holds the chat's.
+    var chatURL: URL { URL(string: "http://127.0.0.1:\(readPort())")! }
+    /// Shared with the hub and the page alone. Anyone else who finds the port, such as another user of this Mac, can
+    /// neither read the chat there nor write as the owner.
+    let key = HTTPCookie(properties: [.name: "agent-chat", .value: UUID().uuidString, .domain: "127.0.0.1", .path: "/",
+                                      .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict, .init("HttpOnly"): "TRUE"])!
     var server: Process?
     var serverInput: Pipe?
+    var lastStop = Date.distantPast
     var quitting = false
     var statusItem: NSStatusItem!
     var window: NSWindow?
@@ -47,21 +53,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var sheetOpen = false
     var hubReady = false
     var webView: WKWebView? { window?.contentView as? WKWebView }
-    var launchedAtLogin = false
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        let event = NSAppleEventManager.shared().currentAppleEvent
-        launchedAtLogin = event?.eventID == kAEOpenApplication
-            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        chatURL = URL(string: "http://127.0.0.1:\(readPort())")!
         UNUserNotificationCenter.current().delegate = self
         addMenus()
         makeWindow()
         // At login the app starts quietly in the menu bar; the chat keeps running for notifications.
-        if !launchedAtLogin { openChat() }
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        if event?.eventID != kAEOpenApplication
+            || event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem { openChat() }
         installSkill()
         Task {
             if await installTool() { startServer() }
@@ -106,8 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             let process = Process()
             process.executableURL = copy.appending(path: "uv")
             process.currentDirectoryURL = copy
-            process.arguments = ["tool", "install", "--force", "--constraints", copy.appending(path: "constraints.txt").path,
-                                 copy.appending(path: "agent-chat").path]
+            // The Python that the chat is tested with, from uv; a Mac's own python3 may only offer to install Xcode's tools.
+            process.arguments = ["tool", "install", "--force", "--managed-python", "--python", "3.14",
+                                 "--constraints", copy.appending(path: "constraints.txt").path, copy.appending(path: "agent-chat").path]
             process.standardOutput = log
             process.standardError = log
             guard (try? process.run()) != nil else { return Int32(-1) }
@@ -163,7 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         process.arguments = ["serve", "--stop-on-eof"]
         // Started by the hub, the helper uses the app's own Bluetooth permission.
         let pairing = Bundle.main.url(forAuxiliaryExecutable: "MusePairing")?.path ?? ""
-        process.environment = ProcessInfo.processInfo.environment.merging(["AGENT_CHAT_PAIRING": pairing]) { $1 }
+        process.environment = ProcessInfo.processInfo.environment.merging(
+            ["AGENT_CHAT_PAIRING": pairing, "AGENT_CHAT_KEY": key.value]) { $1 }
         // The hub stops when this pipe closes, so it never outlives the app, even after a crash.
         process.standardInput = input
         process.standardOutput = log
@@ -174,8 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         do {
             try process.run()
         } catch {
-            showAlert(t("The chat hub could not start", "채팅 허브를 시작하지 못했어요"), error.localizedDescription)
-            return
+            return serverStopped(error.localizedDescription)
         }
         server = process
         serverInput = input
@@ -183,13 +184,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         Task { await waitForHub(process) }
     }
 
-    // Shows the chat only once our hub answers, never another program that happens to use the port.
+    // Shows the chat only once our own hub answers. Asked without the key, it refuses but gives its process number; so
+    // another program on the port gets neither the key nor the window.
     func waitForHub(_ process: Process) async {
-        let probe = chatURL.appending(path: "api/agents")
+        await webView?.configuration.websiteDataStore.httpCookieStore.setCookie(key)
         while process.isRunning {
-            if let (data, response) = try? await URLSession.shared.data(from: probe),
-               (response as? HTTPURLResponse)?.statusCode == 200,
-               (try? JSONSerialization.jsonObject(with: data)) is [Any] {
+            if let (_, response) = try? await URLSession.shared.data(from: chatURL.appending(path: "api/agents")),
+               (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Agent-Chat") == String(process.processIdentifier) {
                 hubReady = true
                 webView?.load(URLRequest(url: chatURL, cachePolicy: .reloadIgnoringLocalCacheData))
                 return
@@ -222,35 +223,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         webView?.loadHTMLString(html, baseURL: nil)
     }
 
-    func serverStopped() {
+    func serverStopped(_ problem: String? = nil) {
         if quitting { return }
-        let log = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
-        let tail = log.split(separator: "\n").suffix(6).joined(separator: "\n")
-        let alert = NSAlert()
-        alert.messageText = t("The chat hub stopped", "채팅 허브가 멈췄어요")
-        let port = chatURL.port ?? 8000
-        alert.informativeText = tail.contains("address already in use")
-            ? t("Another program is using port \(port). Quit that program and press Restart, or put a free port "
-                + "such as `port = 8100` in ~/.agent-chat/config.toml and reopen Agent Chat.",
-                "다른 프로그램이 \(port)번 포트를 쓰고 있어요. 그 프로그램을 끄고 다시 시작을 누르거나, "
-                + "~/.agent-chat/config.toml에 `port = 8100`처럼 빈 포트를 적고 Agent Chat을 다시 여세요.")
-            : t("Press Restart. If it stops again, press Reinstall to set up the chat command again; "
-                + "the chat and its agents are kept.\n\nLast lines of ~/.agent-chat/server.log:\n",
-                "다시 시작을 누르세요. 또 멈추면 다시 설치를 눌러 채팅 명령을 새로 설치하세요. "
-                + "대화와 에이전트는 그대로 남아요.\n\n~/.agent-chat/server.log 마지막 줄:\n") + tail
-        alert.addButton(withTitle: t("Restart", "다시 시작"))
-        alert.addButton(withTitle: t("Reinstall", "다시 설치"))
-        alert.addButton(withTitle: t("Quit", "종료"))
-        NSApp.activate()
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            startServer()
-        case .alertSecondButtonReturn:
-            try? FileManager.default.removeItem(at: home.appending(path: ".agent-chat/installed-version"))
-            Task { if await installTool() { startServer() } }
-        default:
-            NSApp.terminate(nil)
+        // Agents work on while the owner is away, so the chat comes back by itself. If it stops again soon, the owner decides.
+        if hubReady, Date().timeIntervalSince(lastStop) > 600 {
+            lastStop = Date()
+            return startServer()
         }
+        let log = ((try? String(contentsOf: logURL, encoding: .utf8)) ?? "").split(separator: "\n")
+        let runsTwice = problem == nil && log.last?.contains("Agent Chat is already running") == true
+        let alert = NSAlert()
+        alert.messageText = runsTwice ? t("Agent Chat is already running", "Agent Chat이 이미 켜져 있어요") : t("The chat stopped", "채팅이 멈췄어요")
+        alert.informativeText = runsTwice
+            ? t("Quit the other Agent Chat, then press Restart.", "다른 Agent Chat을 종료하고 다시 시작을 누르세요.")
+            : t("Press Restart. If it stops again, press Reinstall to set up the chat command again; "
+                + "the chat and its agents are kept.\n\n",
+                "다시 시작을 누르세요. 또 멈추면 다시 설치를 눌러 채팅 명령을 새로 설치하세요. "
+                + "대화와 에이전트는 그대로 남아요.\n\n")
+                + (problem ?? t("Last lines of ~/.agent-chat/server.log:\n", "~/.agent-chat/server.log 마지막 줄:\n")
+                    + log.suffix(6).joined(separator: "\n"))
+        var choices: [(String, () -> Void)] = [(t("Restart", "다시 시작"), startServer), (t("Quit", "종료"), quit)]
+        if !runsTwice { choices.insert((t("Reinstall", "다시 설치"), reinstall), at: 1) }
+        for (title, _) in choices { alert.addButton(withTitle: title) }
+        NSApp.activate()
+        choices[alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue].1()
+    }
+
+    func reinstall() {
+        try? FileManager.default.removeItem(at: home.appending(path: ".agent-chat/installed-version"))
+        Task { if await installTool() { startServer() } }
     }
 
     func showAlert(_ title: String, _ text: String) {
@@ -261,10 +262,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         alert.runModal()
     }
 
+    /// Kept, so it stays in the menu bar when the app's folder is moved or replaced meanwhile.
+    lazy var symbol = Bundle.main.image(forResource: "MenuIcon")
+
     /// The app's own symbol (drawn by Muse) as a template, so it follows the menu bar's light or dark look;
     /// a dot at the top right while messages are unread.
     func menuIcon(unread: Bool) -> NSImage? {
-        guard let symbol = Bundle.main.image(forResource: "MenuIcon") else { return nil }
+        guard let symbol else { return nil }
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
             // The symbol keeps its full size; the dot sits on its top right with a thin gap cut around it.
@@ -279,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Agent Chat"
+        image.accessibilityDescription = unread ? t("Agent Chat, unread messages", "Agent Chat, 읽지 않은 메시지 있음") : "Agent Chat"
         return image
     }
 
@@ -342,17 +346,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         } catch {
             showAlert(t("Could not change Open at Login", "로그인 시 열기를 바꾸지 못했어요"), error.localizedDescription)
         }
-        sendLoginState()
+        sendState()
     }
 
-    func sendLoginState() {
-        webView?.evaluateJavaScript("window.agentChat && window.agentChat.setLogin(\(SMAppService.mainApp.status == .enabled))")
+    // What the page's settings show of the Mac's: Open at Login, and whether macOS blocks the notifications.
+    func sendState() {
+        guard hubReady else { return }
+        let login = SMAppService.mainApp.status == .enabled
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let blocked = settings.authorizationStatus == .denied
+            Task { @MainActor in
+                _ = try? await self.webView?.evaluateJavaScript(
+                    "window.agentChat && (window.agentChat.setLogin(\(login)), window.agentChat.setBlocked(\(blocked))); 0")
+            }
+        }
     }
+
+    func windowDidBecomeKey(_ notification: Notification) { sendState() }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sheetOpen = false
         fitTitleBar(fullScreen: window?.styleMask.contains(.fullScreen) == true)
-        if hubReady { sendLoginState() }
+        sendState()
     }
 
     // The page reports agents' results; while the window is in the background they become
@@ -392,11 +407,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
-        Task { @MainActor in self.openChat() }
+        Task { @MainActor in
+            self.openChat()
+            _ = try? await self.webView?.evaluateJavaScript("window.agentChat && window.agentChat.showNews && window.agentChat.showNews(); 0")
+        }
         completionHandler()
     }
 
-    // The page asks before making a new Muse key or disconnecting it.
+    // The page asks before it disconnects Muse or clears the chat.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
         // The page sends the question, a unit separator and the name of the action.
@@ -418,6 +436,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func makeWindow() {
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "chat")
+        // The page raises the notifications, so it goes on while its window is closed or covered; WebKit would stop it
+        // after a few minutes.
+        config.preferences.inactiveSchedulingPolicy = .none
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -478,7 +499,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    // Links to other sites (such as Tailscale's approval page) open in the browser, not in the chat window.
+    // Links to other sites (such as the page with Muse's key) open in the browser, not in the chat window.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         // A clicked link always opens in the browser, so the chat itself is never replaced.
@@ -499,8 +520,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         quitting = true
         guard let server, server.isRunning else { return }
         server.terminate()
-        // The hub turns the public Muse address off on its way out, which takes a few seconds.
-        let deadline = Date().addingTimeInterval(8)
+        // The hub may be saving a renewed Muse pairing on its way out, which takes up to nine seconds.
+        let deadline = Date().addingTimeInterval(15)
         while server.isRunning && Date() < deadline { usleep(50_000) }
         if server.isRunning { kill(server.processIdentifier, SIGKILL) }
     }

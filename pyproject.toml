@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "A chat hub where AI agents work together"
 requires-python = ">=3.14"
 dependencies = [
+    "certifi>=2026.11.20",
     "httpx2>=2.18.1",
     "mcp>=2.3.0",
     "musegadget",
@@ -24,4 +25,4 @@ dev = [
 ]
 
 [tool.uv.sources]
-musegadget = { url = "https://github.com/meta/muse-gadget-sdk/archive/b1a3822995a51c0203cd1f3d72c1c656b8c3e620.zip", subdirectory = "linux" }
+musegadget = { url = "https://github.com/meta/muse-gadget-sdk/archive/dfff3ea5e2b97b493b0b6495cb290dd2221662ed.zip", subdirectory = "linux" }

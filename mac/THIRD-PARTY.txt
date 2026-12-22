@@ -1,4 +1,4 @@
-Agent Chat contains MusePairing and parts of wake.py adapted from Muse Gadget for macOS
+Agent Chat contains MusePairing and parts of muse.py adapted from Muse Gadget for macOS
 (https://github.com/rjohnt/muse-gadget-macos), under the Apache License 2.0 below. Its notice:
 
 Muse Gadget for macOS

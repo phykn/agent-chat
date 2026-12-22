@@ -1,12 +1,15 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")/.."
-app="Agent Chat.app"
+out="Agent Chat.app"
+# Built beside the app, which stays as it is if a step fails.
+app="build/$out"
 res="$app/Contents/Resources"
-# Only the contents are replaced: Finder and the Dock keep their link to the app instead of showing a broken icon.
-rm -rf "$app/Contents"
+rm -rf build
 mkdir -p "$app/Contents/MacOS" "$res/agent-chat"
 cp mac/Info.plist "$app/Contents/"
+# What macOS itself asks the owner, in Korean.
+cp -R mac/ko.lproj "$res/"
 # The app icon was drawn by Muse.
 cp mac/AppIcon.icns mac/MenuIcon.png mac/MenuIcon@2x.png "$res/"
 # The app installs the CLI and the Claude Code skill from these, so users need no terminal.
@@ -24,5 +27,10 @@ swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/AgentChat" mac/A
 swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/MusePairing" mac/MusePairing.swift
 # An ad-hoc signature binds Info.plist, which macOS wants before it lets the app send notifications.
 codesign --force --deep -s - "$app"
-touch "$app"
-echo "Built $app"
+# Only the contents are replaced: Finder and the Dock keep their link to the app instead of showing a broken icon.
+mkdir -p "$out"
+rm -rf "$out/Contents"
+mv "$app/Contents" "$out/"
+rm -rf build
+touch "$out"
+echo "Built $out"
