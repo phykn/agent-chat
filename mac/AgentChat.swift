@@ -92,11 +92,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     t("The first time takes about a minute.", "처음에는 1분쯤 걸려요."))
         let log = openLog()
         let status = await Task.detached {
+            // uv works on a copy on the Mac's own disk. The app may read its own files on an external disk, but for
+            // uv macOS asks the owner, and again after every update, while the app waits without a word.
+            let files = FileManager.default
+            let copy = files.temporaryDirectory.appending(path: "agent-chat-setup")
+            defer { try? files.removeItem(at: copy) }
+            try? files.removeItem(at: copy)
+            guard (try? files.createDirectory(at: copy, withIntermediateDirectories: true)) != nil else { return Int32(-1) }
+            for name in ["uv", "constraints.txt", "agent-chat"] {
+                guard (try? files.copyItem(at: resources.appending(path: name), to: copy.appending(path: name))) != nil
+                else { return Int32(-1) }
+            }
             let process = Process()
-            process.executableURL = resources.appending(path: "uv")
-            process.arguments = ["tool", "install", "--force", "--constraints",
-                                 resources.appending(path: "constraints.txt").path,
-                                 resources.appending(path: "agent-chat").path]
+            process.executableURL = copy.appending(path: "uv")
+            process.currentDirectoryURL = copy
+            process.arguments = ["tool", "install", "--force", "--constraints", copy.appending(path: "constraints.txt").path,
+                                 copy.appending(path: "agent-chat").path]
             process.standardOutput = log
             process.standardError = log
             guard (try? process.run()) != nil else { return Int32(-1) }
