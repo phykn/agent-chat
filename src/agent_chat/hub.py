@@ -1,10 +1,10 @@
 import asyncio
+import hashlib
 import itertools
 import json
 import logging
 import os
 import re
-import secrets
 import shutil
 import signal
 import subprocess
@@ -129,12 +129,10 @@ class Hub:
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
         async def guarded(scope, receive, send):
-            # Muse's hook, a script without AI, asks here every minute whether to wake Muse. It has no key, so
-            # the address itself is the secret, and all it tells is a short value such as 0 or 57.0.
-            if scope["type"] == "http" and scope["path"].startswith("/mcp/check/"):
-                token = self.store.check_token("muse")
-                asked = scope["path"].removeprefix("/mcp/check/").encode()
-                if scope["method"] != "GET" or not token or not secrets.compare_digest(asked, token.encode()):
+            # Muse's hook, a script without AI, asks here twice a minute whether to wake Muse. Muse lets no key or
+            # other secret into a hook, so this is open to anyone and tells nothing but that something waits.
+            if scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp/check":
+                if scope["method"] != "GET" or not self.store.has_agent("muse"):
                     return await JSONResponse({"error": "Not found."}, 404)(scope, receive, send)
                 self.hook_at = time.monotonic()
                 return await PlainTextResponse(self.waiting("muse"), headers={"Cache-Control": "no-store"})(
@@ -198,17 +196,18 @@ class Hub:
         return {"new_messages": seen["new"] + len(again), "expecting_your_reply": seen["wake"] + len(again)}
 
     def waiting(self, agent):
-        """A value that changes when the agent should be woken, and 0 when nothing waits for it: the latest unread
-        message for it, and how often it was called again, every ten minutes and at most three times."""
-        counts = self.counts(agent)
-        if not counts["expecting_your_reply"]:
+        """0 when nothing waits for the agent, otherwise a code without meaning that changes when the agent should
+        be woken: for each new message to it, and once more if it left one unread for ten minutes or unanswered."""
+        if not self.counts(agent)["expecting_your_reply"]:
             return "0"
         last = self.scored[agent]["last"]
-        if not last:
+        if last:
+            late = datetime.now(UTC) - datetime.fromisoformat(last["at"]) > timedelta(minutes=10)
+            state = f"{last['id']} {'late' if late else 'new'}"
+        else:
             again = [m["id"] for m in self.store.unanswered(agent) if agent in self.store.addressed(m["text"], m["sender"])]
-            return f"again-{again[-1]}" if again else "0"
-        age = datetime.now(UTC) - datetime.fromisoformat(last["at"])
-        return f"{last['id']}.{min(age // timedelta(minutes=10), 3)}"
+            state = f"{again[-1:]} again"
+        return hashlib.sha256(state.encode()).hexdigest()[:12]
 
     def is_paused(self):
         return self.store.is_held()
@@ -278,7 +277,7 @@ class Hub:
                 result["key"] = self.store.add_agent("muse")
                 # "뮤즈야" works from the start, without waiting for Muse to register it.
                 self.store.set_aliases("muse", list(MUSE_NAMES))
-        result["check"] = f"{url}/check/{self.store.check_token('muse')}"
+        result["check"] = f"{url}/check"
         return result
 
     def funnel_args(self, off=False):
