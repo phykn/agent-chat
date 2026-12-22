@@ -103,6 +103,12 @@ class Store:
         row = self.db.execute("select name from agents where key_hash = ?", (hash_key(key),)).fetchone()
         return row["name"] if row else None
 
+    def check_token(self, name):
+        """The secret part of the address that only tells whether something waits for this agent. It comes from
+        the key's hash, so a new key changes it, and it opens nothing else."""
+        row = self.db.execute("select key_hash from agents where name = ?", (name,)).fetchone()
+        return hash_key("check:" + row["key_hash"])[:32] if row else None
+
     def mark_seen(self, name):
         now = datetime.now(UTC)
         # Waiting sessions call every two seconds; writing once in 30 seconds is enough to know they listen.

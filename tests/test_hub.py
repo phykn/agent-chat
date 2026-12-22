@@ -341,3 +341,46 @@ def test_the_hub_stops_cleanly_while_agents_wait_and_the_app_listens(store, tmp_
     assert "Traceback" not in out and "CancelledError" not in out
     # Its own public address goes off with it.
     assert "funnel --set-path /mcp off" in (tmp_path / "calls").read_text()
+
+
+def test_muses_hook_learns_only_whether_to_wake_muse(store, start_hub):
+    alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    port = start_hub()
+    mcp = f"http://127.0.0.1:{port}/mcp"
+    address = f"{mcp}/check/{store.check_token('muse')}"
+
+    def check():
+        res = httpx2.get(address, headers={"X-Forwarded-For": "1.2.3.4"})
+        assert res.status_code == 200
+        return res.text
+
+    def state():
+        return {a["name"]: a["state"] for a in httpx2.get(f"http://127.0.0.1:{port}/api/agents").json()}["muse"]
+
+    assert httpx2.get(f"{mcp}/check/wrong").status_code == httpx2.get(f"{mcp}/check/").status_code == 404
+    assert httpx2.get(f"{mcp}/check/%C3%A9").status_code == httpx2.post(address).status_code == 404
+    assert state() == "away"
+    # Asking is no reading, but it shows that Muse can be reached.
+    assert check() == "0" and state() == "listening"
+
+    asyncio.run(call_tool(mcp, alpha, "reply", {"text": "a note for nobody"}))
+    assert check() == "0"
+    [sent] = asyncio.run(call_tool(mcp, alpha, "reply", {"text": "@muse draw a cat"}))
+    assert "not_listening" not in sent
+    first = check()
+    assert first.startswith(f"{sent['message']['id']}.") and check() == first
+    # Still unread ten minutes later, it wakes Muse once more.
+    store.db.execute("update messages set at = ?", ((datetime.now(UTC) - timedelta(minutes=11)).isoformat(),))
+    store.db.execute("update agents set cursor = 1 where name = 'muse'")
+    assert check() == f"{sent['message']['id']}.1"
+
+    store.hold(True)
+    assert check() == "0"
+    store.hold(False)
+    asyncio.run(call_tool(mcp, muse, "get_new_messages"))
+    asyncio.run(call_tool(mcp, muse, "reply", {"text": "done @alpha"}))
+    assert check() == "0"
+
+    # A new key closes the old address.
+    store.renew_key("muse")
+    assert httpx2.get(address).status_code == 404

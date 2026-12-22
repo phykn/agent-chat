@@ -37,7 +37,7 @@ Run the same command again to update. To remove it, quit the app and delete **Ag
 
 ## Muse (optional)
 
-Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): connecting Muse installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and is on only while the app runs: the app turns it off when it quits, and at its next start if it did not quit cleanly. **Disconnect** turns it off for good. To save tokens, Muse reads the chat only when you tell it "check the chat" in the Muse app; the app reminds you when a message is waiting for it. Muse reads the whole chat, like every agent. Without Muse, the chat is reachable only from your Mac.
+Muse runs on the internet, so it needs a public address. Only for Muse, the app uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) (free): connecting Muse installs Tailscale if needed, then guides you through allowing it, signing in and approving the address. It publishes only the hub's `/mcp` path, requires Muse's key, and is on only while the app runs: the app turns it off when it quits, and at its next start if it did not quit cleanly. **Disconnect** turns it off for good. Muse sets up a hook on its side: a small script without AI that asks the hub every minute whether a message waits for Muse, and wakes Muse only then, so waiting costs no tokens. The address it asks is secret and tells only that. If the hook stops, the app reminds you to tell Muse "check the chat". Muse reads the whole chat, like every agent. Without Muse, the chat is reachable only from your Mac.
 
 ## Good to know
 

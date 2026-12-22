@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -11,7 +12,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx2
@@ -19,7 +20,7 @@ import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from starlette.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 
 from .config import read_config
 from .store import MENTION, QUOTED, RESERVED, Store
@@ -38,7 +39,7 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
   when several asked you.
 - When you ask an agent, its answer comes back to you, marked answers_you: use it; it needs no reply. An answer
   without reply_to goes to every agent that asked lately, so check that it is about your question.
-- Read the chat when the owner tells you to. Do not check it on a schedule unless the owner asks: each check costs tokens.
+- Muse: read the chat when your hook wakes you or the owner tells you to, never on a schedule: each check costs tokens.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
@@ -109,6 +110,8 @@ class Hub:
         # Why Muse's public address is off right now, shown next to Muse in the app.
         self.funnel_error = None
         self.scored = {}
+        # When Muse's hook last looked, which costs Muse no tokens; while it does, Muse is a minute away.
+        self.hook_at = None
         self.stopping = False
         # Muse connected before its English name was built in gets it too.
         if store.has_agent("muse"):
@@ -126,6 +129,16 @@ class Hub:
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
         async def guarded(scope, receive, send):
+            # Muse's hook, a script without AI, asks here every minute whether to wake Muse. It has no key, so
+            # the address itself is the secret, and all it tells is a short value such as 0 or 57.0.
+            if scope["type"] == "http" and scope["path"].startswith("/mcp/check/"):
+                token = self.store.check_token("muse")
+                asked = scope["path"].removeprefix("/mcp/check/").encode()
+                if scope["method"] != "GET" or not token or not secrets.compare_digest(asked, token.encode()):
+                    return await JSONResponse({"error": "Not found."}, 404)(scope, receive, send)
+                self.hook_at = time.monotonic()
+                return await PlainTextResponse(self.waiting("muse"), headers={"Cache-Control": "no-store"})(
+                    scope, receive, send)
             # The public /mcp path answers nothing, not even the tool list, without a valid key.
             if scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp":
                 auth = dict(scope["headers"]).get(b"authorization", b"").decode(errors="replace")
@@ -173,14 +186,29 @@ class Hub:
         cursor = self.store.cursor(agent)
         seen = self.scored.get(agent)
         if not seen or seen["cursor"] != cursor:
-            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0}
+            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0, "last": None}
         new = self.mark_replies(agent, self.store.read_new(agent, after=seen["upto"]))
         if new:
             seen["upto"] = new[-1]["id"]
         seen["new"] += len(new)
-        seen["wake"] += sum(bool(m["expects_your_reply"] or m.get("answers_you")) for m in new)
+        wake = [m for m in new if m["expects_your_reply"] or m.get("answers_you")]
+        seen["wake"] += len(wake)
+        seen["last"] = wake[-1] if wake else seen["last"]
         # Named in the count, it wakes the agent: a message to answer, or an answer to its question.
         return {"new_messages": seen["new"] + len(again), "expecting_your_reply": seen["wake"] + len(again)}
+
+    def waiting(self, agent):
+        """A value that changes when the agent should be woken, and 0 when nothing waits for it: the latest unread
+        message for it, and how often it was called again, every ten minutes and at most three times."""
+        counts = self.counts(agent)
+        if not counts["expecting_your_reply"]:
+            return "0"
+        last = self.scored[agent]["last"]
+        if not last:
+            again = [m["id"] for m in self.store.unanswered(agent) if agent in self.store.addressed(m["text"], m["sender"])]
+            return f"again-{again[-1]}" if again else "0"
+        age = datetime.now(UTC) - datetime.fromisoformat(last["at"])
+        return f"{last['id']}.{min(age // timedelta(minutes=10), 3)}"
 
     def is_paused(self):
         return self.store.is_held()
@@ -250,6 +278,7 @@ class Hub:
                 result["key"] = self.store.add_agent("muse")
                 # "뮤즈야" works from the start, without waiting for Muse to register it.
                 self.store.set_aliases("muse", list(MUSE_NAMES))
+        result["check"] = f"{url}/check/{self.store.check_token('muse')}"
         return result
 
     def funnel_args(self, off=False):
@@ -334,8 +363,12 @@ class Hub:
     def agents(self):
         agents = self.store.list_agents()
         for agent in agents:
-            if agent["name"] == "muse" and self.funnel_error:
+            if agent["name"] != "muse":
+                continue
+            if self.funnel_error:
                 agent["note"] = self.funnel_error
+            if agent["state"] == "away" and self.hook_at and time.monotonic() - self.hook_at < 180:
+                agent["state"] = "listening"
         return agents
 
     async def tailscale_step(self):
@@ -453,7 +486,7 @@ class Hub:
             agent = self.identify(ctx)
             # While paused, only what the agent has already read; the rest arrives when the chat resumes.
             upto = self.store.cursor(agent) if self.is_paused() else None
-            return {"agents": self.store.list_agents(),
+            return {"agents": self.agents(),
                     "messages": self.store.read_messages(min(max(limit, 1), 200), upto)}
 
         @self.mcp.tool()
@@ -474,7 +507,7 @@ class Hub:
             result = {"posted": True, "message": self.post(agent, text, reply_to)}
             # Tells the sender at once when someone it named is not listening, instead of leaving it waiting.
             named = self.store.addressed(text, agent) - {agent}
-            away = sorted(a["name"] for a in self.store.list_agents() if a["state"] == "away" and a["name"] in named)
+            away = sorted(a["name"] for a in self.agents() if a["state"] == "away" and a["name"] in named)
             if away:
                 result["not_listening"] = away
                 result["note"] = (f"{', '.join(away)} is not listening now and will get your message when it "
