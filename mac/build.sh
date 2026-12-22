@@ -14,12 +14,14 @@ cp -R pyproject.toml src "$res/agent-chat/"
 # Installs exactly the tested dependency versions, not whatever is newest on the day.
 uv export --no-dev --no-hashes --no-emit-project -q > "$res/constraints.txt"
 find "$res/agent-chat" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
-cp skills/agent-chat/SKILL.md "$res/"
+cp skills/agent-chat/SKILL.md mac/THIRD-PARTY.txt "$res/"
 # The app reinstalls the command when this differs from what it installed last.
 (cd "$res" && cat agent-chat/pyproject.toml constraints.txt $(find agent-chat/src -type f | sort)) | shasum | cut -c1-16 > "$res/version"
 cp "$(readlink -f "$(command -v uv)")" "$res/uv"
 # The bundled uv is for Apple silicon, and the app needs macOS 14 (LSMinimumSystemVersion in Info.plist).
 swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/AgentChat" mac/AgentChat.swift
+# Shows this Mac to the Muse phone app while they are paired; the hub starts it.
+swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/MusePairing" mac/MusePairing.swift
 # An ad-hoc signature binds Info.plist, which macOS wants before it lets the app send notifications.
 codesign --force --deep -s - "$app"
 touch "$app"

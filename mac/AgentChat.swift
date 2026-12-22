@@ -161,6 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let input = Pipe()
         process.executableURL = tool
         process.arguments = ["serve", "--stop-on-eof"]
+        // Started by the hub, the helper uses the app's own Bluetooth permission.
+        let pairing = Bundle.main.url(forAuxiliaryExecutable: "MusePairing")?.path ?? ""
+        process.environment = ProcessInfo.processInfo.environment.merging(["AGENT_CHAT_PAIRING": pairing]) { $1 }
         // The hub stops when this pipe closes, so it never outlives the app, even after a crash.
         process.standardInput = input
         process.standardOutput = log

@@ -124,6 +124,12 @@ class Store:
                                "(working <= ? or exists(select 1 from messages where sender = agents.name "
                                "and at >= agents.working))", (name, before)).rowcount > 0
 
+    def is_answering(self, name):
+        """Whether the agent took a request and has posted nothing since."""
+        return self.db.execute("select 1 from agents where name = ? and working is not null and not exists("
+                               "select 1 from messages where sender = agents.name and at >= agents.working)",
+                               (name,)).fetchone() is not None
+
     def set_aliases(self, name, aliases):
         self.db.execute("update agents set aliases = ? where name = ?", (" ".join(aliases) or None, name))
 
@@ -182,12 +188,27 @@ class Store:
                 return True
         return False
 
+    def is_first_answer(self, agent, msg):
+        """Whether msg is its sender's first post since the agent called it: what it posts after that, such as a
+        progress report, goes to everyone."""
+        for earlier in self.db.execute("select * from messages where id < ? order by id desc limit 200", (msg["id"],)):
+            if earlier["sender"] == msg["sender"]:
+                return False
+            if earlier["sender"] == agent and self.called(msg["sender"], earlier):
+                return True
+        return False
+
+    def agent_posted_after(self, id):
+        """Whether an agent other than Muse posted after message id."""
+        return self.db.execute("select 1 from messages where id > ? and sender not in ('owner', 'muse')",
+                               (id,)).fetchone() is not None
+
     def message(self, id):
         return self.db.execute("select * from messages where id = ?", (id,)).fetchone()
 
     def list_agents(self):
         now = datetime.now(UTC)
-        # Listening: called the hub in the last two minutes (waiting sessions do every few seconds, Muse only when the owner tells it to).
+        # Listening: called the hub in the last two minutes (waiting sessions do every few seconds, Muse only when woken).
         listening = (now - timedelta(seconds=120)).isoformat(timespec="seconds")
         rows = self.db.execute("select name, seen, cursor, aliases, pid, working, "
                                "coalesce(seen >= ?, 0) as listening from agents order by rowid", (listening,))

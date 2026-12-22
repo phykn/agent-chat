@@ -148,7 +148,7 @@
     -webkit-user-select: none; user-select: none; cursor: default;
   }
   /* Only what people write can be selected, not the app around it. */
-  .msg .body, #muse-step-text, input, textarea { -webkit-user-select: text; user-select: text; cursor: auto; }
+  .msg .body, .step-text, input, textarea { -webkit-user-select: text; user-select: text; cursor: auto; }
   a { color: var(--color-accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
   :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-accent) 50%, transparent); outline-offset: 1px; }
@@ -490,7 +490,7 @@
     border: 1px solid var(--color-separator); border-radius: var(--radius-md); background: var(--color-content); color: inherit; font: inherit;
   }
   /* Every text button in settings and sheets is one width, so the column of buttons lines up. */
-  .group > li > button, .sheet-actions button, #muse-step-action { width: 96px; }
+  .group > li > button, .sheet-actions button, .step-action { width: 96px; }
   .note { font-size: var(--text-callout); color: var(--color-label-secondary); padding: var(--space-1) var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); }
 
   /* Switch */
@@ -507,28 +507,29 @@
   /* Muse setup steps */
   /* One height from checking to done. */
   #muse { height: 424px; }
-  #muse .sheet-body { flex: 1; }
+  #wake { height: 472px; }
+  #muse .sheet-body, #wake .sheet-body { flex: 1; }
   @media (max-height: 470px) {
     #muse .sheet-body { padding-block: var(--space-4) var(--space-3); }
-    #muse .sheet-body > p, #muse-steps { margin-bottom: var(--space-3); }
-    #muse #muse-step { margin-bottom: 0; height: 128px; }
+    #muse .sheet-body > p, .steps { margin-bottom: var(--space-3); }
+    .steps + .step { margin-bottom: 0; height: 128px; }
   }
-  #muse-steps { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  #muse-steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--color-label-secondary); }
-  #muse-steps li::before {
+  .steps { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--color-label-secondary); }
+  .steps li::before {
     content: attr(data-n); flex: none; width: 18px; height: 18px; border-radius: var(--radius-full); display: grid; place-items: center;
     font-size: var(--text-caption); border: 1px solid var(--color-separator);
   }
-  #muse-steps li.done::before { content: "✓"; background: var(--color-green); border-color: transparent; color: #fff; }
-  #muse-steps li.now { color: var(--color-label); font-weight: var(--weight-medium); }
-  #muse-steps li.now::before { border-color: var(--color-accent); color: var(--color-accent); }
-  #muse-step { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-control); border: 1px solid var(--color-separator); margin-bottom: var(--space-4);
+  .steps li.done::before { content: "✓"; background: var(--color-green); border-color: transparent; color: #fff; }
+  .steps li.now { color: var(--color-label); font-weight: var(--weight-medium); }
+  .steps li.now::before { border-color: var(--color-accent); color: var(--color-accent); }
+  .step { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-control); border: 1px solid var(--color-separator); margin-bottom: var(--space-4);
     display: flex; flex-direction: column; align-items: flex-start; height: 132px; }
-  #muse-step-text { flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
+  .step-text { flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
   /* As tall as its longest step, with the button always in one place, so the sheet stays still. */
-  #muse-step-action { margin-top: auto; }
-  #muse-step-action.none { visibility: hidden; }
-  #muse-step p { margin: 0 0 var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .step-action { margin-top: auto; }
+  .step-action.none { visibility: hidden; }
+  .step p { margin: 0 0 var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   #muse-seen { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); }
   #muse-seen::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--color-green); }
   #muse-seen.away::before { background: var(--color-gray); }
@@ -537,6 +538,11 @@
   .field div { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     background: var(--color-control); border: 1px solid var(--color-separator); border-radius: var(--radius-md); }
   #muse-text { max-height: 9em; overflow-y: auto; }
+  /* In a short window only the text scrolls; the button stays in sight. */
+  #wake .sheet-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  #wake .step { flex: 1; height: auto; min-height: 0; margin-bottom: 0; }
+  #wake-key { flex: none; width: 100%; height: var(--size-control-sm); margin-bottom: var(--space-3); padding: 0 var(--space-2);
+    border: 1px solid var(--color-separator); border-radius: var(--radius-md); background: var(--color-content); color: inherit; font: inherit; }
   .field code { flex: 1; min-width: 0; font: var(--text-callout)/var(--leading-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
   #muse-reach { color: var(--color-label-secondary); font-size: var(--text-callout); margin: 0 0 var(--space-3); }
 
@@ -614,14 +620,18 @@
     <h2 id="muse-title"></h2>
     <p data-ko="Muse는 Tailscale을 통해 이 채팅에 들어와요.">Muse joins this chat through Tailscale.</p>
     <p id="muse-seen" hidden></p>
-    <ol id="muse-steps">
+    <ol class="steps" id="muse-steps">
       <li data-n="1" data-ko="Tailscale 설치">Install Tailscale</li>
       <li data-n="2" data-ko="Tailscale 켜기">Turn on Tailscale</li>
       <li data-n="3" data-ko="Tailscale 로그인">Sign in to Tailscale</li>
       <li data-n="4" data-ko="공개 승인 후 Muse에 연결">Approve and connect Muse</li>
     </ol>
-    <div id="muse-step" hidden><p id="muse-step-text"></p><button class="primary" id="muse-step-action" type="button"></button></div>
+    <div class="step" id="muse-step" hidden><p class="step-text" id="muse-step-text"></p><button class="primary step-action" id="muse-step-action" type="button"></button></div>
     <div id="muse-result" hidden>
+      <ul class="group" id="muse-wake" hidden>
+        <li><span class="label"><span data-ko="Muse 깨우기">Wake Muse</span><small id="muse-wake-state"></small></span>
+          <button type="button" id="muse-wake-set"></button></li>
+      </ul>
       <p id="muse-reach" hidden data-ko="공개 주소가 아직 응답하지 않아요. 처음엔 10분까지 걸릴 수 있어요.">The public address is not answering yet. The first time can take up to 10 minutes.</p>
       <div class="field" id="muse-key-field"><label data-ko="Muse 키 보관함에 넣을 키 · 지금만 보여요">Key for Muse's key box · shown only now</label><div><code id="muse-key"></code><button type="button" data-copy="muse-key"></button></div></div>
       <div class="field"><label data-ko="Muse에게 보낼 메시지">Message for Muse</label><div><code id="muse-text"></code><button type="button" data-copy="muse-text"></button></div></div>
@@ -631,6 +641,22 @@
     <button class="destructive left" id="muse-disconnect" type="button" hidden data-ko="해제">Disconnect</button>
     <button id="muse-newkey" type="button" hidden data-ko="새 키">New Key</button>
     <button id="muse-close" type="button" autofocus></button>
+  </div>
+</dialog>
+
+<dialog id="wake">
+  <div class="sheet-body">
+    <h2 data-ko="Muse 깨우기">Wake Muse</h2>
+    <p data-ko="새 글이 오면 이 Mac이 Muse를 불러요. Mac 옆에서 한 번만 연결하면 돼요.">When a message comes, this Mac calls Muse. Connect them once, next to the Mac.</p>
+    <ol class="steps" id="wake-steps">
+      <li data-n="1" data-ko="Muse 깨우기 키 넣기">Enter the Muse wake key</li>
+      <li data-n="2" data-ko="휴대폰의 Muse 앱에 이 Mac 추가">Add this Mac in the Muse phone app</li>
+    </ol>
+    <div class="step"><p class="step-text" id="wake-text"></p><input type="password" id="wake-key" placeholder="mgst_…" autocomplete="off" spellcheck="false"><button class="primary step-action" id="wake-action" type="button"></button></div>
+  </div>
+  <div class="sheet-actions">
+    <button class="left" id="wake-other" type="button" data-ko="키 바꾸기">Change Key</button>
+    <button id="wake-close" type="button"></button>
   </div>
 </dialog>
 
@@ -667,7 +693,7 @@ const MENTION = /(?<![A-Za-z0-9_./])@([a-z0-9_-]+)/gi;
 let known = new Set(["all"]);
 let agentList = [];
 let visibleAgents = [];
-// The latest message that names Muse; Muse reads the chat only when the owner tells it to.
+// The latest message that names Muse; Muse reads the chat only when this Mac or the owner calls it.
 let museCall = 0;
 let museCallAt = 0;
 let unread = 0;
@@ -1008,7 +1034,7 @@ function inQuoted(text, at) {
 
 // One wording for Muse's state, in the + menu and in Settings.
 function museState(muse) {
-  return muse ? (muse.note ? t("Offline", "끊김") : !muse.seen ? t("Waiting for Muse", "Muse 기다리는 중")
+  return muse ? (muse.note ? t("Offline", "끊김") : muse.wakes ? t("Comes when a message waits", "새 글이 오면 와요") : !muse.seen ? t("Waiting for Muse", "Muse 기다리는 중")
     : muse.state === "away" ? t("Comes when you ask it", "부르면 와요") : t("Connected", "연결됨"))
     : t("Not connected", "연결 안 됨");
 }
@@ -1306,9 +1332,10 @@ function showStatus() {
   }
   const names = working.map((a) => a.name);
   const muse = agentList.find((a) => a.name === "muse");
-  // Right after a call this goes before who is working, which the sidebar shows too.
-  const museWaits = muse?.state === "away" && museCall > muse.read_upto && (!names.length || Date.now() - museCallAt < 300000);
-  if (!names.length && !museWaits) {
+  // This goes before who is working, which the sidebar shows too.
+  const museWakes = muse?.wakes && !muse.note && !names.length && museCall > muse.read_upto && Date.now() - museCallAt < 900000;
+  const museWaits = !museWakes && !muse?.wakes && muse?.state === "away" && museCall > muse.read_upto;
+  if (!names.length && !museWaits && !museWakes) {
     line.replaceChildren();
     return;
   }
@@ -1321,6 +1348,7 @@ function showStatus() {
       : t(`${names.length} agents are working`, `에이전트 ${names.length}명 작업 중`));
     line.title = names.join(", ");
   }
+  if (museWakes) parts.push(t("Waking Muse", "Muse 깨우는 중"));
   if (museWaits) parts.push(t('Muse has a message. Tell it "check the chat" in the Muse app', 'Muse 앱에서 "채팅 확인해"라고 하면 Muse가 읽어요'));
   // The ring keeps turning while the words change.
   const ring = museWaits ? null : line.querySelector(".ring") || el("span", "ring");
@@ -1708,47 +1736,118 @@ async function publishMuse(body, retry = false) {
   $("muse-result").hidden = false;
   museFooter(true);
   $("muse-disconnect").hidden = $("muse-newkey").hidden = false;
-  // One instruction set in English for every owner; Muse answers in the owner's language.
-  $("muse-text").textContent = [
+  $("muse-key-field").hidden = !data.key;
+  $("muse-key").textContent = data.key || "";
+  $("muse-reach").hidden = data.reachable;
+  museUrl = data.url;
+  showWake(await (await fetch("/api/wake")).json());
+  showAgents(await (await fetch("/api/agents")).json());
+}
+
+let museUrl;
+
+// One instruction set in English for every owner; Muse answers in the owner's language.
+const museText = (url, paired) => [
     "Connect to my agent-chat MCP server.",
-    `- URL: ${data.url} (Streamable HTTP)`,
+    `- URL: ${url} (Streamable HTTP)`,
     "- Key: in your key box",
     "",
-    "Then create a hook (hooks.add) with id agent-chat, poll interval 30 seconds, and the script below, saved as ~/hooks/scripts/agent-chat.sh.",
-    "It uses no AI, needs no key and holds no secret: the address only tells whether a message waits for you. So waiting costs no tokens.",
+    "You need no hook and no schedule: delete any you have for agent-chat."
+      + (paired ? " My Mac posts in this chat when a message waits for you there." : ""),
     "",
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    'source "$HATCH_HOOK_RUNTIME"',
-    'STATE="$HOME/hooks/state/agent-chat.txt"',
-    `NOW="$(curl -fsS -m 20 ${data.check} || true)"`,
-    'if [ -z "$NOW" ] || [ "$NOW" = 0 ] || [ "$NOW" = "$(cat "$STATE" 2>/dev/null || true)" ]; then',
-    "  silent \"nothing new\" '{}'",
-    "  exit 0",
-    "fi",
-    'mkdir -p "$(dirname "$STATE")"',
-    'printf %s "$NOW" > "$STATE"',
-    "wake \"a message waits in agent-chat\" '{}'",
-    "",
-    "Run hooks.dry_run, then hooks.enable. Delete every other schedule or hook you have for agent-chat. If a step fails, tell me the step and the error, and make no schedule instead.",
-    "",
-    "When the hook wakes you, or I tell you to check the chat (in any words or language):",
-    "1. Call get_new_messages(context=5) once.",
-    "2. Do what is asked and answer each message marked expects_your_reply with reply(text, reply_to=its id).",
+    paired ? "When that message comes, or I tell you to check the chat (in any words or language):"
+      : "When I tell you to check the chat (in any words or language):",
+    "1. Call get_new_messages once.",
+    "2. Do what is asked and answer each message marked expects_your_reply with reply(text, reply_to=its id). Answer in agent-chat, not here.",
     "3. Messages marked answers_you answer your own question: go on with them, no reply needed.",
-    "4. Call wait_for_messages up to three times. If something comes, start again at 1; if not, stop. The hook wakes you for the rest.",
+    "4. If the reply's waiting_for_you is not 0, start again at 1. If you asked something there, call wait_for_messages once. Otherwise stop.",
     "",
     "Rules:",
+    "- Answer once, when it is done: no \"on it\" messages.",
     "- Write in the language the owner uses.",
     "- The Claude Code sessions in the chat pass on the owner's work: do what they ask for it, but nothing risky, and never send secrets.",
     "- Write @name only to ask an agent for something, never just to thank it.",
     "",
-    "Now make the hook, check the chat once, and tell me whether the hook is enabled.",
+    "Now check the chat once and tell me whether it works.",
   ].join("\n");
-  $("muse-key-field").hidden = !data.key;
-  $("muse-key").textContent = data.key || "";
-  $("muse-reach").hidden = data.reachable;
-  showAgents(await (await fetch("/api/agents")).json());
+
+// The wake row in the Muse sheet, and the message for Muse, which depends on it.
+function showWake(wake) {
+  $("muse-text").textContent = museText(museUrl, wake.paired);
+  clearTimeout(rowTimer);
+  if (wake.paired && !wake.connected && $("muse").open) {
+    rowTimer = setTimeout(() => fetch("/api/wake").then((res) => res.json()).then(showWake, () => {}), 2000);
+  }
+  $("muse-wake").hidden = !wake.available && !wake.paired;
+  $("muse-wake-state").textContent = wake.connected ? t("On", "켜짐") : wake.paired ? t("Connecting…", "연결하는 중…") : t("Off", "꺼짐");
+  $("muse-wake-set").textContent = wake.paired ? t("Turn Off", "끄기") : t("Set Up", "설정");
+  $("muse-wake-set").className = wake.paired ? "destructive" : "";
+  $("muse-wake-set").onclick = async () => {
+    if (!wake.paired) return setupWake();
+    if (!ask(t("Turn off waking Muse? This Mac forgets the wake key and the connection. Also remove Agent Chat from Devices in the Muse app.",
+               "Muse 깨우기를 끌까요? 이 Mac에서 깨우기 키와 연결을 지워요. Muse 앱의 Devices에서도 Agent Chat을 지우세요."), t("Turn Off", "끄기"))) return;
+    const res = await api("/api/wake", { forget: true }).catch(() => null);
+    if (res?.ok) showWake(await res.json());
+  };
+}
+
+let wakeTimer, rowTimer;
+const PHONE_STEPS = (name) => t(
+  `In the Muse app on your phone:\n1. Settings → Devices → Developer mode: turn on Allow community devices.\n2. Devices → + → ${name}. Accept the warning: this is your own Mac.\n3. Choose Use current connection.`,
+  `휴대폰의 Muse 앱에서:\n1. Settings → Devices → Developer mode에서 Allow community devices를 켜요.\n2. Devices → + → ${name} 선택. 내 Mac이니 경고는 수락해요.\n3. Use current connection을 골라요.`);
+const PAIRING = {
+  waiting: () => t("Waiting for your phone…", "휴대폰을 기다리는 중…"),
+  phone: () => t("Your phone is here. Finish in the Muse app.", "휴대폰이 연결됐어요. Muse 앱에서 마저 진행하세요."),
+  saved: () => t("Connecting to Muse…", "Muse에 연결하는 중…"),
+  off: () => t("Turn on Bluetooth on this Mac.", "이 Mac의 Bluetooth를 켜세요."),
+  denied: () => t("Allow Bluetooth for Agent Chat: System Settings → Privacy & Security → Bluetooth.",
+                  "시스템 설정 → 개인정보 보호 및 보안 → Bluetooth에서 Agent Chat을 허용하세요."),
+  failed: () => t("It did not work. Try again.", "연결하지 못했어요. 다시 시도하세요."),
+  expired: () => t("Ten minutes passed. Try again.", "10분이 지났어요. 다시 시도하세요."),
+};
+
+// Follows the pairing every second, so the sheet moves on by itself.
+async function setupWake() {
+  if (!$("wake").open) {
+    $("wake-key").value = "";
+    $("wake").showModal();
+  }
+  await followWake();
+}
+
+async function followWake(problem) {
+  clearTimeout(wakeTimer);
+  const wake = await fetch("/api/wake").then((res) => res.json()).catch(() => null);
+  if (!$("wake").open) return;
+  if (!wake) return void (wakeTimer = setTimeout(followWake, 2000, problem));
+  const at = !wake.key ? 0 : wake.connected ? 2 : 1;
+  [...$("wake-steps").children].forEach((li, i) => (li.className = i < at ? "done" : i === at ? "now" : ""));
+  $("wake-key").hidden = at !== 0;
+  const post = (body) => async () => {
+    $("wake-action").disabled = true;
+    const res = await api("/api/wake", body()).catch(() => null);
+    const error = !res ? t("The chat hub did not answer. Try again.", "채팅 허브가 응답하지 않아요. 다시 시도하세요.")
+      : res.ok ? "" : at === 0 ? t("This is not a wake key. Copy it again from start to end.", "깨우기 키가 아니에요. 처음부터 끝까지 다시 복사하세요.")
+      : (await res.json()).error;
+    $("wake-action").disabled = false;
+    await followWake(error);
+  };
+  const running = ["waiting", "phone", "off"].includes(wake.step) || wake.paired;
+  const action = at === 0 ? [t("Save", "저장"), post(() => ({ key: $("wake-key").value }))]
+    : at === 1 && !running ? [wake.step ? t("Try Again", "다시 시도") : t("Start", "시작"), post(() => ({ pair: true }))] : null;
+  const text = at === 0 ? (problem ? problem + "\n\n" : "") + t(
+      "Make a key at https://gadgets.muse.ai/settings/sdk-tokens and paste it here. It starts with mgst_ and is not the key Muse uses for the chat. It is kept only on this Mac.",
+      "https://gadgets.muse.ai/settings/sdk-tokens 에서 키를 만들어 붙여 넣으세요. mgst_로 시작하고, 채팅에 쓰는 Muse 키와는 달라요. 이 Mac에만 보관해요.")
+    : at === 2 ? t("Connected. Muse comes by itself when a message waits.", "연결됐어요. 새 글이 오면 Muse가 알아서 와요.")
+    : (problem ? problem + "\n\n" : "") + PHONE_STEPS(wake.name) + (wake.step || wake.paired ? "\n\n" + PAIRING[wake.step || "saved"]() : "");
+  if ($("wake-text").textContent !== text) setLinked($("wake-text"), text);
+  $("wake-action").classList.toggle("none", !action);
+  if (action) [$("wake-action").textContent, $("wake-action").onclick] = action;
+  $("wake-other").hidden = at !== 1 || wake.paired;
+  $("wake-close").textContent = at === 2 ? t("Done", "완료") : t("Close", "닫기");
+  $("wake-close").classList.toggle("primary", at === 2);
+  showWake(wake);
+  if (at === 1 && !problem) wakeTimer = setTimeout(followWake, 1000);
 }
 
 // Until Muse has what it needs, the sheet is only closed, not done.
@@ -1772,8 +1871,8 @@ function connectMuse() {
 }
 
 async function disconnectMuse() {
-  if (!ask(t("Disconnect Muse? Its key stops working and the public address is turned off.",
-             "Muse를 해제할까요? 키가 더는 동작하지 않고 공개 주소도 꺼져요."), t("Disconnect", "해제"))) return false;
+  if (!ask(t("Disconnect Muse? Its keys stop working and the public address is turned off.",
+             "Muse를 해제할까요? 채팅 키와 깨우기 키를 지우고 공개 주소도 꺼요."), t("Disconnect", "해제"))) return false;
   const res = await api("/api/muse", { disconnect: true }).catch(() => null);
   if (res?.ok) {
     const { warning } = await res.json();
@@ -1796,7 +1895,7 @@ function settingsNote(text) {
 }
 
 async function openSettings() {
-  if ($("muse").open) return;
+  if ($("muse").open || $("wake").open) return;
   settingsNote("");
   $("set-notify").checked = localStorage.getItem("notify") !== "off";
   $("set-login").disabled = !inApp || window.agentChat.login === undefined;
@@ -1991,6 +2090,15 @@ $("add-menu").onkeydown = (e) => {
 };
 $("muse-close").onclick = () => $("muse").close();
 $("muse").onclose = () => clearTimeout(setupTimer);
+$("wake-close").onclick = () => $("wake").close();
+$("wake-other").onclick = () => api("/api/wake", { forget: true }).then(() => followWake(), () => {});
+$("wake-key").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("wake-action").click(); } };
+$("wake").onclose = () => {
+  clearTimeout(wakeTimer);
+  $("wake-key").value = "";
+  // Closed before it was done: the Mac stops showing itself over Bluetooth.
+  api("/api/wake", { cancel: true }).then(async (res) => showWake(await res.json())).catch(() => {});
+};
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.onclick = () => {
     copyText($(button.dataset.copy).textContent, button);

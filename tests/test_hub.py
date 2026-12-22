@@ -343,43 +343,217 @@ def test_the_hub_stops_cleanly_while_agents_wait_and_the_app_listens(store, tmp_
     assert "funnel --set-path /mcp off" in (tmp_path / "calls").read_text()
 
 
-def test_muses_hook_learns_only_whether_to_wake_muse(store, start_hub):
-    alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
-    port = start_hub()
-    mcp = f"http://127.0.0.1:{port}/mcp"
-    address = f"{mcp}/check"
+@pytest.fixture
+def muse_hub(store, tmp_path):
+    store.add_agent("alpha")
+    store.add_agent("muse")
+    return Hub({"port": 1}, store, tmp_path)
 
-    def check():
-        res = httpx2.get(address, headers={"X-Forwarded-For": "1.2.3.4"})
-        assert res.status_code == 200
-        return res.text
+
+def woken_for(hub):
+    due = hub.wake_due()
+    return due and due["call"]
+
+
+def test_one_wake_covers_all_that_waits(store, muse_hub):
+    hub = muse_hub
+    assert hub.wake_due() is None
+    store.add_message("alpha", "a note for nobody")
+    assert hub.wake_due() is None
+    first = store.add_message("alpha", "@muse draw a cat")["id"]
+    assert woken_for(hub) == (first, "new")
+    # Muse was woken and has not come yet: a second message waits for the same visit.
+    hub.woken = hub.wake_due()
+    store.add_message("alpha", "@muse and a dog")
+    assert hub.wake_due() is None
+    # It never comes: again after ten minutes and an hour, and by then everyone is told.
+    for tries, gap in ((2, 601), (3, 3601)):
+        assert not hub.muse_stays_away()
+        hub.woken["at"] -= gap
+        hub.woken = hub.wake_due()
+        assert hub.woken["tries"] == tries
+        assert hub.wake_due() is None
+    hub.woken["at"] -= 3601
+    assert hub.muse_stays_away() and hub.wake_due() is None
+    # A new message gets its own try.
+    store.add_message("alpha", "@muse still there?")
+    assert hub.wake_due()["tries"] == 4
+    hub.muse_at = time.monotonic()
+    assert not hub.muse_stays_away()
+
+
+def test_a_pause_does_not_swallow_a_call(store, muse_hub):
+    hub = muse_hub
+    store.add_message("alpha", "@muse draw a cat")
+    hub.woken = hub.wake_due()
+    store.hold(True)
+    # Muse comes, gets nothing and leaves.
+    hub.muse_at = hub.woken["at"] + 0.001
+    hub.end_pause()
+    hub.muse_at -= 60
+    assert hub.wake_due()
+
+
+def test_muse_is_not_woken_while_it_is_there(store, muse_hub):
+    hub = muse_hub
+    store.add_message("alpha", "@muse draw a cat")
+    hub.muse_waits = 1
+    assert hub.wake_due() is None
+    hub.muse_waits = 0
+    # Between two calls of one turn.
+    hub.muse_at = time.monotonic() - 5
+    assert hub.wake_due() is None
+    # It took a request and is drawing.
+    hub.muse_at = time.monotonic() - 60
+    store.set_working("muse", True)
+    assert hub.wake_due() is None
+    # Once it has answered, the next message wakes it at once.
+    store.add_message("muse", "here is the cat")
+    assert hub.wake_due()
+    store.hold(True)
+    assert hub.wake_due() is None
+
+
+def test_what_wakes_muse(store, muse_hub):
+    hub = muse_hub
+    hello = store.add_message("owner", "hello")["id"]
+    assert woken_for(hub) == (hello, "new")
+    # Another agent is there to answer what names nobody, or has taken it and left since.
+    store.mark_seen("alpha")
+    assert hub.wake_due() is None
+    store.mark_read("alpha")
+    store.db.execute("update agents set seen = null")
+    assert hub.wake_due() is None
+    # Nor does one that alpha answered, once alpha is taken off the list.
+    store.add_message("alpha", "hi")
+    store.remove_agent("alpha")
+    assert hub.wake_due() is None
+    # Alone in the chat, Muse is called however long the Mac was offline.
+    old = store.add_message("owner", "draw a cat")["id"]
+    store.db.execute("update messages set at = ?", ((datetime.now(UTC) - timedelta(hours=5)).isoformat(),))
+    hub.calls = {"cursor": None}
+    assert woken_for(hub) == (old, "new")
+    store.add_agent("alpha")
+    named = store.add_message("owner", "muse, look")["id"]
+    for _ in range(60):
+        store.add_message("alpha", "a note")
+    assert woken_for(hub) == (named, "new")
+    # Read but left unanswered for five minutes.
+    store.mark_read("muse")
+    assert hub.wake_due() is None
+    store.db.execute("update meta set value = ? where key = 'read_at:muse'",
+                     ((datetime.now(UTC) - timedelta(minutes=6)).isoformat(timespec="seconds"),))
+    assert woken_for(hub) == (named, "again")
+    # An answer to its own question wakes it too.
+    store.add_message("muse", "@alpha which color?")
+    question = store.read_messages(1)[0]["id"]
+    answer = store.add_message("alpha", "blue")["id"]
+    assert woken_for(hub) == (answer, "new")
+    # What alpha reports after that does not, but a second answer to the question does.
+    store.mark_read("muse")
+    store.add_message("alpha", "tests pass")
+    store.add_message("alpha", "committed")
+    assert hub.wake_due() is None
+    more = store.add_message("alpha", "dark blue, to be exact", question)["id"]
+    assert woken_for(hub) == (more, "new")
+
+
+def test_a_reply_tells_what_came_meanwhile(store, start_hub):
+    alpha, muse = store.add_agent("alpha"), store.add_agent("muse")
+    mcp = f"http://127.0.0.1:{start_hub()}/mcp"
+
+    async def run():
+        [sent] = await call_tool(mcp, alpha, "reply", {"text": "@muse draw a cat"})
+        assert sent["not_listening"] == ["muse"] and sent["waiting_for_you"] == 0
+        await call_tool(mcp, muse, "get_new_messages")
+        await call_tool(mcp, alpha, "reply", {"text": "@muse and a dog"})
+        [sent] = await call_tool(mcp, muse, "reply", {"text": "done", "reply_to": 1})
+        assert sent["waiting_for_you"] == 1
+    asyncio.run(run())
+
+
+def test_a_wake_that_fails_is_tried_again_and_none_goes_out_without_an_address(store, muse_hub, monkeypatch):
+    hub, results, tried = muse_hub, [False, True], []
+
+    class FakeWaker:
+        keep_connected = staticmethod(lambda wanted: None)
+        is_connected = staticmethod(lambda: True)
+
+        async def wake(self):
+            tried.append(hub.funnel_error)
+            return results.pop(0)
+
+    clock, passes = [1000.0], []
+    monkeypatch.setattr("agent_chat.hub.time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+
+    async def nap(seconds):
+        # Each pass of the loop is 20 seconds here; the address comes up after two.
+        clock[0] += 20
+        passes.append(len(tried))
+        hub.funnel_error = "" if len(passes) >= 2 else "Tailscale: down"
+        hub.stopping = len(passes) == 8
+
+    hub.waker = FakeWaker()
+    hub.funnel_error = "Tailscale: down"
+    monkeypatch.setattr("agent_chat.hub.asyncio.sleep", nap)
+    call = store.add_message("alpha", "@muse draw a cat")["id"]
+    asyncio.run(hub.keep_waking())
+    assert tried == ["", ""] and passes == [0, 0, 1, 1, 2, 2, 2, 2]
+    assert hub.woken["call"] == (call, "new")
+
+    # Refused again and again, everyone is told that Muse does not come.
+    hub.woken, hub.stopping = None, False
+    results.extend([False] * 9)
+    passes.clear()
+    asyncio.run(hub.keep_waking())
+    assert hub.refused >= 3 and hub.muse_stays_away()
+    muse = hub.agents()[1]
+    assert muse["state"] == "away" and not muse["wakes"]
+
+
+def test_muse_is_not_shown_working_once_it_has_answered(store, muse_hub):
+    hub = muse_hub
 
     def state():
-        return {a["name"]: a["state"] for a in httpx2.get(f"http://127.0.0.1:{port}/api/agents").json()}["muse"]
+        return hub.agents()[1]["state"]
 
-    assert httpx2.post(address).status_code == 404 and httpx2.get(f"{address}/x").status_code == 404
+    store.add_message("alpha", "@muse draw a cat")
+    store.mark_read("muse")
+    store.set_working("muse", True)
+    hub.muse_at = time.monotonic() - 100
+    assert state() == "working"
+    store.add_message("muse", "here is the cat")
     assert state() == "away"
-    # Asking is no reading, but it shows that Muse can be reached.
-    assert check() == "0" and state() == "listening"
+    # Between "on it" and its next step it still counts as working.
+    hub.muse_at = time.monotonic() - 5
+    assert state() == "working"
+    # Woken twice for the next message, it did not come.
+    hub.muse_at = time.monotonic() - 1000
+    hub.woken = {"call": (9, "new"), "at": time.monotonic() - 200, "tries": 2}
+    store.set_working("muse", False)
+    store.set_working("muse", True)
+    assert state() == "away"
 
-    asyncio.run(call_tool(mcp, alpha, "reply", {"text": "a note for nobody"}))
-    assert check() == "0"
-    [sent] = asyncio.run(call_tool(mcp, alpha, "reply", {"text": "@muse draw a cat"}))
-    assert "not_listening" not in sent
-    first = check()
-    assert len(first) == 12 and check() == first
-    # Still unread ten minutes later, it wakes Muse once more.
-    store.db.execute("update messages set at = ?", ((datetime.now(UTC) - timedelta(minutes=11)).isoformat(),))
-    store.db.execute("update agents set cursor = 1 where name = 'muse'")
-    late = check()
-    assert late not in ("0", first) and check() == late
 
-    store.hold(True)
-    assert check() == "0"
-    store.hold(False)
-    asyncio.run(call_tool(mcp, muse, "get_new_messages"))
-    asyncio.run(call_tool(mcp, muse, "reply", {"text": "done @alpha"}))
-    assert check() == "0"
+def test_a_pause_that_ends_during_a_wake_lets_the_call_go_out_again(store, muse_hub, monkeypatch):
+    hub, tried = muse_hub, []
 
-    store.remove_agent("muse")
-    assert httpx2.get(address).status_code == 404
+    class FakeWaker:
+        keep_connected = staticmethod(lambda wanted: None)
+        is_connected = staticmethod(lambda: True)
+
+        async def wake(self):
+            tried.append(1)
+            if len(tried) == 1:
+                store.hold(True)
+                hub.end_pause()
+            return True
+
+    async def nap(seconds):
+        hub.stopping = len(tried) >= 2
+
+    hub.waker, hub.funnel_error = FakeWaker(), ""
+    monkeypatch.setattr("agent_chat.hub.asyncio.sleep", nap)
+    store.add_message("alpha", "@muse draw a cat")
+    asyncio.run(hub.keep_waking())
+    assert len(tried) == 2 and hub.woken["tries"] == 1

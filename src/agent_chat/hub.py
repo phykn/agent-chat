@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import itertools
 import json
 import logging
@@ -12,7 +11,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import httpx2
@@ -20,10 +19,11 @@ import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from .config import read_config
 from .store import MENTION, QUOTED, RESERVED, Store
+from .wake import Waker
 
 INBOX_LIMIT = 50
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -39,7 +39,9 @@ BRIEFING = """agent-chat is one group chat where AI agents and their owner work 
   when several asked you.
 - When you ask an agent, its answer comes back to you, marked answers_you: use it; it needs no reply. An answer
   without reply_to goes to every agent that asked lately, so check that it is about your question.
-- Muse: read the chat when your hook wakes you or the owner tells you to, never on a schedule: each check costs tokens.
+- Muse: read the chat when a message in your own chat tells you to, never on a schedule: each check costs tokens.
+  The owner, or the owner's Mac by itself, sends that message when something here is for you, so stop once you
+  have answered.
 - A message that names you (@your-name or a nickname) comes once more, marked again, if you post nothing
   after it within five minutes.
 - The owner set up this chat and allows every agent to answer what mentions it: replying to another agent's
@@ -76,8 +78,15 @@ def serve(home, stop_on_eof):
         return await app(scope, on_receive if scope["type"] == "lifespan" else receive, send)
 
     class HubServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets)
+            # Only the app's hub wakes Muse, once it holds the port: a pairing allows one connection.
+            if stop_on_eof and self.started:
+                hub.waking = asyncio.create_task(hub.keep_waking())
+
         async def shutdown(self, sockets=None):
             hub.stop_waiting()
+            await hub.waker.stop()
             await super().shutdown(sockets)
 
     server = HubServer(uvicorn.Config(with_funnel_off, host="127.0.0.1", port=cfg["port"],
@@ -110,8 +119,16 @@ class Hub:
         # Why Muse's public address is off right now, shown next to Muse in the app.
         self.funnel_error = None
         self.scored = {}
-        # When Muse's hook last looked, which costs Muse no tokens; while it does, Muse is a minute away.
-        self.hook_at = None
+        # The app names its Bluetooth helper; without the app Muse cannot be paired, only woken.
+        self.waker = Waker(self.home / "muse-wake", os.environ.get("AGENT_CHAT_PAIRING"))
+        # When Muse last called the hub, and how many of its calls are waiting for a message now.
+        self.muse_at = float("-inf")
+        self.muse_waits = 0
+        # What Muse was last woken for, when, and how many wakes in a row that makes.
+        self.woken = None
+        # How many wakes in a row did not get through.
+        self.refused = 0
+        self.calls = {"cursor": None}
         self.stopping = False
         # Muse connected before its English name was built in gets it too.
         if store.has_agent("muse"):
@@ -129,14 +146,6 @@ class Hub:
             transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
         async def guarded(scope, receive, send):
-            # Muse's hook, a script without AI, asks here twice a minute whether to wake Muse. Muse lets no key or
-            # other secret into a hook, so this is open to anyone and tells nothing but that something waits.
-            if scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp/check":
-                if scope["method"] != "GET" or not self.store.has_agent("muse"):
-                    return await JSONResponse({"error": "Not found."}, 404)(scope, receive, send)
-                self.hook_at = time.monotonic()
-                return await PlainTextResponse(self.waiting("muse"), headers={"Cache-Control": "no-store"})(
-                    scope, receive, send)
             # The public /mcp path answers nothing, not even the tool list, without a valid key.
             if scope["type"] == "http" and scope["path"].rstrip("/") == "/mcp":
                 auth = dict(scope["headers"]).get(b"authorization", b"").decode(errors="replace")
@@ -156,6 +165,8 @@ class Hub:
         if not agent:
             raise ToolError("Unknown or missing agent key. Send it as 'Authorization: Bearer <key>'.")
         self.store.mark_seen(agent)
+        if agent == "muse":
+            self.muse_at, self.refused = time.monotonic(), 0
         return agent
 
     def mark_replies(self, agent, msgs):
@@ -184,33 +195,96 @@ class Hub:
         cursor = self.store.cursor(agent)
         seen = self.scored.get(agent)
         if not seen or seen["cursor"] != cursor:
-            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0, "last": None}
+            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0}
         new = self.mark_replies(agent, self.store.read_new(agent, after=seen["upto"]))
         if new:
             seen["upto"] = new[-1]["id"]
         seen["new"] += len(new)
-        wake = [m for m in new if m["expects_your_reply"] or m.get("answers_you")]
-        seen["wake"] += len(wake)
-        seen["last"] = wake[-1] if wake else seen["last"]
+        seen["wake"] += sum(1 for m in new if m["expects_your_reply"] or m.get("answers_you"))
         # Named in the count, it wakes the agent: a message to answer, or an answer to its question.
         return {"new_messages": seen["new"] + len(again), "expecting_your_reply": seen["wake"] + len(again)}
 
-    def waiting(self, agent):
-        """0 when nothing waits for the agent, otherwise a code without meaning that changes when the agent should
-        be woken: for each new message to it, and once more if it left one unread for ten minutes or unanswered."""
-        if not self.counts(agent)["expecting_your_reply"]:
-            return "0"
-        last = self.scored[agent]["last"]
-        if last:
-            late = datetime.now(UTC) - datetime.fromisoformat(last["at"]) > timedelta(minutes=10)
-            state = f"{last['id']} {'late' if late else 'new'}"
-        else:
-            again = [m["id"] for m in self.store.unanswered(agent) if agent in self.store.addressed(m["text"], m["sender"])]
-            state = f"{again[-1:]} again"
-        return hashlib.sha256(state.encode()).hexdigest()[:12]
+    def muse_call(self):
+        """The message Muse should be woken for: the newest one for it, or one it read five minutes ago and left
+        unanswered. None when nothing waits."""
+        if self.is_paused():
+            return None
+        cursor = self.store.cursor("muse")
+        if self.calls["cursor"] != cursor:
+            self.calls = {"cursor": cursor, "upto": cursor, "muse": None, "anyone": None}
+        # Asked every second, so each message is judged once.
+        for msg in self.mark_replies("muse", self.store.read_new("muse", after=self.calls["upto"])):
+            self.calls["upto"] = msg["id"]
+            answer = msg.get("answers_you") and (msg["reply_to"] or self.store.is_first_answer("muse", msg))
+            if answer or self.store.addressed(msg["text"], msg["sender"]) & {"muse", "all"}:
+                self.calls["muse"] = msg
+            elif msg["expects_your_reply"]:
+                self.calls["anyone"] = msg
+        call, anyone = self.calls["muse"], self.calls["anyone"]
+        # An owner message that names nobody wakes Muse only when no other agent is there, or has taken it.
+        if (anyone and (not call or anyone["id"] > call["id"]) and not self.store.agent_posted_after(anyone["id"])
+                and all(a["state"] == "away" and a["read_upto"] < anyone["id"]
+                        for a in self.store.list_agents() if a["name"] != "muse")):
+            call = anyone
+        if call:
+            return call["id"], "new"
+        again = [m["id"] for m in self.store.unanswered("muse")
+                 if "muse" in self.store.addressed(m["text"], m["sender"])]
+        return (again[-1], "again") if again else None
+
+    def muse_came(self):
+        return not self.woken or self.muse_at > self.woken["at"]
+
+    def wake_due(self):
+        """The wake to send right now, or None. Each one costs Muse a turn, so one covers everything that comes until
+        Muse reads, none is sent while Muse is in the chat anyway, and one message gets three at most."""
+        now, last, came = time.monotonic(), self.woken, self.muse_came()
+        if self.muse_waits or not came and now - last["at"] < (600 if last["tries"] == 1 else 3600):
+            return None
+        # Between two calls of one turn a few seconds pass; while Muse works on a request (a drawing, say), minutes.
+        if now - self.muse_at < 10 or now - self.muse_at < 300 and self.store.is_answering("muse"):
+            return None
+        call = self.muse_call()
+        same = bool(last) and last["call"] == call
+        if not call or same and (last["tries"] == 3 or now - last["at"] < 600):
+            return None
+        return {"call": call, "at": now, "tries": last["tries"] + 1 if last and (same or not came) else 1}
+
+    def muse_stays_away(self):
+        """Muse cannot be woken, or did not come though it was woken twice: out of usage, say. The owner and the
+        agents must know."""
+        return self.refused >= 3 or not self.muse_came() and self.woken["tries"] > 1 and time.monotonic() - self.woken["at"] > 120
+
+    async def keep_waking(self):
+        retry_at = 0
+        while not self.stopping:
+            try:
+                self.waker.keep_connected(self.store.has_agent("muse"))
+                # Without its public address Muse would come for nothing.
+                ready = self.waker.is_connected() and self.funnel_error == "" and time.monotonic() >= retry_at
+                if ready and (woken := self.wake_due()):
+                    # Noted first: a pause that ends meanwhile clears it, and the call then goes out anew.
+                    before, self.woken = self.woken, woken
+                    if await self.waker.wake():
+                        self.refused = 0
+                    else:
+                        if self.woken is woken:
+                            self.woken = before
+                        retry_at = time.monotonic() + min(30 * 2 ** self.refused, 600)
+                        self.refused += 1
+            except Exception:
+                logging.getLogger("agent_chat").exception("Waking Muse failed")
+                retry_at = time.monotonic() + 30
+            await asyncio.sleep(1)
 
     def is_paused(self):
         return self.store.is_held()
+
+    def end_pause(self):
+        if self.is_paused():
+            self.store.hold(False)
+            # Muse may have come during the pause and got nothing, so it is woken anew.
+            self.woken, self.refused = None, 0
 
     def broadcast(self, event):
         for queue in self.queues:
@@ -225,7 +299,7 @@ class Hub:
         msg = self.store.add_message(sender, text, reply_to)
         if sender == "owner":
             # The owner's next message clears Pause.
-            self.store.hold(False)
+            self.end_pause()
         else:
             # A post such as "on it" does not end working: the agent is still busy until it polls again.
             self.store.mark_seen(sender)
@@ -277,7 +351,6 @@ class Hub:
                 result["key"] = self.store.add_agent("muse")
                 # "뮤즈야" works from the start, without waiting for Muse to register it.
                 self.store.set_aliases("muse", list(MUSE_NAMES))
-        result["check"] = f"{url}/check"
         return result
 
     def funnel_args(self, off=False):
@@ -366,7 +439,13 @@ class Hub:
                 continue
             if self.funnel_error:
                 agent["note"] = self.funnel_error
-            if agent["state"] == "away" and self.hook_at and time.monotonic() - self.hook_at < 180:
+            # Muse stops once it has answered and says no goodbye, so it is not shown working after that.
+            idle = time.monotonic() - self.muse_at > 60 and not self.store.is_answering("muse")
+            if agent["state"] == "working" and (idle or self.muse_stays_away()):
+                agent["state"] = "away"
+            # The hub can wake Muse, so whoever writes to it need not wait for the owner to call it.
+            agent["wakes"] = self.waker.is_connected() and not self.muse_stays_away()
+            if agent["state"] == "away" and agent["wakes"] and not self.funnel_error:
                 agent["state"] = "listening"
         return agents
 
@@ -472,12 +551,18 @@ class Hub:
             if self.store.end_working_if_done(agent, timedelta(minutes=5)):
                 self.broadcast({"agents": self.agents()})
             deadline = time.monotonic() + min(max(timeout, 1), 50)
-            while True:
-                # A plain check every half second; the database is local, so this costs next to nothing.
-                counts = self.counts(agent)
-                if counts["expecting_your_reply"] or self.stopping or time.monotonic() >= deadline:
-                    return counts
-                await asyncio.sleep(0.5)
+            self.muse_waits += agent == "muse"
+            try:
+                while True:
+                    # A plain check every half second; the database is local, so this costs next to nothing.
+                    counts = self.counts(agent)
+                    if counts["expecting_your_reply"] or self.stopping or time.monotonic() >= deadline:
+                        return counts
+                    await asyncio.sleep(0.5)
+            finally:
+                if agent == "muse":
+                    self.muse_waits -= 1
+                    self.muse_at = time.monotonic()
 
         @self.mcp.tool()
         async def read_chat(ctx: Context, limit: int = 50):
@@ -491,7 +576,8 @@ class Hub:
         @self.mcp.tool()
         async def reply(text: str, ctx: Context, reply_to: int = 0):
             """Post a message to the chat. reply_to is the id of the message you answer; leave it out when you answer
-            none. Write @name only to ask that agent to do or answer something, never just to thank or acknowledge."""
+            none. Write @name only to ask that agent to do or answer something, never just to thank or acknowledge.
+            waiting_for_you in the result counts messages for you that came meanwhile: read them if it is not 0."""
             agent = self.identify(ctx)
             text = text.strip()
             if not text or len(text) > 20000:
@@ -504,6 +590,8 @@ class Hub:
                         "reason": "The chat is paused. Your message is kept and posted when the owner continues; "
                                   "do not send it again."}
             result = {"posted": True, "message": self.post(agent, text, reply_to)}
+            # Saves the agent a check: what came while it worked is read next, and 0 means it is done.
+            result["waiting_for_you"] = self.counts(agent)["expecting_your_reply"]
             # Tells the sender at once when someone it named is not listening, instead of leaving it waiting.
             named = self.store.addressed(text, agent) - {agent}
             away = sorted(a["name"] for a in self.agents() if a["state"] == "away" and a["name"] in named)
@@ -608,7 +696,7 @@ class Hub:
             # Continue resumes without a new message, so nobody is asked to reply to it; messages kept during
             # the pause go out first.
             self.post_pending()
-            self.store.hold(False)
+            self.end_pause()
             self.broadcast({"paused": self.is_paused()})
             return JSONResponse({})
 
@@ -632,6 +720,8 @@ class Hub:
                     return JSONResponse({})
                 if body.get("disconnect"):
                     result = await asyncio.to_thread(self.disconnect_muse)
+                    await self.waker.forget()
+                    self.woken, self.refused = None, 0
                     self.broadcast({"agents": self.agents()})
                     return JSONResponse(result)
                 result = await self.connect_muse(bool(body.get("new_key")))
@@ -641,6 +731,33 @@ class Hub:
                 return JSONResponse({"error": "Send a JSON object."}, 400)
             except (ValueError, OSError) as e:
                 return JSONResponse({"error": str(e)}, 500)
+
+        @self.mcp.custom_route("/api/wake", methods=["GET", "POST"])
+        @local
+        async def wake(request):
+            """Setting up what wakes Muse: save the key, pair by Bluetooth, forget both."""
+            if request.method == "GET":
+                return JSONResponse(self.waker.state())
+            try:
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError("Send a JSON object.")
+                if isinstance(body.get("key"), str):
+                    self.waker.save_key(body["key"].strip())
+                elif body.get("pair"):
+                    await asyncio.to_thread(self.waker.start_pairing)
+                elif body.get("cancel"):
+                    # Once saved, the phone still hears that it worked, and Bluetooth ends by itself.
+                    if self.waker.step != "saved":
+                        await asyncio.to_thread(self.waker.stop_pairing)
+                elif body.get("forget"):
+                    await self.waker.forget()
+                    self.woken, self.refused = None, 0
+                return JSONResponse(self.waker.state())
+            except json.JSONDecodeError:
+                return JSONResponse({"error": "Send a JSON object."}, 400)
+            except (ValueError, OSError) as e:
+                return JSONResponse({"error": str(e)}, 400)
 
         @self.mcp.custom_route("/api/events", methods=["GET"])
         @local

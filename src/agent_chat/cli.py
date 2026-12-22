@@ -18,7 +18,7 @@ def main():
     p = sub.add_parser("send", help="post a message to the chat")
     p.add_argument("--to", type=int, default=0, metavar="ID", help="the id of the message this answers; comes first")
     p.add_argument("text", nargs="*", help="the message; read from stdin when left out")
-    sub.add_parser("wait", help="block until a message expects this session's reply")
+    sub.add_parser("wait", help="block until a message is for this session, then show the new messages")
     # Everything after `send` (and its --to ID) is message text, even text that starts with a dash such as '--done'.
     argv = sys.argv[1:]
     # The command is the first word that is not an option or the --home value.
