@@ -64,11 +64,15 @@ const NOT_HERE = (a) => (isGuest(a.name) ? t("not here. It gets this when it is 
   : t(`not here. Say “join the chat” in its ${PROGRAMS[a.kind]}, and it gets this`, `지금 없어요. 그 ${PROGRAMS[a.kind]}에서 “채팅 들어가”라고 하면 받아요`));
 function receipts() {
   const out = new Map(), told = new Set();
+  let reported = false; // whether an AI told the owner something later without naming a message
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i], age = Date.now() - ms(m.at);
     // So long the hub keeps for somebody what the owner wrote by name.
     if (age > 6048e5) break;
-    if (m.sender !== "owner") continue;
+    if (m.sender !== "owner") {
+      reported ||= m.news && !m.reply_to;
+      continue;
+    }
     const read = (a) => a.read_upto >= m.id, owes = (a) => a.owes.includes(m.id);
     const done = (a) => read(a) && chat.posted.get(a.name) > m.id && !owes(a);
     const waits = t(`read, no answer ${lasting(m.at)}`, `읽음, ${lasting(m.at)} 답 없음`), isLate = m.asks && age > 18e4;
@@ -77,7 +81,7 @@ function receipts() {
       : a.name === "pickle" && a.state === "listening" ? [t("comes within 5 minutes", "5분 안에 와요")] : [t("not read yet", "아직 안 읽음")]);
     if (!m.to.length) {
       // For everyone, and one answer is enough.
-      if (age > 864e5 || chat.answers.has(m.id) || chat.agents.some(done)) continue;
+      if (age > 864e5 || chat.answers.has(m.id) || reported) continue;
       const took = chat.agents.filter((a) => read(a) && m.id > a.began || owes(a));
       out.set(m.id, [took.length ? took.some((a) => a.state === "working") || !isLate ? [t("read", "읽음")] : [waits + t(". Ask one of them by name", ". 한\u00a0명을 이름으로 불러 보세요"), true]
         : chat.agents.some((a) => a.state !== "away") ? [t("not read yet", "아직 안 읽음")]
@@ -345,7 +349,8 @@ export function draw() {
 /* Scrolling. What is being read never moves, whatever is drawn above or below it. */
 let end = 0; // where the end was
 function toEnd() {
-  log.scrollTop = log.scrollHeight;
+  // The guide in the empty chat begins at its top.
+  log.scrollTop = chat.messages.length ? log.scrollHeight : 0;
   end = log.scrollTop;
 }
 const isAtEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 40;

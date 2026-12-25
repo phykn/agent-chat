@@ -259,6 +259,8 @@ class Turn:
         self.got = []
         # What to take back if it reads after all: see turn_over.
         self.unread_from = None
+        # How much it said in its window when its last turn ended.
+        self.told = 0
         # Since when only something in its background goes on.
         self.rests_at = None
         # Why its last turn failed, and when its window last asked the owner for a yes.
@@ -698,7 +700,7 @@ class Hub:
             self.take_new(name)
             turn.unread_from = cursor, time.monotonic(), None
             turn.read_at = turn.at = time.monotonic()
-        turn.over_at = time.monotonic()
+        turn.over_at, turn.told = time.monotonic(), len(said)
         if name != MUSE or said or came:
             self.store.end_turn(name)
         if stopped:
@@ -735,11 +737,24 @@ class Hub:
         # Its log goes on once it has the yes, or at the end of what it runs then.
         return at if at and (self.last_sign(row["name"]) or "") <= later(at, seconds=3) else None
 
+    def give_to_one(self, agents, idle):
+        """What the owner said to everyone, and each has read and left to the others or answered only in its own window, goes to
+        one of them once more. If that one says nothing either, the owner hears it as always."""
+        for msg in self.store.left_lying():
+            has = {name for name in agents if self.store.cursor(name) >= msg["id"] > (agents[name]["began"] or 0)}
+            here = {name for name, a in agents.items() if a["state"] != "away"}
+            # One that does not come to read it keeps the others waiting only so long.
+            if has & here - idle or here - has and msg["at"] > ago(minutes=10):
+                continue
+            if able := [name for name in agents if name in has & idle and not self.turns[name].trouble]:
+                self.store.assign(max(able, key=lambda name: self.turns[name].told), msg["id"])
+
     def tell_who_waits(self):
         """Nobody waits in vain: a line in the chat says that an agent read a message twice without a word, cannot come or
         has left. Who writes to it after that hears so at once."""
         agents = {a["name"]: a for a in self.store.list_agents()}
         idle = {name for name, a in agents.items() if a["state"] != "away" and not self.is_busy(name)}
+        self.give_to_one(agents, idle)
         silent = {name: self.left(name, twice=True) for name in self.store.overdue() if name in idle}
         for name in idle:
             turn = self.turns[name]

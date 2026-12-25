@@ -352,6 +352,45 @@ def test_what_the_owner_says_to_everyone_calls_each_until_one_has_it(store, muse
     assert "alpha is at this already" in command(hub, "chat.post", text="I do it", reply_to=page, working=True)["note"]
 
 
+def test_what_all_leave_to_each_other_goes_to_one_and_then_the_owner_hears_it(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    trip = hub.post("owner", "how much are three nights in Tokyo?")["id"]
+    call_muse(hub)
+    command(hub, "chat.read")
+    hub.called("alpha", hub.due("alpha"))
+    hub.read("alpha")
+    end_turn(hub, "alpha has it")
+    hub.tell_who_waits()
+    # alpha is still at it.
+    assert store.owed_to_owner() == {}
+    hub.turn_over("alpha", "Three nights are about 900 dollars, with the flight and a hotel near the station.")
+    hub.tell_who_waits()
+    assert store.owed_to_owner() == {"alpha": [trip]} and hub.due("muse") is None
+    assert hub.due("alpha")["call"] == (trip, "again")
+    [msg] = hub.read("alpha")
+    assert msg["again"] and msg["expects_your_reply"]
+    hub.turn_over("alpha", "")
+    hub.tell_who_waits()
+    hub.tell_who_waits()
+    assert (last(store)["text"], last(store)["reply_to"], last(store)["news"]) == (SILENT.format("alpha"), trip, True)
+    assert len(store.read_messages(9)) == 2
+
+
+def test_what_somebody_answered_goes_to_nobody_again(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    for reply in (True, False):
+        id = hub.post("owner", "how much are three nights in Tokyo?")["id"]
+        hub.read("alpha")
+        command(hub, "chat.read")
+        store.add_message("alpha", "About 900 dollars.", id if reply else None)
+        store.end_turn("alpha")
+        end_turn(hub, "")
+        hub.tell_who_waits()
+        assert store.owed_to_owner() == {}
+
+
 def test_the_owner_hears_that_the_one_that_took_it_is_gone(store, muse_hub):
     hub, hub.link = muse_hub, FakeLink()
     store.mark_seen("alpha")

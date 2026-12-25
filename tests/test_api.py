@@ -102,7 +102,8 @@ def test_what_the_page_sends_again_is_posted_once(store, web):
 @pytest.mark.parametrize("text, asks", [
     ("을지로로 예약할까요?", True), ("세 곳이 있어요.\n\n어디로 할까요? 답 주시면 바로 예약할게요.", True),
     ("왜 실패했을까요?\n\n포트가 이미 쓰이고 있었어요. 고쳤어요.", False), ("다 됐어요.", False),
-    ("로그예요:\n\n```\nproceed?\n```", False), ("https://x.example/a?b=1 에 있어요", False)])
+    ("어느 쪽으로 할까요?\n\n1. 지금 배포\n2. 내일 배포", True), ("@owner 지워도 될까요?\n\n- a.txt\n- b.txt", True),
+    ("다 됐어요.\n\n- a.txt\n- b.txt", False), ("로그예요:\n\n```\nproceed?\n```", False), ("https://x.example/a?b=1 에 있어요", False)])
 def test_what_leaves_a_question_open(text, asks):
     assert ends_with_question(text) is asks
 

@@ -61,6 +61,8 @@ OPEN_DAYS = 3
 # What stands under `told` of a request once a later answer may cover it: with the end of that turn it is over, unless the
 # agent answers it by itself before.
 COVERED = 2
+# A line of a list.
+ITEM = re.compile(r"\s*(?:[-*\u2022]|\d{1,2}[.)])\s")
 # How many days what the owner wrote to an agent by name waits for it. What agents ask of each other is over after one.
 OWNER_DAYS = 7
 
@@ -95,8 +97,11 @@ def is_question(text):
 
 def ends_with_question(text):
     """Whether a message leaves a question open. One further up in a report ("Why did it fail? The port was taken.") does
-    not count, and neither does "anything else?"."""
-    last = CLOSING.sub(" ", QUOTED.sub(" ", text)).strip().split("\n\n")[-1]
+    not count, and neither does "anything else?". What there is to choose from may follow as a list."""
+    lines = CLOSING.sub(" ", QUOTED.sub(" ", text)).strip().split("\n")
+    while len(lines) > 1 and (not lines[-1].strip() or ITEM.match(lines[-1]) and not QUESTION.search(lines[-1])):
+        lines.pop()
+    last = "\n".join(lines).strip().split("\n\n")[-1]
     asked = [m.end() for m in QUESTION.finditer(last)]
     return bool(asked) and len(last) - asked[-1] <= 160
 
@@ -495,6 +500,24 @@ class Store:
     def leave_it(self, agent, id):
         """The agent has or answers what the owner said to everyone, so nobody else has to who has not even read it."""
         self.db.execute("delete from requests where id = ? and times = 0 and agent not in ('owner', ?)", (id, agent))
+
+    def assign(self, agent, id):
+        """The agent gets what the owner said to everyone once more, and now it alone has to answer."""
+        self.db.execute("insert or ignore into requests values (?, ?, 1, ?, 0)", (agent, id, ago(minutes=5)))
+
+    def left_lying(self):
+        """What the owner said to everyone in the last hours that nobody has answered, taken on, or been told about."""
+        rows = self.db.execute(
+            "select * from messages m where sender = 'owner' and id > ? and at >= ? "
+            "and not exists (select 1 from requests where id = m.id) and not exists (select 1 from messages n where n.reply_to = m.id) "
+            "order by id", (self.number("cleared_after"), ago(hours=6)))
+        msgs = [m for m in map(self.read, rows) if is_for_anyone(m) and not m.get("thanks")]
+        if not msgs:
+            return []
+        # A report to the owner that names no message may be the answer.
+        later = self.db.execute("select * from messages where id > ? and sender not in ('owner', ?) and reply_to is null", (msgs[0]["id"], HUB))
+        told = max((m["id"] for m in map(self.read, later) if m["news"]), default=0)
+        return [m for m in msgs if m["id"] > told]
 
     def is_taken(self, msg, agent):
         """Whether another agent has msg to do, or any has posted since: none can without reading what the owner wrote."""

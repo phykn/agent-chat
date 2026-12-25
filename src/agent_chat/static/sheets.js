@@ -67,7 +67,7 @@ const stands = (a) => (a.note ? noteText(a.note) + "." : a.name === "pickle" ? t
 function row(kind) {
   const [a] = chat.agents.filter((a) => a.kind === kind), names = chat.agents.filter((a) => a.kind === kind && a.state !== "away").map((a) => a.name).join(", ");
   if (!isGuest(kind)) return [kind, names ? t(`Here now: ${names}. For another, write “${JOIN}” in its window.`, `지금 있어요: ${names}. 더 부르려면 다른 창에도 “${JOIN}”라고 쓰세요.`) : WHAT[kind], t("Copy", "복사")];
-  return [kind, a ? stands(a) : WHAT[kind], !a || kind === "muse" && !a.paired ? t("Connect", "연결") : kind === "pickle" && !a.seen ? t("Show Invitation", "초대장 보기") : t("Connection", "연결 보기")];
+  return [kind, a && (kind !== "muse" || a.paired) ? stands(a) : WHAT[kind], !a || kind === "muse" && !a.paired ? t("Connect", "연결") : kind === "pickle" && !a.seen ? t("Show Invitation", "초대장 보기") : t("Connection", "연결 보기")];
 }
 function copyJoin(e) {
   const button = e.currentTarget;
