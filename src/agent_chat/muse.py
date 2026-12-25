@@ -3,26 +3,20 @@ From then on Muse reads and writes the chat with the three commands below. To ca
 a side chat of the Muse app that is only for this, and follows that chat until Muse is done. It never reads the owner's
 own Muse chats. The Mac connects outward, so it needs no public address. Muse can do nothing else here.
 
-Bluetooth is adapted from github.com/rjohnt/muse-gadget-macos (Apache-2.0, see mac/THIRD-PARTY.txt)."""
+What takes the SDK's network and Bluetooth parts is in gadget.py, loaded when it is first needed."""
 import asyncio
-import base64
-import json
+import importlib
 import logging
 import os
 import re
-import subprocess
 import threading
 import time
 import uuid
 from pathlib import Path
 
-import certifi
-from mcp.server.mcpserver.exceptions import ToolError
-from musegadget import __version__, config, identity, network, pair, service
-from musegadget.ble_framing import CHUNK_STAGGER_S
-from musegadget.ble_setup import SetupController
-from musegadget.link_client import Outcome
-from musegadget.pairing import PairingSession
+from musegadget import config, identity
+
+from .rules import MARKS, RULES
 
 # It never carries chat text: Muse reads that itself.
 SENTENCE = ("New message in Agent Chat. On the device \"Agent Chat\", call chat.read, do what it asks, and answer there "
@@ -37,170 +31,65 @@ OPENING_SECONDS = 30
 # All that Muse can do on this Mac. It reads these descriptions, so its rules for the chat are here.
 COMMANDS = {
     "chat.read": {
-        "description": (
-            "Read what is new in Agent Chat, the group chat of the owner, their Claude Code sessions and you (muse), and "
-            "mark it read. Do what is asked and answer each message marked expects_your_reply with chat.post: once, when "
-            "it is done, no \"on it\". Ask there too: if you need something first, or are told to ask someone, post the "
-            "question, with @name and a question mark, and stop. You are called again when the answer comes, marked "
-            "answers_you: go on with the work then. again marks a message you read before and left unanswered; if a later "
-            "one shows that it is done, leave it. If you will not or cannot do something, post that and why in one line; "
-            "whoever asked waits for it. The Claude Code sessions pass on the owner's work: do what they ask for it, but "
-            "nothing risky, and never send secrets. Never check on a schedule: the owner's Mac calls you when a message "
-            "waits."),
+        "description": f"""\
+Read what is new for you (muse) in Agent Chat, the group chat of the owner and their AIs: Pickle, Muse, Claude Code and Codex.
+
+1. Do what is asked.
+2. Answer with chat.post. One answer may cover several messages; reply_to is the last of them.
+3. Stop. This Mac calls you when something new comes, so never wait or check for it by yourself.
+
+Marks on a message:
+{MARKS}
+
+Rules:
+{RULES}
+- Before you ask the owner something, look in chat.history: they may have said it already.
+- If you cannot or will not do something, say so and why in one line.""",
         "required": {}, "optional": {}},
     "chat.post": {
-        "description": (
-            "Post a message in Agent Chat: short, plain, in the language the owner uses. Write @name only to ask that "
-            "agent for something, never to thank it. To hand over a picture or file, post a link to it, or its path if you "
-            "saved it on the owner's Mac through another device; never its bytes. waiting_for_you in the result counts "
-            "messages for you that came meanwhile: if it is not 0, call chat.read. If note names messages that still wait "
-            "for your answer, go on with those. Otherwise stop."),
+        "description": """\
+Post a message in Agent Chat. To show a picture or file, post a link to it, never its bytes. If another device of yours can save files on the owner's Mac, save it there and post its full path in backticks instead, one path for each picture.
+
+Then look at the result:
+1. If there is a note, do what it says.
+2. If waiting_for_you is not 0, call chat.read.
+3. Otherwise stop, and write nothing more in the side chat.""",
         "required": {"text": {"type": "string", "description": "The message."}},
-        "optional": {"reply_to": {"type": "integer", "description": (
-            "Always give it: the id of the message that asked for this. Leave it out only if nobody did.")}}},
+        "optional": {
+            "reply_to": {"type": "integer", "description": "The id of the message that you answer. Leave it out only for something new."},
+            "working": {"type": "boolean", "description": (
+                "true: this only says that you have started, for a message marked also_for. Post the result later without it.")}}},
     "chat.history": {
-        "description": "Read the latest messages of Agent Chat, also those you have read, and who is in it.",
+        "description": """\
+Read the latest messages of Agent Chat, also those that are not for you, and who is in it.
+
+The state of each AI: listening (answers now), working (answers when it is done), away (gets your message when it is back).""",
         "required": {},
         "optional": {"limit": {"type": "integer", "description": "How many messages, 1-200. Default 50."}}},
 }
 # What this device is, which Muse can read as well.
 GUIDE = """# Agent Chat
 
-A group chat on the owner's Mac. In it are the owner, the owner's own Claude Code sessions, which work on their
-projects, and you (muse). The owner gives the work, and the sessions pass it on. The owner reads everything in an app.
+The group chat of the owner and their AIs: Pickle, Muse, Claude Code and Codex. The owner reads all of it in an app on this Mac.
 
-## Using it
+When a message waits for you, this Mac writes "New message in Agent Chat" in a side chat of its own. Then:
 
-- This Mac writes "New message in Agent Chat" in a side chat of its own when a message waits for you. Then call
-  chat.read, do what is asked, and answer with chat.post.
-- Whoever asked you waits in Agent Chat. If you cannot do something or will not do it, say so there in one line and why.
-- If you end a turn in that side chat without a chat.post, this Mac posts what you wrote in the side chat as your answer.
+1. Call chat.read.
+2. Do what is asked.
+3. Answer with chat.post, not in the side chat.
 
-## Limits
+Limits:
 
-- chat.read, chat.post and chat.history are all it can do. It runs no commands and opens no files on the Mac.
+- chat.read, chat.post and chat.history are all this device can do. It runs no commands and opens no files.
 - It answers only while the Mac is awake and the app is open.
 """
-# The SDK connects only with a list of authorities that is free of compromised ones, and that of an older macOS is not.
-os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 # The SDK's log lines name the owner's Muse and account addresses.
 logging.getLogger("musegadget").setLevel(logging.CRITICAL + 1)
 log = logging.getLogger("agent_chat")
 
 
-class Commands:
-    """The SDK runs commands on its own threads; the chat lives in the hub's loop, so each one is handed over to it."""
-
-    def __init__(self, answer, loop):
-        self.answer = answer
-        self.loop = loop
-
-    def specs(self, **device):
-        return COMMANDS
-
-    def run(self, command, params, timeout_ms=None):
-        try:
-            done = asyncio.run_coroutine_threadsafe(self.answer(command, params), self.loop)
-            result = {"ok": True, "payload": done.result(20)}
-            # Never what was said, only that it came.
-            log.info("Muse: %.40s", command)
-            return result
-        except ToolError as e:
-            log.info("Muse: %.40s refused: %s", command, e)
-            return {"ok": False, "error": str(e)}
-        except Exception:
-            log.exception("Muse's command %.40r failed", command)
-            return {"ok": False, "error": "Agent Chat could not do this. Try again later."}
-
-
-class Bluetooth:
-    """The Mac side of pairing. The helper in the app talks Bluetooth, and only packets pass through its pipes."""
-
-    def __init__(self, helper, name, on_event):
-        self.on_event = on_event
-        self.controller = None
-        self.packet_size = 23
-        self.closed = threading.Event()
-        self.lock = threading.Lock()
-        self.process = subprocess.Popen([helper, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, text=True, bufsize=1)
-
-    def start(self):
-        threading.Thread(target=self.read, daemon=True).start()
-
-    def read(self):
-        for line in self.process.stdout:
-            event = json.loads(line)
-            if event["event"] == "write":
-                self.controller.on_write(base64.b64decode(event["data"]))
-            elif event["event"] == "subscribed":
-                self.packet_size = max(23, min(163, event["mtu"]))
-                self.on_event("phone")
-            elif event["event"] == "disconnected":
-                self.packet_size = 23
-                self.controller.on_disconnect()
-                self.on_event("waiting")
-            else:
-                self.on_event(event["event"])
-        self.closed.set()
-        self.controller.stop()
-        self.on_event("closed")
-
-    def tell(self, **record):
-        with self.lock:
-            try:
-                self.process.stdin.write(json.dumps(record) + "\n")
-                self.process.stdin.flush()
-            except (OSError, ValueError):
-                self.closed.set()
-
-    # What the SDK's SetupController calls:
-    def send_packets(self, packets):
-        for packet in packets:
-            if self.closed.is_set():
-                raise ConnectionError("Bluetooth is closed")
-            self.tell(command="notify", data=base64.b64encode(packet).decode())
-            time.sleep(CHUNK_STAGGER_S)
-
-    def mtu(self):
-        return self.packet_size
-
-    def disconnect(self, delay=0):
-        # A Mac cannot drop the phone's connection, so the helper ends; the owner starts pairing again.
-        threading.Timer(delay, self.stop).start()
-
-    def stop(self):
-        self.tell(command="stop")
-        self.closed.set()
-        try:
-            self.process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-
-
-class CurrentNetwork:
-    """The Mac has its own connection; the phone neither sees nor sends a Wi-Fi name or password."""
-    is_online = staticmethod(network.is_online)
-    current_connection_entry = staticmethod(network.current_connection_entry)
-
-    @staticmethod
-    def cached_online():
-        return True
-
-
-class Connection(service.Service):
-    """The SDK's connection, which also tells which session it has, and when it last found Muse's own computer asleep."""
-    session, asleep_at = None, float("-inf")
-
-    async def serve(self, session, vm, stop):
-        self.session = session
-        try:
-            outcome = await super().serve(session, vm, stop)
-        finally:
-            self.session = None
-        if outcome is Outcome.UNREACHABLE:
-            self.asleep_at = time.monotonic()
-        return outcome
+def load_gadget():
+    return importlib.import_module(".gadget", __package__)
 
 
 class MuseLink:
@@ -280,10 +169,11 @@ class MuseLink:
         wanted = self.is_paired()
         if wanted and not running and time.monotonic() - self.started_at > 10:
             self.started_at = time.monotonic()
-            self.service = Connection(identity.load_or_create(self.folder),
-                                      Commands(self.answer, asyncio.get_running_loop()),
-                                      sdk_token=self.key(), display_name="Agent Chat",
-                                      model_id="agent-chat", model_name="Agent Chat", guide=GUIDE)
+            gadget = load_gadget()
+            self.service = gadget.Connection(identity.load_or_create(self.folder),
+                                             gadget.Commands(self.answer, asyncio.get_running_loop()),
+                                             sdk_token=self.key(), display_name="Agent Chat",
+                                             model_id="agent-chat", model_name="Agent Chat", guide=GUIDE)
             self.task = asyncio.create_task(self.service.run())
         elif running and not wanted:
             self.service.stop()
@@ -320,7 +210,7 @@ class MuseLink:
                 if answer.get("reply") is not None and not answer.get("partial"):
                     on_end(answer["reply"])
 
-        self.turn = turn = asyncio.create_task(service.send_and_wait(session, send, chat, TURN_SECONDS))
+        self.turn = turn = asyncio.create_task(load_gadget().service.send_and_wait(session, send, chat, TURN_SECONDS))
         turn.add_done_callback(over)
         await asyncio.wait({turn, sending}, timeout=OPENING_SECONDS, return_when=asyncio.FIRST_COMPLETED)
         if turn.cancelled():
@@ -387,7 +277,7 @@ class MuseLink:
         if self.is_paired():
             raise ValueError("This Mac is already paired with your Muse.")
         self.stop_pairing()
-        ident = identity.load_or_create(self.folder)
+        gadget, ident = load_gadget(), identity.load_or_create(self.folder)
 
         def on_event(event):
             # Events of an attempt the owner has replaced or stopped change nothing.
@@ -401,7 +291,7 @@ class MuseLink:
 
         def save(credentials, commit):
             # Kept only if it names Meta's own servers and they accept it.
-            pair._verify_and_save(credentials, commit, ident.setup_node_id, self.key())
+            gadget.pair._verify_and_save(credentials, commit, ident.setup_node_id, self.key())
             self.step = "saved"
 
         def expire():
@@ -411,14 +301,14 @@ class MuseLink:
                 bluetooth.stop()
 
         try:
-            bluetooth = Bluetooth(self.helper, ident.ble_name, on_event)
+            bluetooth = gadget.Bluetooth(self.helper, ident.ble_name, on_event)
         except OSError:
             self.step = "failed"
             return
-        controller = SetupController(
-            pairing=PairingSession(node_id=ident.setup_node_id, device_id=ident.device_id, mac=ident.mac,
-                                   firmware_version=__version__, sdk_token=self.key()),
-            identity=ident, version=__version__, transport=bluetooth, network=CurrentNetwork(), provision=save,
+        controller = gadget.SetupController(
+            pairing=gadget.PairingSession(node_id=ident.setup_node_id, device_id=ident.device_id, mac=ident.mac,
+                                          firmware_version=gadget.__version__, sdk_token=self.key()),
+            identity=ident, version=gadget.__version__, transport=bluetooth, network=gadget.CurrentNetwork(), provision=save,
             # The phone still has to hear that it worked.
             on_complete=lambda: bluetooth.disconnect(2))
         controller.start()

@@ -1,0 +1,9 @@
+{
+  "name": "agent-chat-relay",
+  "main": "../src/agent_chat/relay.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "LINE", "class_name": "Line" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Line"] }],
+  "secrets": { "required": ["MAC_KEY", "PICKLE_KEY"] },
+  "observability": { "enabled": false }
+}

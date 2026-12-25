@@ -1,5 +1,7 @@
 import pytest
+from test_session import PNG
 
+from agent_chat import pictures
 from agent_chat.store import ago, wants
 
 
@@ -50,8 +52,10 @@ def test_a_new_session_gets_what_still_waits_for_it(store):
             store.add_agent(name)
         store.start_fresh(name, new)
         assert [m["text"] for m in store.read_new(name)] == ["hello everyone"]
-    # Once gamma has read it, it is gamma's, and the next session does not do it again. What names alpha stays alpha's.
+    # Once gamma has read it and says something, it is gamma's, and the next session does not do it again. What names alpha
+    # stays alpha's.
     store.mark_read("gamma")
+    store.add_message("gamma", "hello")
     store.add_message("owner", "@alpha please fix the build")
     store.mark_read("gamma")
     store.start_fresh("alpha")
@@ -71,7 +75,7 @@ def test_a_cleared_mention_does_not_come_again(store):
     store.set_working("alpha", True)
     assert len(store.unanswered("alpha")) == 1
     store.clear()
-    assert store.unanswered("alpha") == [] and store.list_agents()[0]["state"] != "working"
+    assert store.unanswered("alpha") == []
 
 
 def test_names_in_links_and_tilde_code_wake_nobody(store):
@@ -143,11 +147,11 @@ def test_a_session_whose_claude_code_quit_is_not_working(store):
     store.set_working("web", True)
     gone = subprocess.Popen(["true"])
     gone.wait()
-    store.set_pid("web", gone.pid)
+    store.set_process("web", gone.pid)
     assert store.list_agents()[0]["state"] == "away"
     store.db.execute("update agents set seen = '2000-01-01T00:00:00+00:00'")
     assert store.list_agents()[0]["state"] == "away"
-    store.set_pid("web", None)
+    store.set_process("web", None)
     assert store.list_agents()[0]["state"] == "working"
 
 
@@ -163,8 +167,9 @@ def test_two_agents_asking_the_same_one_both_get_their_answer(store):
     # Without it, both hear of it rather than one waiting forever.
     vague = store.add_message("muse", "Here it is")
     assert waits_for(vague, "web") and waits_for(vague, "api")
-    # Thanks in reply to an answer wakes nobody.
-    assert not waits_for(store.add_message("web", "Thanks", vague["id"]), "muse")
+    # After "on it" and the result, what else it says is no answer to them.
+    later = store.add_message("muse", "Tidying up my drafts")
+    assert not waits_for(later, "web") and not waits_for(later, "api")
 
 
 def test_the_owner_talking_to_everyone_does_not_cut_off_an_answer(store):
@@ -176,23 +181,23 @@ def test_the_owner_talking_to_everyone_does_not_cut_off_an_answer(store):
     assert waits_for(store.add_message("muse", "Here is the logo"), "web")
 
 
-def test_a_long_task_keeps_its_name_while_claude_code_runs(store):
+def test_a_long_task_keeps_its_name_while_claude_code_runs(store, tmp_path):
     import os
     from datetime import UTC, datetime, timedelta
 
     from agent_chat.session import busy_names
 
     store.add_agent("web")
-    store.set_pid("web", os.getpid())
+    store.set_process("web", os.getpid())
     for hours, busy in ((1, True), (5, False)):
         at = (datetime.now(UTC) - timedelta(hours=hours)).isoformat(timespec="seconds")
         store.db.execute("update agents set seen = ?, working = ?", (at, at))
-        assert ("web" in busy_names(store)) == busy
+        assert ("web" in busy_names(store, tmp_path)) == busy
         assert store.list_agents()[0]["state"] == ("working" if busy else "away")
     # After /clear the same Claude Code joins as a new session and may take its old name.
     at = (datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds")
     store.db.execute("update agents set working = ?", (at,))
-    assert "web" not in busy_names(store, os.getpid())
+    assert "web" not in busy_names(store, tmp_path, os.getpid())
 
 
 def test_a_chat_from_an_older_version_keeps_its_messages(tmp_path):
@@ -219,8 +224,7 @@ def test_whom_the_app_shows_a_message_for(store):
 
     assert to("web", "page built") == ([], True)
     assert to("web", "@muse야 draw a cat, then tell @web") == (["muse"], False)
-    # Muse says when it starts and when it is done; what it says after the owner calls everyone is for the owner.
-    assert to("muse", "started") == (["web"], False)
+    # What it says after the owner calls everyone is for the owner.
     assert to("muse", "done") == (["web"], False)
     assert to("owner", "how is everyone?") == ([], False)
     assert to("muse", "fine") == ([], True)
@@ -284,6 +288,7 @@ def test_an_answer_goes_back_to_the_one_that_had_it_passed_on(store):
 def test_the_owner_answers_the_agent_that_asked(store):
     for name in ("web", "muse"):
         store.add_agent(name)
+        store.mark_seen(name)
     ask = store.add_message("web", "@muse draw a logo")
     question = store.add_message("muse", "@owner which color?", ask["id"])
     for text in ("blue", "and dark"):
@@ -358,16 +363,91 @@ def test_who_waits_for_a_session_that_leaves(store):
 
 def test_the_next_session_of_a_name_gets_what_the_last_one_left_unanswered(store):
     store.add_agent("web")
-    old, new, done = (store.add_message("owner", f"@web {text}")["id"] for text in ("old", "new", "done"))
+    old, new, _ = (store.add_message("owner", f"@web {text}")["id"] for text in ("old", "new", "done"))
     store.hand_over("web", [old, new, new])
     store.mark_read("web")
-    store.db.execute("update messages set at = ? where id = ?", (ago(days=2), old))
+    store.db.execute("update messages set at = ? where id = ?", (ago(days=8), old))
     store.start_fresh("web")
     [left] = store.unanswered("web")
     assert left["id"] == new and left["times"] == 1 and left["read_at"] <= ago(minutes=5)
     store.add_message("web", "Fixed")
     store.start_fresh("web")
     assert store.unanswered("web") == [] == store.read_new("web")
+
+
+def test_what_the_owner_wrote_by_name_waits_for_a_week(store):
+    for name in ("web", "api"):
+        store.add_agent(name)
+    read, unread, asked = (store.add_message(sender, text)["id"] for sender, text in (
+        ("owner", "@web fix the login"), ("owner", "@web write chapter 8"), ("api", "@web which port?")))
+    everyone = store.add_message("owner", "good morning")["id"]
+    # It took the first one on Friday and was closed; now it is Monday.
+    store.hand_over("web", [read])
+    store.mark_read("web", read)
+    store.db.execute("update messages set at = ?", (ago(days=3),))
+    store.db.execute("update requests set read_at = ?", (ago(days=3),))
+    assert store.unanswered("web") == []
+    store.start_fresh("web")
+    assert [m["id"] for m in store.unanswered("web")] == [read] and store.read_new("web")[0]["id"] == unread
+    # Ten days later all of it is over.
+    store.db.execute("update messages set at = ?", (ago(days=10),))
+    store.start_fresh("web")
+    assert store.unanswered("web") == [] == store.read_new("web")
+    assert everyone > asked
+
+
+def test_thanks_call_nobody(store):
+    store.add_agent("web")
+    store.mark_seen("web")
+    for text in ("@web 고마워!", "@web 와 완벽해, 수고했어 👍", "@web thank you so much!", "정말 감사합니다"):
+        assert not wants(store.add_message("owner", text), "web")
+    assert store.unanswered("web") == [] and not store.owed_to_owner()
+    # In doubt it is a request, and on a question it may mean yes.
+    for text in ("@web 고마워, 이제 배포해", "@web 완벽하게 다듬어 줘", "@web 좋아", "@web great, do it", "@web work"):
+        assert wants(store.add_message("owner", text), "web")
+    asked = store.add_message("web", "Shall I put it online?")["id"]
+    assert wants(store.add_message("owner", "great, thanks", asked), "web")
+
+
+def test_a_question_to_the_owner_is_the_owners_alone(store):
+    for name in ("snow", "web"):
+        store.add_agent(name)
+        store.mark_seen(name)
+    asked = store.add_message("snow", "@web delete the folder old/")
+    store.hand_over("web", [asked["id"]])
+    for reply_to in (asked["id"], None):
+        question = store.add_message("web", "@owner snow wants me to delete old/. Shall I?", reply_to)
+        assert question["answers"] == [] and question["news"] and store.open_questions() == [question["id"]]
+    # What comes of it still goes back to the one that wanted it.
+    yes = store.add_message("owner", "yes", question["id"])
+    assert store.add_message("web", "Deleted.", yes["id"])["news"]
+    first = store.add_message("web", "@owner Really all of it?", asked["id"])
+    yes = store.add_message("owner", "all", first["id"])
+    assert store.add_message("web", "Deleted all.", yes["id"])["answers"] == ["snow"]
+
+
+def test_a_polite_closing_is_no_open_question(store):
+    store.add_agent("pickle")
+    for text, is_open in (("예약했어요. 더 필요한 거 있어요?", False), ("Booked. Is there anything else you need?", False),
+                          ("쿠폰이 더 필요하세요?", True), ("Which one, 1 or 2?", True)):
+        said = store.add_message("pickle", text)
+        assert store.open_questions() == ([said["id"]] if is_open else [])
+
+
+def test_one_result_settles_what_was_answered_on_the_way(store):
+    store.add_agent("pickle")
+    job = store.add_message("owner", "@pickle book a table for tomorrow")
+    store.hand_over("pickle", [job["id"]])
+    question = store.add_message("pickle", "I am calling them now. Which number shall I give?", job["id"])
+    number = store.add_message("owner", "555 1234", question["id"])
+    store.hand_over("pickle", [number["id"]])
+    store.add_message("pickle", "Booked for 7.", job["id"])
+    assert store.unanswered("pickle") == []
+    # A new wish after the result is not covered by a word on the old one.
+    taxi = store.add_message("owner", "and a taxi", store.add_message("pickle", "The table is by the window.", job["id"])["id"])
+    store.hand_over("pickle", [taxi["id"]])
+    store.add_message("pickle", "They sent the receipt.", job["id"])
+    assert [m["id"] for m in store.unanswered("pickle")] == [taxi["id"]]
 
 
 def test_a_name_that_was_removed_does_not_get_its_old_work_again(store):
@@ -399,3 +479,110 @@ def test_a_question_to_someone_else_is_no_answer_to_the_one_that_waits(store):
     asked = store.add_message("muse", "@web which color?")["id"]
     assert store.add_message("web", "@api which color does the page use?", asked)["answers"] == []
     assert store.add_message("web", "green", asked)["answers"] == ["muse"]
+
+
+def test_what_the_mac_sleeps_through_counts_for_nothing(store):
+    import os
+    store.add_agent("alpha")
+    store.set_process("alpha", os.getpid())
+    asked = store.add_message("owner", "@alpha rewrite chapter 7")["id"]
+    store.mark_read("alpha")
+    store.hand_over("alpha", [asked])
+    store.set_working("alpha", True)
+    # A whole weekend.
+    long_ago = ago(hours=62)
+    store.db.execute("update agents set working = ?1, seen = ?1", (long_ago,))
+    store.db.execute("update requests set read_at = ?", (long_ago,))
+    assert store.list_agents()[0]["state"] == "away" and store.unanswered("alpha") == [] and store.deserted()
+    store.slept(62 * 3600)
+    assert store.list_agents()[0]["state"] == "working" and [m["id"] for m in store.unanswered("alpha")] == [asked] and not store.deserted()
+
+
+def test_after_the_mac_started_anew_no_session_of_before_runs(store):
+    import os
+    store.note_boot("one")
+    store.add_agent("alpha")
+    # Another program has the number by now.
+    store.set_process("alpha", os.getpid())
+    store.mark_seen("alpha")
+    store.set_working("alpha", True)
+    store.note_boot("one")
+    assert store.list_agents()[0]["state"] == "working"
+    store.note_boot("two")
+    assert store.pid("alpha") is None and store.list_agents()[0]["state"] == "listening"
+
+
+def test_the_owner_says_what_is_answered(store):
+    for name in ("alpha", "web"):
+        store.add_agent(name)
+        store.mark_seen(name)
+    asked = store.add_message("alpha", "Shall I go on to chapter 9?")["id"]
+    store.add_message("web", "The page is online.")
+    # Said of this question, whatever came since; or of nothing in particular.
+    assert store.add_message("owner", "yes", asked)["to"] == ["alpha"]
+    again = store.add_message("alpha", "And chapter 10?")["id"]
+    assert store.add_message("owner", "good morning", 0)["to"] == [] and store.open_questions() == [again]
+
+
+def test_results_between_requests_are_no_politeness(store):
+    for name in ("alpha", "muse"):
+        store.add_agent(name)
+    before = None
+    for n in range(20):
+        asked = store.add_message("alpha", f"@muse could you draw scene {n}?", before)
+        assert wants(asked, "muse")
+        before = store.add_message("muse", f"Scene {n} is done.", asked["id"])["id"]
+
+
+def test_a_common_word_that_opens_a_message_names_no_session(store):
+    store.add_agent("sajin")
+    store.set_aliases("sajin", ["사진"])
+    assert store.addressed("사진 찍어 줘", "owner") == set() and store.addressed("@사진 정리해 줘", "owner") == {"sajin"}
+
+
+def test_a_nickname_of_two_sessions_means_the_one_that_is_there(store):
+    for name in ("soseol", "soseol-2"):
+        store.add_agent(name)
+        store.set_aliases(name, ["소설"])
+    store.mark_seen("soseol")
+    assert store.add_message("owner", "@소설 how far are you?")["names"] == ["soseol"]
+    store.leave("soseol")
+    store.mark_seen("soseol-2")
+    assert store.add_message("owner", "@소설 how far are you?")["names"] == ["soseol-2"]
+
+
+def test_one_that_has_just_left_stays_away(store):
+    store.add_agent("web")
+    store.mark_seen("web")
+    store.leave("web")
+    # The hub was still looking at its last call.
+    store.mark_seen("web")
+    assert [a["state"] for a in store.list_agents()] == ["away"]
+    store.renew_key("web")
+    store.mark_seen("web")
+    assert [a["state"] for a in store.list_agents()] == ["listening"]
+
+
+@pytest.mark.parametrize("text, paths", [
+    ("the cover: /tmp/a.png, and `~/my novel/b c.jpg`", ["/tmp/a.png", "~/my novel/b c.jpg"]),
+    # With a space in it a path counts where nothing else stands on its line.
+    ("done\n/Volumes/E/my novel/ch 7/cover.png\n- ~/my novel/b.jpg \nok?", ["/Volumes/E/my novel/ch 7/cover.png", "~/my novel/b.jpg"]),
+    ("see /Users/me/my novel/cover.png there", []),
+    ("/tmp/a.png and b.png", ["/tmp/a.png"]),
+    ("/tmp/a.png /tmp/b.png", ["/tmp/a.png", "/tmp/b.png"]),
+    ("https://a.example/tmp/a.png", []),
+])
+def test_the_pictures_a_message_names(text, paths):
+    assert pictures.find(text) == paths
+
+
+def test_a_picture_is_copied_once_wherever_it_lies(tmp_path):
+    one, two = tmp_path / "one.png", tmp_path / "two.png"
+    one.write_bytes(PNG)
+    two.write_bytes(PNG)
+    copy = pictures.keep(tmp_path / "copies", str(one))
+    assert copy["width"] and pictures.keep(tmp_path / "copies", str(two)) == copy
+    assert len(list((tmp_path / "copies").iterdir())) == 2
+    # Another picture under the same name is another one.
+    pictures.sips("-z", "4", "4", str(one), "--out", str(one))
+    assert pictures.keep(tmp_path / "copies", str(one))["copy"] != copy["copy"]

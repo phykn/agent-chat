@@ -7,13 +7,13 @@ import time
 
 import httpx2
 import pytest
-from mcp.server.mcpserver.exceptions import ToolError
 from musegadget import muse_turn
 from musegadget.link_client import HttpStreamError, Outcome
 
-from agent_chat import muse
-from agent_chat.store import alive
-from agent_chat.muse import Commands, MuseLink
+from agent_chat import gadget, muse
+from agent_chat.gadget import Commands
+from agent_chat.muse import MuseLink
+from agent_chat.store import Refused, alive
 
 TOKEN = "mgst_" + "A" * 43
 # Stands in for the Bluetooth helper and the Muse app behind it: it asks who this is, agrees on a key, hands over the
@@ -110,9 +110,9 @@ CREDENTIALS = {"ssid": "", "password": "", "access_token": "good", "refresh_toke
 @pytest.fixture
 def meta(monkeypatch):
     """Meta's servers know one token."""
-    monkeypatch.setattr(muse.pair.muse_api, "fetch_vms_with_status",
+    monkeypatch.setattr(gadget.pair.muse_api, "fetch_vms_with_status",
                         lambda token, *root: ([{}], 200) if token == "good" else ([], 401))
-    monkeypatch.setattr(muse.CurrentNetwork, "is_online", staticmethod(lambda: True))
+    monkeypatch.setattr(gadget.CurrentNetwork, "is_online", staticmethod(lambda: True))
 
 
 def test_the_muse_app_pairs_this_mac(tmp_path, meta):
@@ -324,7 +324,7 @@ def test_closing_the_app_ends_the_turn_and_calls_nobody(link):
 def test_a_command_runs_in_the_hubs_loop_and_an_error_tells_nothing_of_the_mac():
     async def answer(command, params):
         if command == "bad":
-            raise ToolError("text is missing.")
+            raise Refused("text is missing.")
         if command == "broken":
             raise OSError("/Users/someone/secret")
         return {"thread": threading.current_thread() is threading.main_thread(), **params}
@@ -341,7 +341,7 @@ def test_a_command_runs_in_the_hubs_loop_and_an_error_tells_nothing_of_the_mac()
 
 def test_a_muse_that_sleeps_is_told_from_a_lost_connection(tmp_path, monkeypatch):
     link = MuseLink(tmp_path, None, None)
-    link.service = muse.Connection(muse.identity.load_or_create(tmp_path), None)
+    link.service = gadget.Connection(muse.identity.load_or_create(tmp_path), None)
     outcomes, seen = [Outcome.CLOSED, Outcome.UNREACHABLE], []
 
     class Session:
@@ -378,7 +378,7 @@ def test_stopping_and_forgetting_wait_for_what_is_being_saved(tmp_path, monkeypa
             await asyncio.sleep(0.1)
             muse.config.save_json("pairing.json", {"access_token": "renewed"}, tmp_path)
 
-    monkeypatch.setattr(muse, "Connection", FakeService)
+    monkeypatch.setattr(gadget, "Connection", FakeService)
     link = MuseLink(tmp_path, None, None)
     link.save_key(TOKEN)
 

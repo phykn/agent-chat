@@ -1,79 +1,156 @@
 import asyncio
+import collections
+import contextlib
 import errno
 import fcntl
-import hmac
+import functools
 import json
 import logging
 import os
 import re
+import shutil
 import signal
 import socket
+import subprocess
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import uvicorn
-from mcp.server.mcpserver import Context, MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.server.transport_security import TransportSecuritySettings
-from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
+from . import codex, pictures
+from .api import build_app, serve_session
+from .claude import LOGS
+from .codex import CodexSessions
 from .config import read_config
-from .muse import TURN_SECONDS, MuseLink
-from .store import HUB, MENTION, QUOTED, Store, ago, wants
+from .muse import TURN_SECONDS, MuseLink, load_gadget
+from .pickle import PickleLink
+from .process import alive, boot_id
+from .store import (
+    CLAUDE,
+    CODEX,
+    GUESTS,
+    HUB,
+    MENTION,
+    MUSE,
+    NICKNAMES,
+    PICKLE,
+    QUOTED,
+    Refused,
+    Store,
+    ago,
+    asks,
+    asks_owner,
+    concerns,
+    ends_with_question,
+    is_for_anyone,
+    is_working,
+    runs,
+    wants,
+)
 
-# How many of the latest messages one look brings. Muse is woken for what is for it; the rest only costs it tokens.
-INBOX_LIMIT, MUSE_LIMIT = 50, 20
+# How many of the latest messages one look brings.
+INBOX_LIMIT = 50
 # The most that one look brings, as JSON: Muse's side takes no more than 256 KB at once.
 INBOX_BYTES = 245_000
 # How many seconds the sessions get to call again after a start or a sleep of the Mac; they do so within five.
 SETTLING = 15
-LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+# How many seconds one call of a waiting session is held while nothing comes, and how often what only time changes is looked at.
+WAIT, LOOK = 25, 5
+# How many pictures one session copies at a time, and how many seconds later it looks once more for one that was not there.
+BATCH, SECOND_LOOK = 8, 60
+# How many bytes the copies of pictures may take on the disk; the oldest go first.
+PICTURE_BYTES = 2_000_000_000
 # How many half seconds to wait for what a hub that is still stopping holds.
 PATIENCE = 20
 # What the app gets of a message, and what the agents get.
-FOR_APP = ("id", "sender", "text", "at", "reply_to", "to", "news")
-FOR_AGENTS = ("id", "sender", "text", "at", "reply_to", "expects_your_reply", "answers_you", "again")
+FOR_APP = ("id", "sender", "text", "at", "reply_to", "to", "news", "kind")
+FOR_WALL = ("id", "sender", "at", "n", "path", "copy", "small", "width", "height")
+FOR_AGENTS = ("id", "sender", "text", "at", "reply_to", "expects_your_reply", "answers_you", "again", "also_for")
 
-# Muse answers to its name without @, in English and Korean, in the owner's messages ("muse, draw a cat", "뮤즈야").
-MUSE_NAMES = ("muse", "뮤즈")
-# Why a message gets no answer. The page shows them in the owner's language.
-SILENT = "Muse read this twice and did not answer."
-NOT_COMING = "Muse cannot come right now. Call it again later."
+# How many seconds one look of Pickle may wait for a message.
+PICKLE_WAIT = 50
+# A script of Pickle's asks every five minutes whether to wake it. After this many seconds without that, it does not come.
+PICKLE_CHECKS = 900
+# How many seconds after a call the next one goes out for the same thing, and the third one; and how many there are at most.
+SOON, LATER, MOST_CALLS = 600, 3600, 3
+# How many seconds an agent has to come once it is called.
+COMES_WITHIN = 180
+# How many seconds after its last sign Muse still counts as at work on a request: when this Mac follows its turns, and
+# when it no longer can, because the hub started anew meanwhile.
+AT_WORK, RESUMED = 300, 900
+# How many seconds the same text again counts as sent again, because the answer to the first was lost on the way.
+SENT_AGAIN = 300
+
+# Why a message gets no answer. The page has these in the owner's language; the agents read them as well.
+SILENT = "{} read this twice and did not answer. Ask again if you still need it."
+NOT_COMING = "{} cannot come right now. It gets this when it is back."
+HALTED = "{} was stopped in its window before it answered this."
 GONE = "{} left the chat without answering."
+CLEARED = "The chat was cleared before {} answered this. Ask again if you still need it."
+STOPPED = "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them."
+# Why an agent does not come, and what the owner can do. Those for the connection to Pickle are in pickle.py.
+NO_MUSE = "Muse is not connected. Connect it in Settings"
+MUSE_ASLEEP = "Muse is asleep. Open the Muse app once"
+MUSE_OFFLINE = "No connection to Muse. Check the internet, then open the Muse app"
+NOT_YET = "Pickle has not come yet. Send it the invitation in Settings"
+USED_UP = "It has reached its usage limit. It goes on after the reset"
+FAILED = "Its last turn failed. Look at its window"
+PAUSED = "Stopped in its window. Write anything there, and it goes on"
+DOES_NOT_COME = {MUSE: "Did not come. Say “check the chat” in the Muse app", PICKLE: "Not here. Say “join the chat” in the Pickle app",
+                 CLAUDE: "Did not come. Look at its window", CODEX: "Did not come. Look at its window"}
+# The errors of Codex and Claude Code that mean so.
+NO_MORE = ("usage_limit_exceeded", "rate_limit", "billing_error")
+# What an agent hears instead of a post that may be out of date.
+HELD = "Not posted: this came while you worked. Read it first, then post what still holds."
+ANSWERED = "Not posted: {} has answered this already. Post only what is missing there, or nothing."
 
 
 def serve(home, stop_on_eof):
     if stop_on_eof:
         threading.Thread(target=stop_after_stdin, daemon=True).start()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    # Waiting sessions call the hub every two seconds; per-request logs would grow the log without end.
+    # Sessions of an older version call the hub every two seconds; per-request logs would grow the log without end.
     logging.getLogger("mcp").setLevel(logging.WARNING)
     lock = lock_home(home)
     cfg = read_config(home)
     cfg["port"] = free_port(home, cfg["port"])
     hub = Hub(cfg, Store(home / "chat.db"), home)
 
-    class HubServer(uvicorn.Server):
-        async def startup(self, sockets=None):
-            await super().startup(sockets)
-            # Only the app's hub connects to Muse, once it holds the port: a pairing allows one connection.
-            if stop_on_eof and self.started:
-                hub.waking = asyncio.create_task(hub.keep_muse())
-
-        async def shutdown(self, sockets=None):
-            hub.stop_waiting()
-            await hub.link.stop()
-            await super().shutdown(sockets)
-
-    server = HubServer(uvicorn.Config(hub.build_app(), host="127.0.0.1", port=cfg["port"],
-                                      timeout_graceful_shutdown=2, access_log=False))
-    server.run()
+    HubServer(hub, by_app=stop_on_eof).run()
     lock.close()
 
 
+class HubServer(uvicorn.Server):
+    """Serves the app's page over HTTP and the sessions over a socket in the chat's folder. No other user of this Mac and no
+    program that takes the port can stand in for either side there."""
+
+    def __init__(self, hub, by_app=False, log_level=None):
+        self.hub, self.by_app, self.door, self.tasks = hub, by_app, None, []
+        super().__init__(uvicorn.Config(build_app(hub), host="127.0.0.1", port=hub.cfg["port"], log_level=log_level,
+                                        timeout_graceful_shutdown=2, access_log=False))
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets)
+        if not self.started:
+            return
+        # One that a crashed hub left is in the way; that hub is gone, or this one would not hold the lock.
+        path = self.hub.home / "hub.sock"
+        path.unlink(missing_ok=True)
+        self.door = await asyncio.start_unix_server(functools.partial(serve_session, self.hub), path, limit=2 ** 24)
+        self.tasks = [asyncio.create_task(self.hub.keep_pictures()), asyncio.create_task(self.hub.keep_calling(self.by_app))]
+        if self.by_app:
+            self.tasks.append(asyncio.create_task(self.hub.pickle.keep_connected()))
+
+    async def shutdown(self, sockets=None):
+        self.hub.stop_waiting()
+        self.door.close()
+        await asyncio.gather(self.hub.link.stop(), super().shutdown(sockets))
+
+
 def lock_home(home):
-    """One hub at a time serves a home: two would both call Muse, and its pairing allows one connection."""
+    """One hub at a time serves a home: two would both call the agents, and Muse's pairing allows one connection."""
     lock = open(home / "hub.lock", "w")
     for _ in range(PATIENCE):
         try:
@@ -107,8 +184,28 @@ def wakes(msg):
     return msg["expects_your_reply"] or msg.get("answers_you", False)
 
 
+def title(name):
+    """The name of an agent as a sentence has it."""
+    return name.capitalize() if name in GUESTS else name
+
+
+def later(at, **time):
+    return (datetime.fromisoformat(at) + timedelta(**time)).isoformat(timespec="seconds")
+
+
+def as_id(value):
+    """The id of a message as an agent writes it: 12, "12" or "#12". 0 if it is none."""
+    found = re.fullmatch(r"\s*#?(\d{1,18})\s*", str(value), re.ASCII) if type(value) in (int, str) else None
+    return int(found[1]) if found else 0
+
+
 def pick(msg, keys):
     return {key: msg[key] for key in keys if key in msg}
+
+
+def for_agent(msg):
+    """What an agent gets of a message, with the time as the owner sees it: "tomorrow" is the day after that."""
+    return pick(msg, FOR_AGENTS) | {"at": datetime.fromisoformat(msg["at"]).astimezone().isoformat(timespec="seconds")}
 
 
 def cut(msgs, most, is_kept=lambda msg: False):
@@ -131,305 +228,565 @@ def stop_after_stdin():
     os.kill(os.getpid(), signal.SIGTERM)
 
 
+class Turn:
+    """How it stands with one AI: when it was in the chat, what it was called for, and how its last turn ended. The same for
+    all of them."""
+
+    def __init__(self, session=None):
+        never = float("-inf")
+        # Which session of Claude Code or Codex it is.
+        self.session = session
+        # When it last read, when it last did anything here, and when its last turn ended, as far as this Mac saw.
+        self.read_at = self.at = self.over_at = never
+        # When it last got something to do, and when it last posted more than that it is at work.
+        self.took_at = self.posted_at = never
+        # What it was called for last (a message, and whether that was new or came again), when, and how many calls in a row
+        # that makes; and whether the hub has started anew since.
+        self.woken, self.resumed = None, False
+        # How many calls in a row did not get through, and when the next one may go out.
+        self.refused, self.retry_at = 0, 0
+        # Whether it has answered all that it had: then its turn is as good as over.
+        self.done = False
+        # Its last post and what came back: sent again after the connection broke, it is not posted twice.
+        self.post = None
+        # Whether its last answer was held back, and which answers of others it has been shown for that.
+        self.held, self.shown = False, set()
+        # Where it was in the chat before it last read, and what it got to do then.
+        self.taken = None
+        # How many messages came with that which were not for it, and how far back the history shows them.
+        self.others = self.back = 0
+        # The ids of what it got to answer and has not answered yet.
+        self.got = []
+        # What to take back if it reads after all: see turn_over.
+        self.unread_from = None
+        # Since when only something in its background goes on.
+        self.rests_at = None
+        # Why its last turn failed, and when its window last asked the owner for a yes.
+        self.trouble = self.asked_at = None
+
+    def came(self):
+        """Whether it has read since it was called."""
+        return not self.woken or self.read_at >= self.woken["at"]
+
+
 class Hub:
     def __init__(self, cfg, store, home):
         self.cfg = cfg
         self.store = store
         self.home = Path(home)
+        store.note_boot(boot_id())
         self.queues = set()
+        # What the app got last of the agents and their questions, so that it hears only of changes.
+        self.told_app = None
+        # Set, and then replaced, when something new is in the chat.
+        self.news = asyncio.Event()
+        # How often somebody was asked to copy a picture, and when last.
+        self.looked_for = {}
+        # What each agent has not read yet.
         self.scored = {}
-        # The app names its Bluetooth helper; without the app this Mac cannot be paired with Muse.
-        self.link = MuseLink(self.home / "muse-wake", os.environ.get("AGENT_CHAT_PAIRING"), self.muse_command)
+        # When the sessions last did something, and when that was looked up.
+        self.signs = {}
+        # What the owner sent last, by the number the page gave it: sent again after a timeout, it is not posted twice.
+        self.said = {}
+        self.stopping = False
         # The app shares a key with its hub and its page. Anyone else who finds the port, such as another user of this Mac,
         # can neither read the chat there nor write as the owner.
         self.key = os.environ.pop("AGENT_CHAT_KEY", "")
-        # When Muse last read or posted, when its last turn ended as far as this Mac saw, and when it was last connected.
-        self.muse_at = self.muse_left_at = float("-inf")
-        self.linked_at = time.monotonic()
-        # Whether those who wait have heard that Muse cannot come.
-        self.told = False
-        self.paired = self.link.is_paired()
-        # Muse's last answer: a second try after a lost connection must not post it twice.
-        self.muse_post = None
-        self.muse_done = False
-        # Where Muse was in the chat when its turn seemed to end before it had read anything, when that was, and the message
-        # that what it said until then became.
-        self.unread_from = None
-        # What Muse was last woken for, when, and how many wakes in a row that makes.
-        self.woken = None
-        # How many wakes in a row did not get through.
-        self.refused, self.retry_at = 0, 0
-        self.calls = {"cursor": None}
-        self.stopping = False
+        self.started_at = time.monotonic()
+        # The app names its Bluetooth helper; without the app this Mac cannot be paired with Muse.
+        self.link = MuseLink(self.home / "muse-wake", os.environ.get("AGENT_CHAT_PAIRING"), self.muse_command)
+        self.linked_at, self.paired = time.monotonic(), self.link.is_paired()
+        self.codex = CodexSessions(self.session_over)
+        # When Pickle's script last asked. If it did before this start, it asks again within minutes.
+        self.pickle_checked = self.started_at if store.meta("pickle_checked") >= ago(days=1) else float("-inf")
+        self.pickle = PickleLink(self.home / "pickle.json", self.pickle_command, lambda: self.give_back(PICKLE))
+        self.pickle.known = bool(store.meta("pickle_checked"))
+        # A session that joined with an older version did not say which one it is, but its key has its name.
+        for key in (self.home / "sessions").glob("*"):
+            if not key.suffix and (name := store.find_agent(key.read_text())) and not store.row(name)["session"]:
+                store.set_session(name, CLAUDE, key.name)
+        self.turns = collections.defaultdict(Turn)
+        self.resume_calls()
+        store.comes = self.comes
         # A Muse that joined with an older version loses its key, and gets the names built in since.
-        if store.has_agent("muse"):
-            store.renew_key("muse")
-            aliases = next(a["aliases"] for a in store.list_agents() if a["name"] == "muse")
-            store.set_aliases("muse", list(dict.fromkeys([*MUSE_NAMES, *aliases]))[:5])
-        self.mcp = MCPServer("agent-chat", instructions="A group chat of the owner, their Claude Code sessions and Muse.")
-        self.add_tools()
-        self.add_routes()
+        if muse := store.row(MUSE):
+            store.renew_key(MUSE)
+            store.set_aliases(MUSE, list(dict.fromkeys([*NICKNAMES[MUSE], *(muse["aliases"] or "").split()]))[:5])
+        self.keep_pickle_in_chat()
 
-    def build_app(self):
-        app = self.mcp.streamable_http_app(
-            stateless_http=True, json_response=True,
-            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    def resume_calls(self):
+        """A hub that starts anew, after an update of the app, say, has to know whom the last one called, or it would call them
+        twice for the same work."""
+        saved = json.loads(self.store.meta("woken") or "null") or {}
+        if "call" in saved:
+            # Before Codex came, only Muse was called.
+            saved = {MUSE: saved}
 
-        async def guarded(scope, receive, send):
-            # Only this Mac gets in: not a web page behind another host name (DNS rebinding), nor a tunnel such as the
-            # Tailscale Funnel an older version may have left on.
-            if scope["type"] == "http":
-                headers = {name.decode("latin-1"): value.decode("latin-1") for name, value in scope["headers"]}
-                if headers.get("host", "").rsplit(":", 1)[0] not in LOCAL_HOSTS or "x-forwarded-for" in headers:
-                    return await JSONResponse({"error": "The chat is only served on localhost."}, 403)(scope, receive, send)
-            await app(scope, receive, send)
-        return guarded
+        def awake(at):
+            return time.monotonic() - max(time.time() - at, 0)
+        for row in self.store.rows():
+            turn = self.turns[row["name"]] = Turn(row["session"])
+            if woken := saved.get(row["name"]):
+                turn.woken, turn.resumed = {"call": tuple(woken["call"]), "at": awake(woken["at"]), "tries": woken["tries"]}, True
+                # It came if it has read so far; when it was seen last says less, and has whole seconds only.
+                if row["seen"] and row["cursor"] >= woken["call"][0]:
+                    turn.read_at = turn.at = max(turn.woken["at"], awake(datetime.fromisoformat(row["seen"]).timestamp()))
 
-    def identify(self, ctx):
-        scheme, _, key = (ctx.headers or {}).get("authorization", "").partition(" ")
-        key = key.strip() if scheme.lower() == "bearer" else ""
-        agent = self.store.find_agent(key)
-        if not agent:
-            raise ToolError("Unknown or missing agent key: another session has taken this name, or the owner removed it "
-                            "from the list. Run: agent-chat join")
-        self.store.mark_seen(agent)
-        return agent
+    def called(self, name, woken):
+        """Notes the call that goes out to an agent, or None: that it was not called."""
+        turn = self.turns[name]
+        turn.woken, turn.resumed, turn.done = woken, False, False
+        now = time.time() - time.monotonic()
+        self.store.set_meta("woken", json.dumps({n: t.woken | {"at": now + t.woken["at"]} for n, t in self.turns.items() if t.woken}))
+
+    def identify(self, key):
+        """The agent that this key belongs to."""
+        name = self.store.find_agent(key)
+        if not name:
+            raise Refused("Unknown or missing agent key: another session has taken this name, or the owner removed it "
+                          "from the list. Run: agent-chat join")
+        self.store.mark_seen(name)
+        session = self.store.row(name)["session"]
+        if self.turns[name].session not in (None, session):
+            # Another one goes on under this name; what the last one was called for does not count for it.
+            self.turns[name] = Turn()
+        self.turns[name].session = session
+        return name
+
+    async def wait(self, key, folder, beside=False):
+        """Holds the call of a waiting session until it is called or should copy pictures, or for WAIT seconds. beside: a hook
+        waits beside its work, and tells when a turn is over; else, waiting means that it is done with what it took on. gone:
+        the Claude Code that it waits for has quit. Returns None when the hub is about to end."""
+        until, done = time.monotonic() + WAIT, None
+        while not self.stopping:
+            # Looked up each time: another session may have taken the name, or the owner removed it.
+            agent = self.identify(key)
+            turn = self.turns[agent]
+            if done is None and not beside:
+                turn.over_at = time.monotonic()
+                # Not if its answer was held back. This first look may overtake the answer sent along with it, so what was
+                # left unanswered counts from the next one on.
+                done = not turn.held and self.store.set_working(agent, False)
+                if done:
+                    self.tell_app()
+            gone = not alive(self.store.pid(agent))
+            call = None if gone else self.due(agent, again=not done)
+            # Copying takes a moment, and a call has none to lose.
+            bring = [] if call else self.to_bring(folder)
+            if call or bring or gone or time.monotonic() >= until:
+                if call:
+                    self.called(agent, call)
+                return {"expecting_your_reply": int(bool(call)), "bring": bring, "gone": gone}
+            await self.anything(LOOK)
+            done = False
+
+    def look(self, agent):
+        """One look of an agent that asks again and again, as the sessions of version 1 do."""
+        done = self.store.set_working(agent, False)
+        if done:
+            self.tell_app()
+        return self.counts(agent, again=not done)
+
+    async def anything(self, seconds):
+        """Returns when something new is in the chat, or after some seconds."""
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self.news.wait(), seconds)
 
     async def muse_command(self, command, params):
         """Runs one of the commands in muse.py for Muse."""
-        if not self.store.has_agent("muse"):
-            raise ToolError("Muse is not in the chat.")
-        self.store.mark_seen("muse")
-        self.refused = self.retry_at = 0
+        if not self.store.has_agent(MUSE):
+            raise Refused("Muse is not in the chat.")
+        self.store.mark_seen(MUSE)
+        turn = self.turns[MUSE]
+        turn.refused = turn.retry_at = 0
         if command == "chat.history":
+            # Only looking at the history, it has not come for what waits.
             limit = params.get("limit")
             return self.history(limit if type(limit) is int else 50)
-        # Only looking at the history, it has not come for what waits.
-        self.muse_at, self.muse_done = time.monotonic(), False
         if command == "chat.read":
-            if self.unread_from and time.monotonic() - self.unread_from[1] < 120:
-                # It was not over yet, so what counted as read still comes.
-                self.store.mark_read("muse", self.unread_from[0])
-                self.store.take_back(self.unread_from[2])
-            self.unread_from = None
-            return {"messages": self.take_new("muse")}
+            return {"messages": self.read(MUSE), "others": turn.others}
         if command == "chat.post":
-            self.unread_from = None
-            text, reply_to = params.get("text"), params.get("reply_to")
-            if not isinstance(text, str):
-                raise ToolError("text is missing.")
-            last = self.muse_post
-            if last and reply_to and last[:2] == (text, reply_to) and time.monotonic() - last[2] < 120:
-                return last[3]
-            result = self.answer("muse", text, reply_to)
-            self.muse_post = text, reply_to, time.monotonic(), result
-            self.muse_done = not result["waiting_for_you"] and not self.store.unanswered("muse")
-            return result
-        raise ToolError("This device has only chat.read, chat.post and chat.history.")
+            return self.answer(MUSE, params.get("text"), params.get("reply_to"), params.get("working"))
+        raise Refused("This device has only chat.read, chat.post and chat.history.")
+
+    async def pickle_command(self, command, params):
+        """Runs what Pickle asks through the relay: read, which may wait for a message, post, and waiting, which only
+        tells whether it is called."""
+        if command == "waiting":
+            self.pickle_checked = time.monotonic()
+            self.store.set_meta("pickle_checked", ago())
+            if not (call := self.due(PICKLE)):
+                return {"waiting": 0}
+            self.called(PICKLE, call)
+            return {"waiting": self.counts(PICKLE)["expecting_your_reply"]}
+        if command == "read":
+            wait = params.get("wait") or "0"
+            until = time.monotonic() + (min(int(wait), PICKLE_WAIT) if wait.isdecimal() else 0)
+            # Looking again means that it is done with what it took on, as with a session.
+            done = self.store.set_working(PICKLE, False)
+            while True:
+                self.store.mark_seen(PICKLE)
+                self.turns[PICKLE].read_at = time.monotonic()
+                if done:
+                    self.tell_app()
+                if self.counts(PICKLE, again=not done)["expecting_your_reply"]:
+                    return {"messages": self.read(PICKLE)}
+                if time.monotonic() >= until or self.stopping:
+                    return {"messages": []}
+                done = False
+                await self.anything(min(LOOK, until - time.monotonic()))
+        if command == "post":
+            try:
+                body = json.loads(params.get("body") or "")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict) or not isinstance(body.get("text"), str):
+                raise Refused('Send JSON: {"text": "...", "reply_to": 12}.')
+            return self.answer(PICKLE, body["text"], body.get("reply_to"), body.get("working"))
+        raise Refused("There is only waiting, read and post.")
+
+    # What is for an agent
 
     def mark_replies(self, agent, msgs):
         for msg in msgs:
             msg["expects_your_reply"] = wants(msg, agent)
-            if self.store.has_answered(agent, msg["id"]):
-                # It found this in the history and is done with it.
+            if self.store.has_answered(agent, msg["id"]) or is_for_anyone(msg) and self.store.taken_by(msg["id"], agent):
+                # It found this in the history and is done with it; or, said to everyone, it is another one's by now.
                 msg["expects_your_reply"] = False
                 continue
-            # What the owner gave to a Claude Code session is not Muse's work too.
-            if agent == "muse" and msg["sender"] == "owner" and not msg["names"]:
-                msg["expects_your_reply"] = self.is_left_to_muse(msg)
-            # An answer to the agent's own question: it wakes the agent, which acts on it and need not reply.
+            # What comes back on the agent's own request wakes it: a question, which it has to answer, or the answer, which
+            # it acts on and need not reply to.
             if not msg["expects_your_reply"] and agent in msg["answers"]:
+                msg["expects_your_reply" if asks(msg, agent) else "answers_you"] = True
+            # The owner answers its question, and waits for what comes of it.
+            if msg["expects_your_reply"] and msg["sender"] == "owner" and self.store.is_answer(msg, agent):
                 msg["answers_you"] = True
         return msgs
 
+    def new_for(self, agent):
+        """What is new and for this agent. The rest it can look up in the history: handed over, it would only fill its
+        memory, and what Muse and Pickle read leaves this Mac."""
+        return [m for m in self.mark_replies(agent, self.store.read_new(agent)) if wakes(m) or concerns(m, agent)]
+
     def left(self, agent, twice=False):
         """What the agent read over five minutes ago, or in a turn that is over, and never answered; with twice, what it
-        got once more since and nobody was told about. What it read may have been lost on the way, and Muse does not look
-        by itself."""
-        # A Mac that slept over it, say, still brings Muse what it read hours ago.
-        oldest = ago(days=1) if agent == "muse" else ago(minutes=30)
-        msgs = [m for m in self.store.unanswered(agent) if oldest <= m["read_at"] <= ago(minutes=5) and (m["times"] > 1) == twice]
-        return [m for m in self.mark_replies(agent, msgs) if wakes(m) and not (
-            twice and all(self.store.has_note(w, SILENT) for w in self.store.waiting_behind(agent, m)))]
+        got once more since and nobody was told about. What it read may have been lost on the way."""
+        msgs = [m for m in self.store.unanswered(agent) if m["read_at"] <= ago(minutes=5) and (m["times"] > 1) == twice
+                and not m["cleared"] and not (twice and m["told"])]
+        msgs = [m for m in self.mark_replies(agent, msgs) if wakes(m)]
+        # With the title in hand it may still wait for the picture, so it cannot go on yet.
+        if any(not m["expects_your_reply"] for m in msgs) and agent in self.store.waits_for():
+            msgs = [m for m in msgs if m["expects_your_reply"]]
+        return msgs
 
-    def is_left_to_muse(self, msg):
-        """Whether an owner message that names nobody is Muse's: the owner answers a question of Muse's with it, or no
-        other agent is there, or has taken it. It stays Muse's once Muse was called for it, also when a session joins
-        meanwhile."""
-        if msg["reply_to"]:
-            asked = self.store.message(msg["reply_to"])
-            return asked is not None and asked["sender"] == "muse"
-        if self.store.session_posted_after(msg["id"]) or msg["id"] <= self.store.number("read_by_removed"):
-            return False
-        return (self.woken is not None and self.woken["call"][0] == msg["id"]
-                or all(a["state"] == "away" and a["read_upto"] < msg["id"]
-                        for a in self.store.list_agents() if a["name"] != "muse"))
+    def open(self, agent):
+        """What still waits for the agent's answer."""
+        return [m for m in self.store.unanswered(agent) if not m["cleared"] and not m["told"]]
+
+    def unread_calls(self, agent):
+        return [m for m in self.mark_replies(agent, self.store.read_new(agent)) if wakes(m)]
 
     def inbox(self, agent):
         """New messages, and messages for this agent that it read but did not answer, which come once more."""
         again = self.left(agent)
-        if agent == "muse" and not self.link.at_work():
+        if self.turns[agent].came() and not self.is_busy(agent):
             # It looks without being called: told to by the owner, say, who waits for an answer. So all that is open comes.
-            again = [m for m in self.store.unanswered("muse") if ago(days=1) <= m["read_at"] <= ago(minutes=1)]
-            again = [m for m in self.mark_replies("muse", again) if wakes(m)]
+            again = [m for m in self.store.unanswered(agent) if m["read_at"] <= ago(minutes=1) and not m["cleared"]]
+            again = [m for m in self.mark_replies(agent, again) if wakes(m)]
         for msg in again:
             msg["again"] = True
-        return again, self.mark_replies(agent, self.store.read_new(agent))
+        return again, self.new_for(agent)
 
-    def counts(self, agent, again=True):
-        """Waiting agents ask several times a second, so each new message is judged once and remembered
-        until the agent reads (its cursor moves)."""
-        left = len(self.left(agent)) if again else 0
+    def score(self, agent):
+        """How many messages are new for an agent, and which of them wake it. Asked at each new message and every second, so
+        each is judged once and remembered until the agent reads (its cursor moves)."""
         cursor = self.store.cursor(agent)
         seen = self.scored.get(agent)
         if not seen or seen["cursor"] != cursor:
-            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": 0}
-        new = self.mark_replies(agent, self.store.read_new(agent, after=seen["upto"]))
-        if new:
-            seen["upto"] = new[-1]["id"]
-        seen["new"] += len(new)
-        seen["wake"] += sum(1 for m in new if wakes(m))
-        # Named in the count, it wakes the agent: a message to answer, or an answer to its question.
-        return {"new_messages": seen["new"] + left, "expecting_your_reply": seen["wake"] + left}
+            seen = self.scored[agent] = {"cursor": cursor, "upto": cursor, "new": 0, "wake": []}
+        for msg in self.mark_replies(agent, self.store.read_new(agent, after=seen["upto"])):
+            seen["upto"] = msg["id"]
+            seen["new"] += wakes(msg) or concerns(msg, agent)
+            if wakes(msg):
+                seen["wake"].append(msg)
+        # What was said to everyone calls nobody any more once somebody has it.
+        return seen["new"], [m for m in seen["wake"] if not (is_for_anyone(m) and self.store.taken_by(m["id"], agent))]
 
-    def muse_call(self):
-        """The message Muse should be woken for: the newest one for it, or one it read and left unanswered. None when
-        nothing waits."""
-        cursor = self.store.cursor("muse")
-        if self.calls["cursor"] != cursor:
-            self.calls = {"cursor": cursor, "upto": cursor, "muse": None, "anyone": None}
-        # Asked every second, so each message is judged once.
-        for msg in self.mark_replies("muse", self.store.read_new("muse", after=self.calls["upto"])):
-            self.calls["upto"] = msg["id"]
-            if msg["sender"] == "owner" and not msg["names"] and not msg["reply_to"]:
-                # Whose it is may still change: the session that is there now may turn out to be gone.
-                self.calls["anyone"] = msg
-            elif wakes(msg):
-                self.calls["muse"] = msg
-        call, anyone = self.calls["muse"], self.calls["anyone"]
-        if anyone and (not call or anyone["id"] > call["id"]) and self.is_left_to_muse(anyone):
-            call = anyone
-        if call:
-            return call["id"], "new"
-        again = self.left("muse")
-        return (again[-1]["id"], "again") if again else None
+    def counts(self, agent, again=True):
+        left = len(self.left(agent)) if again else 0
+        new, wake = self.score(agent)
+        return {"new_messages": new + left, "expecting_your_reply": len(wake) + left}
 
-    def muse_came(self):
-        return not self.woken or self.muse_at > self.woken["at"]
+    # When an agent is called
+
+    def call_for(self, name, again=True):
+        """The message that an agent should be called for: the newest one that wakes it, or one that it read and left
+        unanswered. None when nothing waits."""
+        if wake := self.score(name)[1]:
+            return wake[-1]["id"], "new"
+        left = self.left(name) if again else []
+        return (left[-1]["id"], "again") if left else None
+
+    def is_here(self, name):
+        """Whether an agent is at work on what it got in the chat, so that it needs no call."""
+        row, turn = self.store.row(name), self.turns[name]
+        if not row or not row["key_hash"]:
+            return False
+        if row["kind"] == MUSE:
+            return self.is_muse_here()
+        if row["kind"] == CODEX:
+            # Its log tells, also of a turn that the owner began there. What is called meanwhile waits for the end of that.
+            return self.codex.is_running(row)
+        # Between two looks of Pickle some seconds pass. After that it has gone, also without a word.
+        return row["kind"] == PICKLE and (row["seen"] or "") >= ago(seconds=40) or is_working(row) and not (
+            turn.rests_at and time.monotonic() - turn.rests_at > SOON)
 
     def is_muse_here(self):
-        """Whether Muse is in the chat, so it needs no call. This Mac follows the turns it starts; if it does not see
-        the end of one, or Muse came by itself, Muse's last command tells."""
-        now = time.monotonic()
-        if self.link.at_work() and self.woken:
+        """This Mac follows the turns of Muse that it starts; if it does not see the end of one, or Muse came by itself, its
+        last command tells."""
+        now, turn = time.monotonic(), self.turns[MUSE]
+        if self.link.at_work() and turn.woken:
             # At a long job it says nothing for a while; if it has not even read the chat, it is most likely stuck.
-            quiet = 10 if self.muse_done else TURN_SECONDS if self.muse_came() else 600
-            return now - max(self.muse_at, self.woken["at"]) < quiet
+            quiet = 10 if turn.done else TURN_SECONDS if turn.came() else 600
+            return now - max(turn.at, turn.woken["at"]) < quiet
         # Between two calls of one turn a few seconds pass; while Muse works on a request (a drawing, say), minutes.
         # Once it has answered all there was, its turn is as good as over.
-        return self.muse_at > self.muse_left_at and (
-            now - self.muse_at < (3 if self.muse_done else 10) or now - self.muse_at < 300 and self.store.is_answering("muse"))
+        return turn.at > turn.over_at and (
+            now - turn.at < (3 if turn.done else 10)
+            or now - turn.at < (RESUMED if turn.resumed else AT_WORK) and self.store.is_answering(MUSE))
 
-    def wake_due(self):
-        """The wake to send right now, or None. Each one costs Muse a turn, so one covers everything that comes until
-        Muse reads, none is sent while Muse is in the chat anyway, and one message gets three at most."""
-        now, last, came = time.monotonic(), self.woken, self.muse_came()
-        if self.is_muse_here():
-            return None
-        # Its turn ended before it read the chat; or, sent just before the connection was made anew (the Mac slept, say),
-        # the call most likely got lost.
-        lost = not came and last["tries"] == 1 and (
-            self.muse_left_at > last["at"]
-            or 60 < now - last["at"] and 0 < self.link.connected_since() - last["at"] < 90)
-        call = self.muse_call()
-        if not call:
-            return None
-        # The same message, though it may have been new then and is read and left unanswered now.
-        same = bool(last) and last["call"][0] == call[0]
-        if same and last["tries"] >= 3:
-            return None
-        if not lost and (not came or last and last["call"] == call):
-            # Whoever writes again calls again. For the same message the third call waits longer.
-            if now - last["at"] < (3600 if same and not came and last["tries"] > 1 else 600):
+    def is_busy(self, name):
+        """Whether an agent may still answer what it has read."""
+        return self.link.at_work() if name == MUSE else self.is_here(name)
+
+    def due(self, name, again=True):
+        """The call that should go out to an agent right now, or None. Each one costs it a turn, so one covers everything
+        that comes until it reads, none is sent while it is at work here anyway, and one message gets three at most."""
+        now, turn, kind = time.monotonic(), self.turns[name], self.store.kind(name)
+        last, came = turn.woken, turn.came()
+        if self.is_here(name):
+            # Only Claude Code hears something in the middle of its work, and only the owner may interrupt that.
+            own = [m for m in self.score(name)[1] if m["sender"] == "owner"] if kind == CLAUDE else []
+            if not own or last and last["call"][0] == own[-1]["id"]:
                 return None
-        return {"call": call, "at": now, "tries": last["tries"] + 1 if last and (same or not came) else 1}
+            return {"call": (own[-1]["id"], "new"), "at": now, "tries": 1}
+        call = self.call_for(name, again)
+        if not call or not last:
+            return {"call": call, "at": now, "tries": 1} if call else None
+        # The same message, though it may have been new then and is read and left unanswered now.
+        same = last["call"][0] == call[0]
+        # Its turn ended before it read the chat; or, sent just before the connection to Muse was made anew (the Mac slept,
+        # say), the call most likely got lost.
+        is_over = not came and turn.over_at > last["at"]
+        lost = not came and last["tries"] == 1 and (is_over or name == MUSE and (
+            60 < now - last["at"] and 0 < self.link.connected_since() - last["at"] < 90))
+        if turn.trouble:
+            # Tried again until it can work.
+            pause = SOON if last["tries"] == 1 else LATER
+        elif same and last["tries"] >= MOST_CALLS:
+            return None
+        elif lost or came and last["call"] != call:
+            pause = 0
+        else:
+            # Whoever writes again calls again. The third call for the same message waits longer, and so does another one for
+            # Codex while the first still stands in its queue.
+            pause = LATER if not came and (same and last["tries"] > 1 or kind == CODEX and not is_over) else SOON
+        if now - last["at"] < pause:
+            return None
+        return {"call": call, "at": now, "tries": last["tries"] + 1 if same or not came else 1}
 
-    def muse_stays_away(self):
-        """Muse cannot be woken, or was woken and does not come: out of usage, say. The owner and the agents must know."""
-        return self.refused >= 3 or (
-            not self.muse_came() and not self.is_muse_here() and time.monotonic() - self.woken["at"] > 180)
-
-    def muse_left(self, said):
-        """Muse's turn is over. Whoever asked sees only this chat, so if Muse posted nothing here, what it wrote in its
-        side chat is its answer. If it wrote nothing at all, what it read calls it once more."""
-        if not self.woken:
+    async def call(self, name, ring):
+        """Calls an agent if something waits for it. ring makes the call and returns whether it got through."""
+        turn = self.turns[name]
+        if time.monotonic() < turn.retry_at or not (woken := self.due(name)):
             return
-        self.unread_from = None
-        came, posted = self.muse_came(), self.muse_post and self.muse_post[2] > self.woken["at"]
-        if said and not came:
+        # Noted first: pairing or connecting anew meanwhile clears it, and the call then goes out again.
+        before, turn.woken, turn.done = turn.woken, woken, False
+        if await ring():
+            turn.refused = 0
+            if turn.woken is woken:
+                self.called(name, woken)
+            return
+        if turn.woken is woken:
+            turn.woken = before
+        turn.retry_at = time.monotonic() + min(30 * 2 ** turn.refused, 600)
+        turn.refused += 1
+
+    async def call_all(self):
+        """Calls those that do not ask by themselves. A Claude Code holds the line for its call, and Pickle's script asks."""
+        if self.store.has_agent(MUSE) and self.link.is_connected():
+            await self.call(MUSE, lambda: self.link.wake(lambda said: self.turn_over(MUSE, said)))
+        sessions = [r for r in self.store.rows() if r["kind"] == CODEX and r["key_hash"]]
+        if moved := self.codex.look(sessions):
+            for name in moved:
+                self.store.mark_seen(name)
+            self.tell_app()
+        for row in sessions:
+            # What the owner has stopped goes on only once they write there again.
+            if codex.is_open(row) and not self.codex.is_paused(row):
+                await self.call(row["name"], functools.partial(self.codex.wake, row))
+
+    def stays_away(self, name):
+        """Whether an agent cannot be called, or was called and does not come. The owner and the others must know."""
+        turn = self.turns[name]
+        if turn.refused >= 3 or turn.trouble:
+            return True
+        patience = PICKLE_CHECKS if name == PICKLE else COMES_WITHIN
+        if turn.came() or time.monotonic() - turn.woken["at"] < patience or self.is_here(name):
+            return False
+        # A session may be at work on something else, which its log shows.
+        return (self.last_sign(name) or "") < ago(seconds=patience)
+
+    def comes(self, row, is_heard):
+        """Whether an agent comes when it is called. is_heard: it gave a sign of life within two minutes, as a session that
+        waits does."""
+        if row["kind"] == MUSE:
+            can = self.is_muse_reachable()
+        elif row["kind"] == PICKLE:
+            # Its script still asks, or it is here just now without one.
+            can = self.pickle.is_reachable() and time.monotonic() - self.pickle_checked < PICKLE_CHECKS or self.is_here(PICKLE)
+        elif row["kind"] == CODEX:
+            can = not self.codex.is_paused(row)
+        else:
+            can = is_heard
+        return can and not self.stays_away(row["name"])
+
+    def why_away(self, row, state):
+        """What keeps an agent from coming, or what the owner has to do for it; None if nothing."""
+        name, kind = row["name"], row["kind"]
+        if kind == MUSE and not self.link.is_paired():
+            return NO_MUSE
+        if kind == MUSE and not self.is_muse_reachable():
+            return MUSE_ASLEEP if self.link.is_asleep() else MUSE_OFFLINE
+        if kind == PICKLE and (problem := self.pickle.problem()):
+            return problem
+        if kind == PICKLE and not row["seen"]:
+            return NOT_YET
+        if state != "away" or not row["key_hash"] or not runs(row):
+            return None
+        if kind == CODEX and self.codex.is_paused(row):
+            return PAUSED
+        return self.turns[name].trouble or (DOES_NOT_COME[kind] if kind == PICKLE or self.stays_away(name) else None)
+
+    # When its turn is over
+
+    def session_over(self, name, said="", called=False, busy=False, stopped=False, error=None):
+        """How a turn of a session ended: a Claude Code tells with a hook, and of a Codex its log does."""
+        self.turn_over(name, said, called, busy, stopped, error and (USED_UP if error in NO_MORE else FAILED))
+
+    def turn_over(self, name, said="", called=True, busy=False, stopped=False, trouble=None):
+        """An agent's turn is over. Whoever asked sees only this chat, so if it posted nothing here, what it said last where it
+        works is its answer. If it said nothing at all, what it read calls it once more. called: the call of this app began
+        the turn; else what it said may be for the owner in its own window. busy: something of its own goes on in the
+        background, and it comes back by itself. stopped: the owner stopped it there. trouble: why the turn failed."""
+        turn = self.turns[name]
+        if name == MUSE and not turn.woken:
+            return
+        turn.asked_at = None
+        if busy and self.open(name):
+            # Not for ever: what runs may be a server that never ends.
+            turn.rests_at = time.monotonic()
+            self.store.still_at_it(name)
+            self.tell_app()
+            return
+        came, was_at_it = turn.came(), bool(self.store.row(name)["working"])
+        said = said.strip() if called and turn.woken and not trouble else ""
+        turn.rests_at, turn.unread_from = None, None
+        if said and not came and turn.at < turn.woken["at"]:
             # It could not read the chat, and says why: that is for all who wait.
-            self.unread_from = self.store.cursor("muse"), time.monotonic(), None
-            self.take_new("muse")
-            self.muse_at = time.monotonic()
-        self.muse_left_at = time.monotonic()
-        if said or came:
-            self.store.end_turn("muse")
-        asked = self.left("muse") + self.left("muse", twice=True)
-        if said and not posted and asked:
+            cursor = self.store.cursor(name)
+            self.take_new(name)
+            turn.unread_from = cursor, time.monotonic(), None
+            turn.read_at = turn.at = time.monotonic()
+        turn.over_at = time.monotonic()
+        if name != MUSE or said or came:
+            self.store.end_turn(name)
+        if stopped:
+            # Whoever stops it does not want that work any more, and nothing else right now. The others that wait hear of it.
+            if was_at_it:
+                self.note(name, self.open(name), HALTED.format(title(name)), over=True, but="owner")
+                self.store.drop(name)
+            if call := self.call_for(name):
+                self.called(name, {"call": call, "at": time.monotonic(), "tries": 1})
+                turn.read_at = time.monotonic()
+        asked = self.left(name) + self.left(name, twice=True)
+        if said and asked and turn.took_at >= turn.woken["at"] > turn.posted_at:
             one = len({m["sender"] for m in asked}) == 1
-            msg = self.post("muse", said[:20000], max(m["id"] for m in asked) if one else None)
-            if self.unread_from:
-                self.unread_from = *self.unread_from[:2], msg["id"]
-        self.broadcast({"agents": self.agents()})
+            msg = self.post(name, said[:20000], max(m["id"] for m in asked) if one else None)
+            if turn.unread_from:
+                turn.unread_from = *turn.unread_from[:2], msg["id"]
+        if turn.trouble and not trouble:
+            # It can work again, so what waits calls it at once.
+            turn.woken = None
+        turn.trouble = trouble
+        self.tell_app()
+        self.stir()
+
+    def window_asks(self, name):
+        """The window of a session asks the owner for a yes."""
+        self.turns[name].asked_at = ago()
+        self.tell_app()
+
+    def asked_at(self, row):
+        """When the window of a session asked the owner for a yes, if nothing seems to have come of that yet."""
+        if row["kind"] == CODEX:
+            return self.codex.asked_at(row)
+        at = self.turns[row["name"]].asked_at
+        # Its log goes on once it has the yes, or at the end of what it runs then.
+        return at if at and (self.last_sign(row["name"]) or "") <= later(at, seconds=3) else None
 
     def tell_who_waits(self):
-        """Nobody waits in vain: a line in the chat says that Muse read a message twice without a word or cannot come, or
-        that a session has left. Who writes to them after that hears so at once."""
-        if not self.link.at_work():
-            silent = self.left("muse", twice=True)
-            if self.woken and self.woken["tries"] >= 3 and self.muse_came():
+        """Nobody waits in vain: a line in the chat says that an agent read a message twice without a word, cannot come or
+        has left. Who writes to it after that hears so at once."""
+        agents = {a["name"]: a for a in self.store.list_agents()}
+        idle = {name for name, a in agents.items() if a["state"] != "away" and not self.is_busy(name)}
+        silent = {name: self.left(name, twice=True) for name in self.store.overdue() if name in idle}
+        for name in idle:
+            turn = self.turns[name]
+            if turn.woken and turn.woken["tries"] >= MOST_CALLS and turn.came():
                 # It is not called for this again.
-                silent += [m for m in self.left("muse") if m["id"] == self.woken["call"][0]]
-            self.note("muse", silent, SILENT)
-        away = self.store.has_agent("muse") and not self.can_muse_come()
-        if away:
-            self.note("muse", self.left("muse") + ([] if self.told else self.unread_calls()), NOT_COMING)
-        self.told = away
+                silent[name] = silent.get(name, []) + [m for m in self.left(name) if m["id"] == turn.woken["call"][0]]
+        for name, msgs in silent.items():
+            self.note(name, msgs, SILENT.format(title(name)), over=True)
+            self.note(name, [m for m in self.store.unanswered(name) if m["cleared"] and not m["told"] and m["read_at"] <= ago(minutes=5)],
+                      CLEARED.format(title(name)), over=True)
         gone = self.store.deserted()
         for name in sorted({m["agent"] for m in gone}):
-            self.note(name, [m for m in gone if m["agent"] == name], GONE.format(name))
-        for msg in gone:
-            self.store.mark_told(msg["agent"], msg["id"])
+            text = GONE if agents[name]["left"] else NOT_COMING
+            self.note(name, [m for m in gone if m["agent"] == name], text.format(title(name)), over=True)
 
-    def unread_calls(self):
-        return [m for m in self.mark_replies("muse", self.store.read_new("muse")) if wakes(m)]
-
-    def note(self, agent, msgs, text):
-        """One line for each who waits for what the agent makes of these messages, at the last thing it asked for."""
+    def note(self, agent, msgs, text, over=False, but=None):
+        """One line for each who waits for what the agent makes of these messages, at the last thing it asked for; over:
+        nothing more is said about these; but: who knows it already."""
         def is_over(w):
-            # Muse asked back on work this agent wanted; with the agent gone, nobody waits for that.
-            before = w["sender"] == "muse" and self.store.before(w)
-            return bool(before) and before["sender"] == agent
+            # Asked back on work that this agent wanted: with the agent gone, nobody waits for that.
+            before = w["sender"] != "owner" and self.store.before(w)
+            return bool(before) and before["sender"] == agent and asks(before, w["sender"])
 
-        waiting = sorted((w for m in msgs for w in self.store.waiting_behind(agent, m) if not is_over(w)), key=lambda w: w["id"])
+        waiting = sorted((w for m in msgs for w in self.store.waiting_behind(agent, m) if w["sender"] != but and not is_over(w)),
+                         key=lambda w: w["id"])
         for msg in {w["sender"]: w for w in waiting}.values():
             if not self.store.has_note(msg, text):
                 self.post(HUB, text, msg["id"])
+        if over:
+            for msg in msgs:
+                self.store.mark_told(agent, msg["id"])
 
     def keep_muse_in_chat(self):
         """Muse is in the chat from the moment this Mac is paired with it."""
         paired, self.paired = self.paired, self.link.is_paired()
-        if not self.paired or paired and self.store.has_agent("muse"):
+        if not self.paired or paired and self.store.has_agent(MUSE):
             return
         # A fresh start: what did not get through before the pairing says nothing about now.
-        self.woken, self.refused, self.retry_at, self.told = None, 0, 0, False
-        if self.store.has_agent("muse"):
+        self.turns[MUSE] = Turn()
+        self.called(MUSE, None)
+        if self.store.has_agent(MUSE):
             # Back after a while, it skips what is long over.
-            self.store.start_fresh("muse")
+            self.store.start_fresh(MUSE)
         else:
-            self.store.add_agent("muse")
-            self.store.set_aliases("muse", list(MUSE_NAMES))
-        self.broadcast({"agents": self.agents()})
+            self.store.add_agent(MUSE)
+            self.store.set_aliases(MUSE, NICKNAMES[MUSE])
+        self.tell_app()
 
     def is_muse_reachable(self):
         """A dropped connection comes back within seconds, so only a longer break counts."""
@@ -437,319 +794,451 @@ class Hub:
             self.linked_at = time.monotonic()
         return self.link.is_paired() and time.monotonic() - self.linked_at <= 60
 
-    def can_muse_come(self):
-        return self.is_muse_reachable() and not self.muse_stays_away()
-
-    async def keep_muse(self):
-        looked = ready_at = 0
+    async def keep_calling(self, by_app=True):
+        """Calls whoever something waits for, and tells who cannot come. Only the app's hub connects to Muse, once it holds
+        the port: a pairing allows one connection."""
+        if by_app and self.link.is_paired():
+            await asyncio.to_thread(load_gadget)
+        # What passed while the app was closed counts as little as a sleep of the Mac.
+        looked, awake, noted = float(self.store.meta("alive_at") or time.time()), 0, 0
+        ready_at = time.time() + SETTLING
         while not self.stopping:
             now = time.time()
-            if now - looked > 30:
-                # Started just now, or the Mac slept: until the sessions have called again, they look gone.
+            # This clock stands still while the Mac sleeps.
+            slept = now - looked - (time.monotonic() - awake if awake else 0)
+            looked, awake = now, time.monotonic()
+            if slept > 30:
+                self.store.slept(slept)
+                # Until the sessions have called again, they look gone.
                 ready_at = now + SETTLING
-            looked = now
+            if now - noted > 30:
+                self.store.set_meta("alive_at", str(now))
+                noted = now
             try:
-                self.link.keep_connected()
+                if by_app:
+                    self.link.keep_connected()
                 self.keep_muse_in_chat()
                 self.is_muse_reachable()  # notes when it last was
+                await self.call_all()
                 if now >= ready_at:
-                    await self.call_muse()
                     self.tell_who_waits()
             except Exception:
-                logging.getLogger("agent_chat").exception("Waking Muse failed")
-                self.retry_at = time.monotonic() + 30
-            await asyncio.sleep(1)
-
-    async def call_muse(self):
-        """Wakes Muse if something waits for it."""
-        if not self.link.is_connected() or time.monotonic() < self.retry_at or not (woken := self.wake_due()):
-            return
-        # Noted first: pairing or connecting anew meanwhile clears it, and the call then goes out again.
-        before, self.woken, self.muse_done = self.woken, woken, False
-        if await self.link.wake(self.muse_left):
-            self.refused = 0
-            return
-        if self.woken is woken:
-            self.woken = before
-        self.retry_at = time.monotonic() + min(30 * 2 ** self.refused, 600)
-        self.refused += 1
+                logging.getLogger("agent_chat").exception("Calling the agents failed")
+                await asyncio.sleep(5)
+            await self.anything(1)
 
     def broadcast(self, event):
         for queue in self.queues:
             queue.put_nowait(event)
 
+    def state(self):
+        """What the app shows beside the messages: who is in the chat, and which questions wait for the owner."""
+        asked = [msg for id in self.store.open_questions() if (msg := self.store.message(id))]
+        nicknames = {nick: meant | {"who": sorted(meant["who"])} for nick, meant in self.store.nicknames().items()}
+        return {"agents": self.agents(), "questions": self.for_app(asked), "nicknames": nicknames}
+
+    def tell_app(self):
+        """Brings the app up to date with the agents, if anything changed."""
+        if self.queues and (state := self.state()) != self.told_app:
+            self.told_app = state
+            self.broadcast(state)
+
+    def for_app(self, msgs):
+        found = self.store.pictures(msgs[0]["id"], msgs[-1]["id"]) if msgs else {}
+        def asks(m):
+            return any(wants(m, name) for name in m["names"]) if m["names"] else m["sender"] == "owner" and not m.get("thanks")
+        # about: the message it goes back to, also where its sender did not say so. asks: it wants something of an agent.
+        return [pick(m, FOR_APP) | {"about": (self.store.before(m) or {"id": None})["id"], "asks": asks(m), "pictures": found.get(m["id"], [])}
+                for m in msgs]
+
+    def wall(self, limit, before):
+        """The pictures of the chat, each with what was asked for, or else what came with it."""
+        found = []
+        for picture in self.store.all_pictures(limit, before):
+            asked = self.store.before(picture)
+            # Muse draws what the owner asked for. A session tells the owner itself what it shows.
+            if asked and asked["sender"] == "owner" and picture["sender"] != MUSE:
+                asked = None
+            found.append(pick(picture, FOR_WALL) | {"asked": (asked or picture)["text"][:300]})
+        return found
+
+    def stir(self):
+        """Something new is in the chat: whoever waits for that looks."""
+        news, self.news = self.news, asyncio.Event()
+        news.set()
+
     def stop_waiting(self):
         """Ends the app's live streams and agents' waits, so the hub stops at once instead of cutting them off."""
         self.stopping = True
         self.broadcast(None)
+        self.stir()
 
-    def post(self, sender, text, reply_to=None):
-        msg = self.store.add_message(sender, text, reply_to)
+    def post(self, sender, text, reply_to=None, progress=False):
+        msg = self.store.add_message(sender, text, reply_to, progress)
         if sender not in ("owner", HUB):
-            # A post such as "on it" does not end working: the agent is still busy until it polls again.
             self.store.mark_seen(sender)
-        self.broadcast({"message": pick(msg, FOR_APP), "agents": self.agents()})
+            turn = self.turns[sender]
+            turn.at = time.monotonic()
+            if not progress:
+                turn.posted_at = turn.at
+        if self.queues:
+            self.told_app = self.state()
+            self.broadcast({"message": self.for_app([msg])[0], **self.told_app})
+        self.stir()
         return msg
+
+    def owner_says(self, text, reply_to=None, once=None):
+        """Posts what the owner wrote. once: a number of the page's own for it."""
+        if once and once in self.said:
+            return self.store.message(self.said[once])
+        msg = self.post("owner", text, reply_to)
+        self.said = dict([*self.said.items(), (once, msg["id"])][-20:])
+        return msg
+
+    def clear(self):
+        """Deletes the whole history, with the copies of its pictures. An agent that waits for an answer to what another has
+        not even read has to ask again."""
+        unread = {a["name"]: [m for m in self.unread_calls(a["name"]) if m["sender"] not in ("owner", HUB)] for a in self.store.list_agents()}
+        self.store.clear([m["id"] for msgs in unread.values() for m in msgs])
+        self.told_app, self.looked_for = None, {}
+        for turn in self.turns.values():
+            turn.unread_from = turn.taken = turn.post = None
+            turn.got = []
+        shutil.rmtree(self.home / "pictures", ignore_errors=True)
+        self.broadcast({"cleared": True})
+        for name, msgs in unread.items():
+            self.note(name, msgs, CLEARED.format(title(name)))
+
+    def give_back(self, agent):
+        """What the agent just took got lost on the way, so it is there for its next look."""
+        turn = self.turns[agent]
+        if turn.taken:
+            self.store.give_back(agent, *turn.taken)
+            turn.taken = None
+            self.scored.pop(agent, None)
+            self.tell_app()
+
+    # What the owner set in the app
+
+    def settings(self):
+        return json.loads(self.store.meta("settings") or "{}")
+
+    def change_settings(self, **changes):
+        self.store.set_meta("settings", json.dumps(self.settings() | changes))
+
+    # Pictures
+
+    def wanted(self, place):
+        """The pictures in this place that nobody has copied yet. Each is asked for twice at most, in case the file came late."""
+        now, wanted = time.monotonic(), []
+        for row in self.store.missing_pictures(place):
+            times, at = self.looked_for.get((row["id"], row["n"]), (0, 0))
+            if times < 2 and (not times or now - at > SECOND_LOOK):
+                self.looked_for[row["id"], row["n"]] = times + 1, now
+                wanted.append(row)
+                if len(wanted) == BATCH:
+                    break
+        return wanted
+
+    def to_bring(self, folder):
+        """The pictures that a session at work in this folder should copy. Where anybody may read, the hub does it itself."""
+        place = pictures.place(folder)
+        return self.wanted(place) if place else []
+
+    def picture_found(self, id, n, found):
+        """Takes what came out about a picture, and shows it in the app."""
+        if not found and self.looked_for.get((id, n), (2, 0))[0] < 2:
+            return
+        self.store.set_picture(id, n, found)
+        if self.queues:
+            self.broadcast({"pictures": {"id": id, "pictures": self.store.pictures(id, id).get(id, [])}})
+
+    def picture_brought(self, id, n, found=None):
+        """A session has copied a picture, or did not find it."""
+        if (id, n) not in self.looked_for:
+            raise Refused("Nobody asked for this picture.")
+        if found:
+            found = {key: found[key] for key in ("copy", "small", "width", "height")}
+            if not all(pictures.COPY.fullmatch(str(found[key])) and (self.home / "pictures" / found[key]).exists() for key in ("copy", "small")):
+                raise Refused("There is no such copy.")
+            if not all(type(found[key]) is int and found[key] > 0 for key in ("width", "height")):
+                raise Refused("The size is missing.")
+        self.picture_found(id, n, found)
+
+    async def copy_picture(self, id, n, path, asked=False):
+        """Copies a picture here; asked: because the owner wants to see it, so that the picture stays open if it fails."""
+        try:
+            found = await asyncio.to_thread(pictures.keep, self.home / "pictures", path)
+        except (OSError, subprocess.SubprocessError):
+            logging.getLogger("agent_chat").exception("Copying a picture failed")
+            found = None
+        if found or not asked:
+            self.picture_found(id, n, found)
+        return found
+
+    async def keep_pictures(self):
+        """Copies the pictures that anybody may read. Those on other disks and in the owner's own folders the sessions that
+        work there bring, or the owner asks for them: macOS wants a yes before the app looks there."""
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(pictures.tidy, self.home / "pictures", self.store.copies(), PICTURE_BYTES)
+        while not self.stopping:
+            # An old chat has hundreds of them, so one batch follows the other.
+            while rows := self.wanted(""):
+                for row in rows:
+                    await self.copy_picture(**row)
+            await self.anything(LOOK * 6)
+
+    def keep_pickle_in_chat(self):
+        """Pickle is in the chat while it has a relay."""
+        if self.pickle.is_set_up() == self.store.has_agent(PICKLE):
+            return
+        if self.pickle.is_set_up():
+            self.store.add_agent(PICKLE)
+            self.store.set_aliases(PICKLE, NICKNAMES[PICKLE])
+        else:
+            self.dismiss(PICKLE)
+
+    async def connect_pickle(self, token):
+        await self.pickle.set_up(token)
+        self.pickle_checked = float("-inf")
+        self.store.set_meta("pickle_checked", "")
+        self.keep_pickle_in_chat()
+        self.tell_app()
+
+    async def disconnect_pickle(self):
+        await self.pickle.forget()
+        self.keep_pickle_in_chat()
+        self.tell_app()
 
     async def disconnect_muse(self):
         await self.link.forget()
-        # The owner knows; the agents that wait for Muse do not.
-        waiting = self.store.unanswered("muse") + self.unread_calls()
-        self.note("muse", [m for m in waiting if m["sender"] != "owner"], GONE.format("muse"))
-        self.store.remove_agent("muse")
-        self.woken, self.refused, self.unread_from = None, 0, None
-        self.broadcast({"agents": self.agents()})
+        self.dismiss(MUSE)
+        self.tell_app()
+
+    def dismiss(self, name):
+        """The owner has ended the connection to Muse or Pickle. They know; the agents that wait for it do not."""
+        waiting = self.store.unanswered(name) + self.unread_calls(name)
+        self.note(name, waiting, GONE.format(title(name)), but="owner")
+        self.store.remove_agent(name)
+        self.scored.pop(name, None)
+        self.turns[name] = Turn()
+        self.called(name, None)
+
+    def pickle_state(self):
+        """How far the connection is, for the app."""
+        came, set_up = bool((self.store.row(PICKLE) or {}).get("seen")), self.pickle.is_set_up()
+        # A relay set up by hand does not say Pickle's key here.
+        return {"set_up": set_up, "connected": self.pickle.line is not None, "came": came,
+                "invites": set_up and "pickle_key" in self.pickle.relay()}
+
+    def last_sign(self, name):
+        """When a session last did anything. Claude Code and Codex write down all that a session does, and add nothing while it
+        waits for the owner's yes in its own window. None if there is no such log."""
+        looked, at = self.signs.get(name, (float("-inf"), None))
+        if time.monotonic() - looked > 10:
+            at, row = None, self.store.row(name)
+            with contextlib.suppress(OSError):
+                if row and row["kind"] == CODEX:
+                    at = self.codex.last_sign(row)
+                elif row and row["session"]:
+                    logs = list(LOGS.expanduser().glob(f"*/{row['session']}.jsonl"))
+                    # Its helpers write down theirs beside it.
+                    signs = [file.stat().st_mtime for log in logs for file in (log, *log.with_suffix("").glob("subagents/**/*.jsonl"))]
+                    at = datetime.fromtimestamp(max(signs), UTC).isoformat(timespec="seconds") if signs else None
+            self.signs[name] = time.monotonic(), at
+        return at
 
     def agents(self):
-        agents, owed = self.store.list_agents(), self.store.owed_to_owner()
+        """What the page shows of the agents, the same for all."""
+        # While its turn goes on, an agent may still be at what its last answer seems to cover.
+        owed = {is_at_it: self.store.owed_to_owner(covered=is_at_it) for is_at_it in (True, False)}
+        waits, rows = self.store.waits_for(), {r["name"]: r for r in self.store.rows()}
+        agents = self.store.list_agents()
         for agent in agents:
-            agent["owes"] = owed.get(agent["name"], [])
-            if agent["name"] != "muse":
-                continue
-            agent["paired"], agent["wakes"] = self.link.is_paired(), self.can_muse_come()
+            name, row = agent["name"], rows[agent["name"]]
+            task = self.store.message(agent["task"]) if (agent["task"] or 0) > self.store.number("cleared_after") else None
+            agent["task"] = pick(task, ("id", "sender")) | {"text": task["text"][:300]} if task else None
+            if agent["state"] == "working" and not self.is_here(name):
+                # Its turn is over, though it did not say so.
+                agent["state"] = self.store.state(row | {"working": None})
+            agent["owes"], agent["waits_for"] = owed[agent["state"] == "working"].get(name, []), waits.get(name, [])
+            if agent["state"] == "working" and agent["kind"] not in GUESTS:
+                agent["heard"], agent["asked"] = self.last_sign(name), self.asked_at(row)
+            if note := self.why_away(row, agent["state"]):
+                agent["note"] = note
             # The message that calls it now, if one waits for it.
-            agent["waits"] = (self.muse_call() or (None,))[0]
-            if not agent["paired"]:
-                agent["note"] = "Muse is not connected. Connect it in How to Use"
-            elif not self.is_muse_reachable():
-                agent["note"] = ("Muse is asleep. Open the Muse app once" if self.link.is_asleep()
-                                 else "No connection to Muse. Check the internet, then open the Muse app")
-            # The hub wakes Muse, so it hears whoever writes to it, wherever it is. It stops once it has answered and
-            # says no goodbye, so it is not shown working after that.
-            if not agent["wakes"]:
-                agent["state"] = "away"
-            elif agent["state"] != "working" or not self.is_muse_here():
-                agent["state"] = "listening"
+            agent["waits"] = (self.call_for(name) or (None,))[0]
+            if name == MUSE:
+                agent["paired"] = self.link.is_paired()
         return agents
+
+    def read(self, agent):
+        """What waits for an agent that has come."""
+        turn = self.turns[agent]
+        if turn.unread_from and time.monotonic() - turn.unread_from[1] < 120:
+            # It was not over yet, so what counted as read still comes, and what it had said is no answer.
+            self.store.mark_read(agent, turn.unread_from[0])
+            self.store.take_back(turn.unread_from[2])
+        # The same words after something new are another answer.
+        turn.unread_from = turn.post = turn.rests_at = None
+        msgs = self.take_new(agent)
+        turn.read_at = turn.at = time.monotonic()
+        turn.done = False
+        return msgs
 
     def take_new(self, agent):
         """The agent's new messages, which are then read."""
-        again, new = self.inbox(agent)
-        msgs = again + new
+        turn, (again, new) = self.turns[agent], self.inbox(agent)
+        msgs, cursor = again + new, self.store.cursor(agent)
+        turn.others, turn.back = len(self.store.read_new(agent)) - len(new), min(self.store.count_after(cursor), 200)
         self.store.mark_read(agent)
-        # What somebody waits for comes once more if the agent posts nothing after it. What the owner says to all sessions
-        # counts only while no other one is there to answer it.
-        others = {a["name"] for a in self.store.list_agents() if a["state"] != "away"} - {agent, "muse"}
-        self.store.hand_over(agent, [m["id"] for m in msgs if wakes(m) and (
-            agent == "muse" or agent in (*m["names"], *m["answers"], *m["to"]) or not others)
-            and self.store.waiting_behind(agent, m)])
+        # What somebody waits for comes once more if the agent posts nothing after it. What the owner says to everyone counts only
+        # while no other one is there to answer it. What comes again already counted: not handed over once more, it would come
+        # at every look.
+        others = {a["name"] for a in self.store.list_agents() if a["state"] != "away"} - {agent}
+        due = [m["id"] for m in msgs if wakes(m) and (m.get("again") or not others or not is_for_anyone(m)) and self.store.owed(agent, m)]
+        if due:
+            self.store.hand_over(agent, due)
+        tasks = []
+        for msg in msgs:
+            if msg.get("answers_you"):
+                # It goes on with what its question was about.
+                asked = self.store.message(msg["reply_to"])
+                tasks.append(asked and asked["sender"] == agent and self.store.before(asked))
+            elif msg["expects_your_reply"]:
+                tasks.append(msg)
+            if others and msg["sender"] == "owner" and msg["to"] in ([], ["all"]):
+                msg["also_for"] = sorted(others)
+        if tasks := [*filter(None, tasks)]:
+            self.store.set_task(agent, ([m for m in tasks if m["sender"] == "owner"] or tasks)[-1]["id"])
+        turn.taken = cursor, due
+        turn.got = list(dict.fromkeys([*turn.got, *(m["id"] for m in msgs if m["expects_your_reply"])]))
         # Shows the owner at once that the agent got the request and is on it; the app also shows who read what.
         if any(wakes(m) for m in msgs):
+            turn.took_at = time.monotonic()
             self.store.set_working(agent, True)
-        self.broadcast({"agents": self.agents()})
+        self.tell_app()
         recent = ago(days=1)
-        # After a long absence only the latest messages come, and those that are for this agent; the history has the rest.
-        kept = cut(msgs, MUSE_LIMIT if agent == "muse" else INBOX_LIMIT,
-                   lambda m: agent in m["names"] or m["at"] >= recent and wakes(m))
+        # After a long absence only the latest messages come, and those that name this agent; the history has the rest.
+        kept = cut(msgs, INBOX_LIMIT, lambda m: agent in m["names"] or m["at"] >= recent and wakes(m))
         if len(kept) < len(msgs):
-            history = "call chat.history" if agent == "muse" else "run agent-chat history"
+            where = {MUSE: "; chat.history shows them", PICKLE: ""}.get(agent, "; agent-chat history shows them")
             kept.insert(0, {"id": 0, "sender": HUB, "at": kept[0]["at"], "reply_to": None, "expects_your_reply": False,
-                            "text": f"{len(msgs) - len(kept)} older messages were skipped; {history} to see them."})
-        return [pick(m, FOR_AGENTS) for m in kept]
+                            "text": f"{len(msgs) - len(kept)} older messages are left out here{where}."})
+        return [for_agent(m) for m in kept]
 
     def history(self, limit):
         msgs = self.store.read_messages(min(max(limit, 1), 200))
-        return {"agents": [pick(a, ("name", "aliases", "state", "note")) for a in self.agents()],
-                "messages": [pick(m, FOR_AGENTS) for m in cut(msgs, len(msgs))]}
+        # On the page the owner need not write whom an answer is for, so the text alone would not say it.
+        return {"agents": [pick(a, ("name", "kind", "aliases", "state", "note")) for a in self.agents()],
+                "messages": [for_agent(m) | ({"to": m["to"]} if m["to"] else {}) for m in cut(msgs, len(msgs))]}
 
-    def answer(self, agent, text, reply_to):
-        """Posts what an agent wrote and tells it what it should know: what came meanwhile, and who did not hear it."""
-        text = text.strip()
+    def meant(self, agent, text):
+        """The message that an agent answers without saying so: the only one that it has read and not answered."""
+        open = {m["id"] for m in self.open(agent)}
+        got = [m for m in map(self.store.message, self.turns[agent].got) if m and (m["id"] in open or is_for_anyone(m) and not (
+            self.store.has_answered(agent, m["id"]) or self.store.taken_by(m["id"], agent)))]
+        if len(got) != 1 or asks_owner(text) or self.store.addressed(text, agent) - {agent, got[0]["sender"]}:
+            return None
+        return got[0]
+
+    def hold_back(self, agent, asked, progress):
+        """What an agent has to read before it posts, because its post may be out of date: what the owner, or the one it
+        answers, has written to it since; or that somebody else has answered what the owner said to everyone. Else None."""
+        turn, heard = self.turns[agent], {"owner", (asked or {"sender": "owner"})["sender"]}
+        if any(wakes(m) and m["sender"] in heard and m["id"] > (asked or {"id": 0})["id"] for m in self.new_for(agent)):
+            return {"posted": False, "messages": self.read(agent), "note": HELD}
+        first = asked and not progress and is_for_anyone(asked) and self.store.first_answer(asked["id"], agent)
+        if first and first["id"] not in turn.shown:
+            turn.shown.add(first["id"])
+            return {"posted": False, "messages": [for_agent(first | {"expects_your_reply": False})], "note": ANSWERED.format(title(first["sender"]))}
+        return None
+
+    def answer(self, agent, text, reply_to=None, working=False):
+        """Posts what an agent wrote and tells it what it should know: what came meanwhile, and who did not hear it. working:
+        it only says that it has started."""
+        text = text.strip() if isinstance(text, str) else ""
         if not text or len(text) > 20000:
-            raise ToolError("Text must be 1-20000 characters.")
+            raise Refused("Text must be 1-20000 characters.")
+        turn, wrong, reply_to = self.turns[agent], reply_to, as_id(reply_to)
+        # If it has begun and asks something with that, somebody has to hear the question.
+        progress = working is True and not ends_with_question(text)
+        sent = text, reply_to, progress
+        if turn.post and turn.post[0] == sent and time.monotonic() - turn.post[1] < SENT_AGAIN and "not_listening" not in turn.post[2]:
+            # Sent again after the connection broke on the way back; or on purpose, to somebody who was not there the first time.
+            return turn.post[2]
         # An id that is not in the chat counts as none, so the answer still finds its asker.
-        reply_to = reply_to if type(reply_to) is int and 0 < reply_to < 2 ** 63 else 0
-        if (own := self.store.message(reply_to)) and own["sender"] == agent:
+        asked = self.store.message(reply_to) or (None if wrong else self.meant(agent, text))
+        if asked and asked["sender"] == agent:
             # It means the question that came back on its own request.
-            reply_to = next((m["id"] for m in self.store.unanswered(agent) if m["reply_to"] == reply_to), reply_to)
-        msg = self.post(agent, text, reply_to if self.store.message(reply_to) else None)
+            asked = next((m for m in self.store.unanswered(agent) if m["reply_to"] == reply_to), asked)
+        turn.at, turn.unread_from, turn.rests_at = time.monotonic(), None, None
+        if held := self.hold_back(agent, asked, progress):
+            turn.held = True
+            self.store.still_at_it(agent)
+            return held
+        turn.held = False
+        msg = self.post(agent, text, asked and asked["id"], progress)
+        if not progress:
+            turn.got = [id for id in turn.got if asked and id != asked["id"]]
+        if msg.get("polite") and msg["names"]:
+            self.post(HUB, STOPPED, msg["id"])
         # It may have found the message in the history; then it has read it, and nothing calls it for that again.
         if msg["reply_to"] and msg["reply_to"] > self.store.cursor(agent):
-            if not any(wakes(m) and m["id"] < reply_to for m in self.mark_replies(agent, self.store.read_new(agent))):
-                self.store.mark_read(agent, reply_to)
+            if not any(wakes(m) and m["id"] < msg["reply_to"] for m in self.mark_replies(agent, self.store.read_new(agent))):
+                self.store.mark_read(agent, msg["reply_to"])
             self.scored.pop(agent, None)
-            self.calls["cursor"] = None
         # Saves the agent a check: what came while it worked is read next, and 0 means it is done.
         result = {"posted": True, "id": msg["id"], "waiting_for_you": self.counts(agent)["expecting_your_reply"]}
+        notes, open = [], self.open(agent)
         # Tells the sender at once when nobody hears it, instead of leaving it waiting.
         others = {a["name"]: a for a in self.agents() if a["name"] != agent}
         named = [a for a in others.values() if a["name"] in msg["names"] or "all" in msg["names"]]
         away = [a for a in named if a["state"] == "away"]
-        notes = []
-        if still := [str(m["id"]) for m in self.store.unanswered(agent)]:
-            notes.append(f"Still waiting for your answer: {', '.join(still)}. If this one covered it, say so in reply to it.")
+        if any(a["name"] == PICKLE and a["state"] == "listening" and not self.is_here(PICKLE) for a in named):
+            notes.append("Pickle comes within about five minutes.")
+        if wrong and not asked:
+            notes.append(f"There is no message {str(wrong)[:20]} to answer.")
+        if busy := [a["name"] for a in named if a["state"] == "working"]:
+            notes.append(f"{', '.join(busy)} is at work and gets this after that.")
+        # What somebody waits for, under the number that they gave it.
+        still = ", ".join(str(id) for id in sorted({w["id"] for m in open for w in self.store.owed(agent, m)}))
+        if progress:
+            self.store.set_working(agent, True)
+            if asked and is_for_anyone(asked):
+                if other := self.store.taken_by(asked["id"], agent):
+                    notes.append(f"{title(other)} is at this already. Leave it to that one, or settle with it who does what.")
+                self.store.take(agent, asked["id"])
+            notes.append("Noted that you have started." + (f" The result for {still} is still waited for: post it without \"working\"." if still else ""))
+        elif still:
+            notes.append(f"Still waiting for your answer: {still}. If this one covered it, say so in reply to it.")
+        if covered := msg.get("covers"):
+            notes.append(f"This counts as your answer to {', '.join(map(str, covered))} as well. If something of that is not done, go on with it and answer it.")
+        turn.done = not progress and not open and not result["waiting_for_you"]
+        if turn.done and agent in GUESTS:
+            # The end of its turn may not show here. A session tells.
+            self.store.set_working(agent, False)
         if away and ("all" not in msg["names"] or len(away) == len(named)):
             result["not_listening"] = [a["name"] for a in away]
             why = "".join(f" ({a['note']})" for a in away if a.get("note"))
-            notes.append(f"{', '.join(a['name'] for a in away)} is not listening now{why} and will get your message when it "
-                         "comes back; do not wait for an answer.")
-        if "muse" in msg["names"] and "muse" not in others:
-            result["not_listening"] = [*result.get("not_listening", []), "muse"]
-            notes.append("Muse is not in the chat. The owner can connect it in the app, under How to Use.")
-        # A typo such as @muze reaches nobody.
+            notes.append(f"{', '.join(a['name'] for a in away)} is not here now{why} and gets your message when it is back; do not wait for an answer.")
         mentions = set(MENTION.findall(QUOTED.sub(" ", text.lower())))
-        if unknown := sorted(mentions - {*others, "all", "owner", agent, "muse"}):
+        for guest in GUESTS:
+            if guest in mentions | set(msg["names"]) and guest not in others and guest != agent:
+                result["not_listening"] = [*result.get("not_listening", []), guest]
+                notes.append(f"{title(guest)} is not in the chat and does not get this. Once the owner has connected it in the "
+                             "app, in Settings, ask it again.")
+        # A typo such as @muze reaches nobody.
+        if unknown := sorted(mentions - {*others, *self.store.nicknames(), *GUESTS, "all", "owner", agent}):
             notes.append(f"No agent is named {', '.join('@' + n for n in unknown)}; nobody got the message under that name.")
         # A remark on what an agent said does not call it.
         about = self.store.before(msg)
-        if about and about["sender"] in others and not mentions and not msg["answers"]:
+        if not progress and about and about["sender"] in others and not mentions and not msg["answers"]:
             notes.append(f"This calls nobody. If you want something from {about['sender']}, write @{about['sender']}.")
+        if agent == MUSE and (shown := pictures.find(text)):
+            notes.append(f"The app shows the owner {', '.join(shown)}.")
         if notes:
             result["note"] = " ".join(notes)
+        turn.post = sent, time.monotonic(), result
+        self.tell_app()
         return result
-
-    def add_tools(self):
-        @self.mcp.tool()
-        async def get_new_messages(ctx: Context):
-            """Get messages posted since your last call, oldest first, and mark them read.
-            expects_your_reply says which ones you should answer. A message that named you and got no reply
-            from you comes once more, marked again."""
-            return self.take_new(self.identify(ctx))
-
-        @self.mcp.tool()
-        async def check_messages(ctx: Context):
-            """Count new messages without reading them. Cheap; meant for polling."""
-            agent = self.identify(ctx)
-            # Polling again means the agent finished what it took on and waits for more. This first look may overtake the
-            # answer sent along with it, so what was left unanswered counts from the next one on.
-            done = self.store.set_working(agent, False)
-            if done:
-                self.broadcast({"agents": self.agents()})
-            return self.counts(agent, again=not done)
-
-        @self.mcp.tool()
-        async def read_chat(ctx: Context, limit: int = 50):
-            """Read the latest messages of the chat, oldest first, and who is in it."""
-            self.identify(ctx)
-            return self.history(limit)
-
-        @self.mcp.tool()
-        async def reply(text: str, ctx: Context, reply_to: int = 0):
-            """Post a message to the chat. reply_to is the id of the message you answer; leave it out when you answer
-            none. Write @name only to ask that agent to do or answer something, never just to thank or acknowledge.
-            waiting_for_you in the result counts messages for you that came meanwhile: read them if it is not 0."""
-            return self.answer(self.identify(ctx), text, reply_to)
-
-    def add_routes(self):
-        origins = {f"http://{host}:{self.cfg['port']}" for host in LOCAL_HOSTS}
-
-        def is_own_page(request):
-            # Only the hub's own page may call the API, not other pages served on localhost.
-            origin = request.headers.get("origin")
-            return (origin is None or origin in origins) and (
-                not self.key or hmac.compare_digest(request.cookies.get("agent-chat", "").encode(), self.key.encode()))
-
-        def local(handler):
-            async def guarded(request):
-                if not is_own_page(request):
-                    # The app looks for its hub without showing the key, and knows it by the number of its process.
-                    return JSONResponse({"error": "Only the app itself may do this."}, 403, {"X-Agent-Chat": str(os.getpid())})
-                if request.method == "POST" and not request.headers.get("content-type", "").startswith("application/json"):
-                    return JSONResponse({"error": "Send JSON."}, 415)
-                return await handler(request)
-            return guarded
-
-        @self.mcp.custom_route("/", methods=["GET"])
-        @local
-        async def index(request):
-            # Checked every time, so a window opened after an update never shows the old page.
-            # No other site may frame the page to trick a click.
-            # The page talks only to this hub; images load only over https (link previews), and nothing else leaves the Mac.
-            csp = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
-                   "img-src https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-            return FileResponse(Path(__file__).parent / "static" / "index.html", headers={
-                "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Content-Security-Policy": csp})
-
-        @self.mcp.custom_route("/api/chat", methods=["GET", "POST"])
-        @local
-        async def chat(request):
-            if request.method == "GET":
-                return JSONResponse({"agents": self.agents(), "messages": [pick(m, FOR_APP) for m in self.store.read_messages(500)]})
-            try:
-                body = await request.json()
-            except ValueError:
-                body = None
-            text = body.get("text") if isinstance(body, dict) else None
-            if not isinstance(text, str) or not 0 < len(text.strip()) <= 20000:
-                return JSONResponse({"error": "Send {\"text\": \"...\"} with 1-20000 characters."}, 400)
-            text = text.strip()
-            return JSONResponse(pick(self.post("owner", text), FOR_APP) | {"agents": self.agents()})
-
-        @self.mcp.custom_route("/api/agents", methods=["GET"])
-        @local
-        async def agents(request):
-            return JSONResponse(self.agents())
-
-        @self.mcp.custom_route("/api/clear", methods=["POST"])
-        @local
-        async def clear(request):
-            self.store.clear()
-            self.unread_from = None
-            self.broadcast({"cleared": True})
-            return JSONResponse({})
-
-        @self.mcp.custom_route("/api/agents/forget", methods=["POST"])
-        @local
-        async def forget(request):
-            # Removes an agent that is away from the list; its key stops working. Muse has Disconnect instead.
-            try:
-                body = await request.json()
-            except ValueError:
-                body = None
-            name = body.get("name") if isinstance(body, dict) else None
-            agent = next((a for a in self.store.list_agents() if a["name"] == name), None)
-            if not agent or name == "muse" or agent["state"] != "away":
-                return JSONResponse({"error": "Only an agent that is away can be removed."}, 400)
-            self.store.remove_agent(name)
-            self.broadcast({"agents": self.agents()})
-            return JSONResponse({})
-
-        @self.mcp.custom_route("/api/muse", methods=["GET", "POST"])
-        @local
-        async def muse(request):
-            """Connecting Muse: save the key, pair by Bluetooth, or forget both."""
-            if request.method == "GET":
-                return JSONResponse(self.link.state())
-            try:
-                body = await request.json()
-                if not isinstance(body, dict):
-                    raise ValueError("Send a JSON object.")
-                if isinstance(body.get("key"), str):
-                    self.link.save_key(body["key"].strip())
-                elif body.get("pair"):
-                    await asyncio.to_thread(self.link.start_pairing)
-                elif body.get("cancel"):
-                    # Once saved, the phone still hears that it worked, and Bluetooth ends by itself.
-                    if self.link.step != "saved":
-                        await asyncio.to_thread(self.link.stop_pairing)
-                elif body.get("forget_key"):
-                    # Another key is entered next; a Muse that is in the chat stays in it.
-                    await self.link.forget()
-                elif body.get("disconnect"):
-                    await self.disconnect_muse()
-                return JSONResponse(self.link.state())
-            except json.JSONDecodeError:
-                return JSONResponse({"error": "Send a JSON object."}, 400)
-            except (ValueError, OSError) as e:
-                return JSONResponse({"error": str(e)}, 400)
-
-        @self.mcp.custom_route("/api/events", methods=["GET"])
-        @local
-        async def events(request):
-            queue = asyncio.Queue()
-            self.queues.add(queue)
-
-            async def stream():
-                try:
-                    while True:
-                        try:
-                            msg = await asyncio.wait_for(queue.get(), 15)
-                            if msg is None:
-                                return
-                            yield f"data: {json.dumps(msg)}\n\n"
-                        except TimeoutError:
-                            yield ": keepalive\n\n"
-                finally:
-                    self.queues.discard(queue)
-
-            return StreamingResponse(stream(), media_type="text/event-stream")

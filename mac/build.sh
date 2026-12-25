@@ -12,7 +12,7 @@ cp mac/Info.plist "$app/Contents/"
 cp -R mac/ko.lproj "$res/"
 # The app icon was drawn by Muse.
 cp mac/AppIcon.icns mac/MenuIcon.png mac/MenuIcon@2x.png "$res/"
-# The app installs the CLI and the Claude Code skill from these, so users need no terminal.
+# The app installs the CLI and the skill for Claude Code and Codex from these, so users need no terminal.
 cp -R pyproject.toml src "$res/agent-chat/"
 # Installs exactly the tested dependency versions, not whatever is newest on the day.
 uv export --no-dev --no-hashes --no-emit-project -q > "$res/constraints.txt"
