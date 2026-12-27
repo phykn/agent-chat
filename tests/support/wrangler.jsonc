@@ -1,0 +1,12 @@
+{
+  "name": "agent-chat",
+  "main": "../../src/agent_chat/remote/relay.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "PICKLE", "class_name": "Pickle" }, { "name": "PHONE", "class_name": "Phone" }] },
+  // By this tag the app knows its own Worker.
+  "migrations": [{ "tag": "agent-chat-1", "new_sqlite_classes": ["Pickle", "Phone"] }],
+  "secrets": { "required": ["MAC_KEY"] },
+  "observability": { "enabled": false }
+}

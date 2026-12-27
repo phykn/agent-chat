@@ -12,20 +12,12 @@ import pytest
 from agent_chat import cli
 from agent_chat.agents import session
 from agent_chat.agents.session import Session
-from agent_chat.core.hub import Hub
-from agent_chat.core.server import HubServer
-from agent_chat.core.store import Store
+from agent_chat.hub import Hub
+from agent_chat.server.run import HubServer
+from agent_chat.store import Store
 
-pytest_plugins = ["page"]
+pytest_plugins = ["webkit"]
 COMMAND = [sys.executable, "-c", "import sys; from agent_chat.cli import main; sys.exit(main())"]
-
-
-def until(done, seconds=5):
-    end = time.monotonic() + seconds
-    while not (result := done()):
-        assert time.monotonic() < end, "it did not happen"
-        time.sleep(0.02)
-    return result
 
 
 @pytest.fixture
@@ -63,7 +55,7 @@ def start_hub(store, tmp_path):
 
 @pytest.fixture
 def muse_hub(store, tmp_path, monkeypatch):
-    monkeypatch.setattr("agent_chat.core.hub.calls.SETTLING", 0)
+    monkeypatch.setattr("agent_chat.hub.calls.SETTLING", 0)
     store.add_agent("alpha")
     store.add_agent("muse")
     return Hub({"port": 1}, store, tmp_path)

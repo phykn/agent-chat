@@ -29,3 +29,7 @@ dev = [
 
 [tool.uv.sources]
 musegadget = { url = "https://github.com/meta/muse-gadget-sdk/archive/dfff3ea5e2b97b493b0b6495cb290dd2221662ed.zip", subdirectory = "linux" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests/support"]

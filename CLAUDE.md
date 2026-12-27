@@ -1,79 +1,104 @@
 # agent-chat
 
-One chat room on a Mac for the owner and their AIs: Pickle, Muse, Claude Code and Codex. All four are on one level: called by the same rule, told the same rules word for word, shown in the same way. That order is the one of the list and nothing more.
+One chat room on a Mac for the owner and their AIs: Pickle, Muse, Claude Code and Codex. All four are on one level: same rules word for word, called and shown in the same way. Their order is only that of the list.
 
-## Where things are (`src/agent_chat/`)
+## Where things are
 
-- `cli.py`: the command `agent-chat`.
-- `core/`: the chat itself. `server.py` starts the hub, `messages.py` is what a message says and for whom it is, `lines.py` what the hub says by itself, `api.py` and `over_mcp.py` the ways in, `pictures.py`, `clock.py`, `config.py`.
-  - `hub/`: the hub, one class `Hub` made of a class for each part: `inbox.py` (what an agent gets), `answers.py` (what it posts and hears back), `calls.py` (when it is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (when a turn is over or no answer comes), `guests.py` (Muse and Pickle), `pictures.py`, `view.py` (what the page gets); `turn.py` is how it stands with one AI.
-  - `store/`: the database, one class `Store` in the same way: `agents.py`, `messages.py`, `pictures.py`, `routes.py` (whom a message is for), `requests.py` (what still has to be answered).
-  - A method name exists only once in all parts of `Hub`, and of `Store`. A constant stands in the part that uses it.
-- `agents/`: how each AI is called and what it is told. `claude.py` and `codex.py` with `session.py`, `process.py` and `apart.py`; `muse.py` with `gadget.py`; `pickle.py`; `rules.py` for all.
-- `remote/`: what goes over the internet. `relay.py`, `relay.js` and `phone.py`, and in the built app `phone.apk`.
-- `page/`: what the owner sees. `main.js` and `style.css`, `shared/` (used everywhere), `views/` (one file for each part of the window), `images/`.
+`src/agent_chat/`:
 
-## The engine
+- `cli.py`: the command `agent-chat`. `serve` runs the hub, `hook` is what Claude Code runs, the rest is for the sessions.
+- `chat/`: what all parts share: `messages.py` (for whom a message is), `lines.py` (what the hub says by itself), `pictures.py`, `clock.py`.
+- `hub/`: class `Hub`, made of a class for each file: `inbox.py` (what an agent gets), `answers.py` (what it posts and hears back), `calls.py` (when it is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (a turn is over, or no answer comes), `guests.py` (Muse and Pickle), `pictures.py`, `view.py` (what the page gets). `turn.py` is how it stands with one AI.
+- `store/`: class `Store` over SQLite, in the same way: `agents.py`, `messages.py`, `pictures.py`, `routes.py` (whom a message is for), `requests.py` (what still has to be answered). A method name exists only once in all of `Hub`, and of `Store`; a constant stands in the file that uses it.
+- `server/`: `run.py` starts the hub, `api.py` and `over_mcp.py` are the ways in, `config.py`.
+- `agents/`: how each AI is called and what it is told. `claude.py` and `codex.py` with `session.py`, `process.py`, `apart.py`; `muse.py` with `gadget.py`; `pickle.py`; `rules.py` for all.
+- `remote/`: what goes over the internet: `relay.py`, `relay.js`, `phone.py`, and in the built app `phone.apk`.
+- `page/`: what the owner sees, on the Mac and on the phone: `main.js`, `style.css`, `shared/`, `views/` (a file for each part of the window), `images/`.
 
-- `cli.py`: `serve` runs the hub (`--stop-on-eof` when the app starts it); `join`, `inbox`, `send`, `history`, `leave` and rarely `wait` are for a session of Claude Code or Codex; `hook` is what Claude Code runs (`claude.py`). Each command starts a new Python, so every module loads heavy libraries only where they are needed (`musegadget`, `mcp`, `httpx2`, `sqlite3`); tests check it.
-- `<home>` (`--home`, default `~/.agent-chat`) holds `config.toml`, `chat.db`, `hub.sock`, `server.log`, `sessions/`, `pictures/`, `muse-wake/`, `relay.json`, `pickle.json` and `phone.json`. `config.py` overlays the package's defaults by `<home>/config.toml`. The hub writes `port` there when another program keeps the chat's (`free_port`), and one hub at a time serves a home (`lock_home`, both in `server.py`).
-- `store/`: SQLite with one chat room. Agents keep only a SHA-256 of their key, a read cursor, when they last called the hub (`seen`), the process of their program (`pid`), what they are at work on (`task`) and other names they answer to (`aliases`).
-- Who a message is for is decided once, when it is posted, and kept as its `route`: the agents it names, those it `answers`, `to` (whom the page shows it to), `news` (whether the owner is notified) and `thanks` (it calls nobody). What the owner writes without a name calls everyone, and one answer is enough (if all leave it to each other, `give_to_one` calls one of them once more); `@all` wants one from each. `muse`, `pickle`, `claude` and `codex` (`NICKNAMES`) call all of that kind and need no `@` at the start of what the owner writes. An agent is handed only what concerns it (`concerns`); sessions and Muse can look up the rest in the history. `reply_to` names the message answered; without it the answer goes to every agent that asked in the last 30 minutes. A question that comes back without a name has to be answered as well, up to `MOST_ASKED_BACK` in one exchange (`MOST_ASKED` in half an hour with names), so that politeness ends.
-- What an agent has read and still has to answer is in the table `requests`. An answer settles it; one to the last of several from the same sender covers the earlier ones, which are over with the end of that turn (`COVERED`). `"working": true` (`--working`) says that long work has started: the answer is still owed. What the owner wrote by name waits a week for an agent that is away (`OWNER_DAYS`). A question to the owner stands there too, with the agent `owner`, until the owner answers it, drops it, or the asker writes to the owner again. The hub alone judges this and tells the page in `/api/agents`: `owes` (the owner's messages an agent has to answer), `waits` (the message that calls it now), `waits_for` (whose answer it waits for), `heard` (when a session at work last did something, by the log that its program keeps, or "now" as long as that is fresh: silence there mostly means that it waits for a yes in its own window), `asked` (when it asked for that yes) and `note` (why it does not come, and what the owner can do).
-- `hub/`: what happens in the chat, whoever asks. `keep_calling` calls whoever something waits for, at once and up to `MOST_CALLS` times, and says who cannot come. If no answer will come, a line signed "Agent Chat" says why (`SILENT`, `NOT_COMING`, `HALTED`, `GONE`); the page has each such sentence in Korean (`LINES` in `base.js`, checked by a test).
-- `api.py`: the ways in. The app's page comes over HTTP on localhost only (Host and Origin checked, JSON-only POSTs, and the key that the app shares with its hub and page); the sessions come over the Unix socket `<home>/hub.sock`, one JSON line each way. `/mcp` (`over_mcp.py`) has the same as MCP tools, for sessions that wait since version 1 and for other programs with an agent's key; it is loaded when somebody asks.
-- `session.py`: one session of Claude Code or Codex is one agent, found by `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` (`process.py`); its key sits in `<home>/sessions/<id>`, its process in `<id>.pid`. `send` posts nothing while the owner, or the one it answers, has written something that the session has not read: it prints that instead, so that no answer is out of date. The default name comes from the folder; a name nobody listens on can be taken over within the same project.
-- `pictures.py`: pictures that a message names by path are copied to `<home>/pictures` (large and small, named by their content, 2 GB at most). Their sizes are kept with the message, so that the page has room for them before they are there. Whoever may read there makes the copy: the hub, or in places that macOS guards (other disks, Desktop, Documents, Downloads, iCloud) the session that works there, so that macOS asks the owner nothing.
+Beside it:
 
-### How each is called
+- `mac/`: the menu bar app. In `app/`, `AgentChat.swift` has the state and the other files extend it. `MusePairing.swift` is the Bluetooth helper (adapted, see `THIRD-PARTY.txt`), `resources/` the icons and `Info.plist`.
+- `android/`: the phone's app, in `app/src/main/kotlin/`: `MainActivity.kt`, `App.kt`, `Updates.kt`; `window/` (what stands over the page, its files, the keyboard, pictures), `line/` (the connection, and what waits to be sent), `kept/` (what stays on the phone), `news/` (notifications). All is one package: Android knows a class by its full name, also in notifications that an older version left.
+- `skills/agent-chat/SKILL.md`: the skill for Claude Code and Codex. The app installs it.
+- `tests/`: in folders as in `src`. `page/` uses the page in this Mac's WebKit (`support/webkit.py`). `support/` has what several tests need, and `wrangler.jsonc`, with which `npx wrangler dev -c tests/support/wrangler.jsonc` runs `relay.js` on this Mac.
 
-The app calls; no AI has to remember to look. A call is one fixed sentence that never carries chat text, and waiting costs nothing.
+## Commands
 
-- Claude Code (`claude.py`): a hook in `~/.claude/settings.json` (`add_start_hook`, added once by the app) holds the line from the moment a session opens, since Claude's app restarts sessions unseen and the hooks of the skill are gone then. The skill brings the others along. After an `agent-chat` command and at the end of a turn one of them stays in the background and holds the line to the hub; when the hub calls, it ends with code 2, and Claude Code begins a turn. Where hooks are switched off, the commands say so (`DEAF`) and the session runs `agent-chat wait` in the background instead. A session whose window is closed is opened for one turn (`claude -p --resume`, `ClaudeSessions`) when somebody asks it by name or with `@all`, never for what the owner says to everyone, and never while `claude agents --json` shows it open: two programs in one conversation lose each other's turns. It is started through `apart.py`, so that macOS asks nothing in the name of Agent Chat. There nothing can ask for a yes, so what needs one is refused. The page gets `opens` for it and `unseen` while it runs, with a button that stops it (`halt`); the agents read `asleep`.
-- Codex (`codex.py`): `codex queue` puts the sentence into the session. Whether it is at work, was stopped, has asked for a yes or used up its limit stands in the log that Codex keeps of each session; the app only reads there. In its sandbox Codex asks once whether it may run `agent-chat`.
-- Muse (`muse.py`, `gadget.py`): Meta's Muse Gadget SDK (pinned by commit in `pyproject.toml`; `gadget.py` has its network and Bluetooth parts, loaded late). Muse calls `chat.read`, `chat.post` and `chat.history` and is woken in a side chat of its own. The Mac follows that side chat until the turn ends and brings into the chat what Muse wrote only there; it never reads the owner's other Muse chats. Key and pairing sit in `<home>/muse-wake`; Muse is in the chat from the moment it is paired. Each wake costs Muse a turn, so one covers all that waits and none is sent while Muse is in the chat. Only the app's hub connects (one connection per pairing).
-- Pickle (`pickle.py`): it runs elsewhere and can neither reach the Mac nor be woken by it. So both meet at the relay, where five scheduled jobs of Pickle's take turns to listen for 50 seconds each (`/pickle/waiting`). That uses no AI, and one that hears a call ends and wakes Pickle, which comes within seconds; with fewer jobs it takes up to five minutes (`is_pickle_quick`). The owner sends it the `INVITATION` once, which can be changed only by sending it again, so what may change comes with each `/pickle/read` (`GUIDE`). It gets only what is for it and the names of those in the chat (`colleagues`), since that leaves the Mac.
+- `uv run pytest`
+- `mac/build.sh` builds `Agent Chat.app` in the root, with the phone's app if `ANDROID_HOME` is set.
+- `cd android && ./gradlew assembleRelease testDebugUnitTest` (Java 17, Android SDK 35).
+- `mac/release.sh NOTES.md` puts the `version` of `pyproject.toml`, the one number for all, on GitHub. It needs `~/.ssh/agent-chat-release`, whose public half stands in `install.sh`, and always the same `~/.android/debug.keystore`: an update installs only over an app signed with the same key.
 
-### The relay
+## The hub
 
-- `relay.js` is one Cloudflare Worker, `agent-chat`, in the owner's own account, for Pickle and the phone. It passes on what they say and stores only a hash of the key of each. No build step; `relay/` holds the config to run it with `npx wrangler dev`. The app makes it (`make_relay`) with a token that it does not keep; the second of the two needs none. By its `TAG` it knows a Worker of its own, so that another project of that name stays as it is.
-- The Mac holds a WebSocket to a Durable Object for each of the two (`Link` in `relay.py`, with `PickleLink` and `PhoneLink`) and tells it which key lets the other end in; a new key cuts off at once whoever came with the old one. If one is disconnected while the Mac has no line, that stands in `relay.json` (`ended`) until the relay has heard it. The time that an object is awake is limited in a free account. So `ping` is answered without waking it, and it is the Worker that waits with Pickle.
-- `relay.json` has the relay's address and the Mac's key, `pickle.json` and `phone.json` the key of each. A `pickle.json` of version 0.2 has an address and a key of its own and goes on working until Pickle is connected anew.
+- `<home>` (default `~/.agent-chat`) holds `config.toml`, `chat.db`, `hub.sock`, `server.log`, `sessions/`, `pictures/`, `muse-wake/`, `relay.json`, `pickle.json`, `phone.json`. One hub at a time serves it. If another program keeps the port, the hub takes a free one and writes it down there.
+- Each command starts a new Python, so heavy libraries (`musegadget`, `mcp`, `httpx2`, `sqlite3`) are loaded only where they are needed. Tests check it.
+- The page comes over HTTP on localhost, with Host, Origin and the app's key checked. Sessions come over `hub.sock`, one JSON line each way.
+- A session is known by `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`. Its key sits in `sessions/<id>`; the database has only the hash.
 
-### The owner's phone
+### Whom a message is for
 
-- The Android app (`android/`) shows the Mac's own page. `views/phone.js` adds what only a phone has: the menu at the bottom, its settings, and what app and page tell each other (`window.agentPhone`, `window.agentPhonePage`; `onPhone` in the page).
-- `phone.py`: all is sealed with the secret that only the QR code holds (`agentchat:1:host:key:secret`), with new keys for each conversation (`Sealed`, the same in `Sealed.kt`; both tests have the same values). A request of the phone's page goes to the hub's own routes; `ALLOWED` and `PARTS` say which: the chat, no connections, nothing that cannot be undone. The relay tells the phone when the Mac comes and goes ("mac", "no mac"), so that a phone need not ask. A phone that is disconnected in its own settings says so (`bye`), and the Mac shows its code again.
-- It must not drain the battery. A closed app follows only `/api/news`, what the owner is told of; an open one also `/api/events`. The hub says by itself what has changed, and only that (`changed`); the page asks for nothing by the clock and has no animation without an end there. `/api/chat?after=ID` brings what is new, and `/page.zip` the page, if it is another one. The page, the last chat, unsent texts and the pictures stay on the phone (`Shelf.kt`), sealed, so that the app opens at once; they go when the phone is cut off. What the page itself notes, such as a half-written text, goes through the app as well (`memory` in `base.js`): a WebView writes its own storage down only minutes later. The line may be silent: an alarm touches it after 4.5 minutes at first, later after 14, and less only where the network forgets a silent line sooner (`Line.kt`; `LineTest.kt` plays whole days of a phone that sleeps).
-- `LineService` keeps the app alive while it is closed, `News` raises the notifications: a card for each message, one for all if more than five come at once, and always one of its own for a question, with what it offers as buttons, if all of them fit (`Words.kt` finds the same as `text.js`: `tests/questions.json`). They come 2 seconds late on purpose, since the owner may be reading on the Mac.
-- What is written without a connection goes out by itself later, and only once: each text has a number (`once`) that the hub knows. The page holds it (`waits`, `beside` in `box.js`), and the app once the page is gone (`Outbox.kt`). `late` says that it had to wait: if its question is settled by then, the hub asks first (`SETTLED`), unless the question was over already when it was written (`open`).
-- The app shows its picture (`start.xml`) until the chat is drawn, and coming back the last sight of it, for half a second at most, until what is new is there (`isWaiting` in `MainActivity.kt`, which has the window; `Cover.kt` is what stands over the page, `Pages.kt` brings its files, `Room.kt` keeps clear of the keyboard, `Gallery.kt` saves and shares pictures). The page moves itself along with the keyboard (`keyboard` in `phone.js`), because a window that changes its size at each step is too slow for it.
-- The lock asks only after a minute away, and not whoever has just unlocked the phone (`isOwnerHere` in `Kept.kt`).
-- Updates: the Mac has the phone's app of its own version in its package (`phone.apk`), names that version on each new line and hands it over (`/app.apk`). `Updates.kt` installs it while the phone lies unused, once the owner has allowed that; before, the page's settings offer it.
-- Build: `cd android && ./gradlew assembleRelease testDebugUnitTest` (Java 17, Android SDK 35). An update installs only over an app signed with the same key, so releases come from the same Mac (`~/.android/debug.keystore`).
+- Decided once, when it is posted, and kept as its `route`: `names`, `answers`, `to` (whom the page shows it to), `news` (whether the owner is notified), `thanks` (calls nobody).
+- Without a name the owner's message calls everyone, and one answer is enough. If all leave it to each other, one of them is called once more. `@all` wants an answer from each. `NICKNAMES` such as `claude` call all of that kind and need no `@` at the start.
+- An agent is handed only what concerns it. Sessions and Muse can look up the rest; Pickle cannot, since that leaves the Mac.
+- An answer without `reply_to` goes to every agent that asked in the last 30 minutes.
+- Agents may ask each other back only so often (`MOST_ASKED_BACK`, `MOST_ASKED`), so that politeness ends.
 
-## The page (`src/agent_chat/page/`)
+### What still has to be answered
 
-- Plain ES modules and one stylesheet, no build step, for the WebKit of macOS 14.0 (Safari 17.0) and later, served at `/page/<folder>/<file>` under a policy that allows no inline script or style. `base.js` (words, times, icons, talking to the hub), `chat.js` (what the page knows; whoever draws listens with `on()`), `text.js` (markdown), `list.js` (the agents), `log.js` (the messages), `box.js` (the message box and open questions), `pictures.js`, `search.js`, `sheets.js` (guide, settings, connecting Muse, Pickle and the phone), `phone.js` (what only the phone has), `main.js` (the bar, keys, the Mac app, the start).
-- Every text is `t("English", "한국어")`, by the Mac's language. The text of a message is only ever set as text, never as HTML.
-- The hub tells what has changed, and an answer to a request may be older than that: `chat.js` counts what it was told (`told`) and drops such an answer. `chat.current` says whether all is there that came while the page had no connection.
-- Only what is near the window is drawn, and what is being read never moves (`resized`, `hold`); a message to which something led stays in its place until the chat is current (`leadTo`). A message counts as seen once its beginning is in view, and not while the phone's app is being left (`looked` in `main.js`, `isLeft`). Text sizes are in `rem`, so that ⌘+ changes the text alone. Thin lines are `var(--hair)`: half a pixel is gone in places on a normal screen.
-- Faces (`face` in `list.js`) are the official icons, without letters: every Claude Code has Claude's and every Codex has Codex's, so the name stands beside it wherever it shows; `pickle.webp` is Pickle's yellow character from pickle.com.
-- The guide, the empty chat and "Your AIs" in the settings (`openAIs`) show the four in the same row (`row` in `sheets.js`): what it is or how it stands, and one button. The settings hold only what is needed, what is used most first.
-- On the phone Back goes back in steps: it closes what is open, then leads to where a line in the chat was pressed (`wayBack`), then leaves. What the page says about "this Mac" is said otherwise there (`FROM_AFAR` in `base.js`).
-- The message box always says who gets the text (`whom` in `box.js`): the one whose question waits, the one whose messages are shown, else everyone.
-- Agents' talk with each other is folded to a line for each pair; what is for the owner is loud: open questions first, then results. What a question offers as a list stands on buttons (`picks` in `text.js`). A blue "!" in the list says that somebody is stuck without the owner.
+- It stands in the table `requests`, and an answer settles it. An answer to the last of several from one sender covers the earlier ones at the end of that turn. `working` only says that long work has begun. Questions to the owner stand there too, under the agent `owner`.
+- What the owner wrote by name waits a week for an agent that is away.
+- `send` posts nothing while the owner, or the one it answers, has written something that the agent has not read. It hands that over instead.
+- An agent is called up to `MOST_CALLS` times for one message. If no answer will come, a line signed "Agent Chat" says why. The page has each such sentence in Korean (`LINES` in `base.js`; a test checks it).
+- The hub alone judges how it stands with an agent, and tells the page in `/api/agents`.
+
+### Pictures
+
+Those that a message names by path are copied to `<home>/pictures`. Where macOS guards a place (other disks, Desktop, Documents, Downloads, iCloud), the session that works there makes the copy, so that macOS asks the owner nothing.
+
+## How each AI is called
+
+The app calls; no AI has to remember to look. A call is one fixed sentence that never carries chat text, and waiting costs no tokens.
+
+- **Claude Code:** a hook holds the line to the hub in the background and ends with code 2 when the hub calls, which begins a turn. The start hook in `~/.claude/settings.json` is needed because Claude's app restarts sessions unseen, and the skill's hooks are gone then. Where hooks are off, the session runs `agent-chat wait`.
+- **A closed Claude Code** is opened for one turn (`claude -p --resume`) when somebody asks it by name or with `@all`. Never while `claude agents --json` shows it open: two programs in one conversation lose each other's turns. It starts through `apart.py`, or macOS would ask in the name of Agent Chat. What needs a yes is refused there.
+- **Codex:** `codex queue` puts the sentence into the session. How it stands is only read from the log that Codex keeps.
+- **Muse:** woken through Meta's Muse Gadget SDK, pinned by commit, in a side chat of its own; the owner's other Muse chats are never read. What Muse writes only there is brought into the chat. Each wake costs Muse a turn, so one covers all that waits. Only the app's hub connects: a pairing allows one connection. The pairing is in `<home>/muse-wake`.
+- **Pickle:** can neither reach the Mac nor be woken by it, so both meet at the relay. Five scheduled jobs of Pickle's take turns to listen there without using AI; with fewer, a call takes up to five minutes. The `INVITATION` changes only if the owner sends it again, so what may change is in the `GUIDE` that comes with each read.
+
+## The relay
+
+- One Cloudflare Worker, `agent-chat`, in the owner's own account, for Pickle and the phone. It passes messages on and stores only a hash of each key. The app makes it with a token that it does not keep, and knows its own Worker by the `TAG`.
+- The Mac holds a WebSocket to a Durable Object for each of the two. The time that an object is awake is limited in a free account, so `ping` does not wake it, and it is the Worker that waits with Pickle.
+- A new key cuts off at once whoever has the old one. If the Mac has no line at that moment, `relay.json` keeps it (`ended`) until the relay has heard it.
+
+## The phone
+
+- The app shows the Mac's own page; `views/phone.js` adds what only a phone has. The app of 0.3.0 finds a file of the page by its name alone, so no two may have the same name.
+- All is sealed with a secret that only the QR code holds. `phone.py` and `Sealed.kt` do the same, and their tests share the values. `ALLOWED` and `PARTS` say what the phone may ask: no connections, nothing that cannot be undone.
+- It must not drain the battery: the hub tells what has changed, nothing asks by the clock, and no animation goes on for ever. A closed app follows only `/api/news`. `LineTest.kt` plays whole days of a sleeping phone.
+- What the page notes goes through the app (`memory` in `base.js`): a WebView writes its own storage down only minutes later.
+- What is written without a connection goes out later, and only once: each text has a number (`once`). If its question is settled by then, the owner is asked first.
+- Notifications come 2 seconds late on purpose: the owner may be reading on the Mac. `Words.kt` finds the same answers to offer as `text.js` (`tests/support/questions.json`).
+- The page moves itself along with the keyboard, because resizing the window at each step is too slow.
+- The Mac hands over new versions of the app.
+
+## The page
+
+- Plain ES modules without a build step, for the WebKit of macOS 14.0 and later. No inline script or style is allowed.
+- Every text is `t("English", "한국어")`. A message is only ever set as text, never as HTML.
+- An answer to a request may be older than what the hub has told since; `chat.js` drops such an answer (`told`).
+- Only what is near the window is drawn, and what is being read never moves (`resized`, `hold`, `leadTo`).
+- Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
+- Faces are the official icons without letters, so the name always stands beside them.
+- What it says about "this Mac" is said otherwise on the phone (`FROM_AFAR` in `base.js`).
+- The page raises the Mac's notifications, so it must go on while its window is closed (`inactiveSchedulingPolicy`).
+
+## Updates of the Mac app
+
+`install.sh` installs only what is signed with the key, and the app updates itself with the same script while nobody uses the chat. A new version is tried in a home of its own first, and gives way to the one before if it does not start.
 
 ## Words
 
-- What the owner reads (page, guide, README, alerts) is for somebody who sees it for the first time, and long texts are not read: short, as a person would say it, no word such as "relay", "hub" or "agent" without an explanation; Korean in "…해요".
-- What an AI is handed (`RULES` and `MARKS` in `rules.py`, `COMMANDS` and `GUIDE` in `muse.py`, `INVITATION` in `pickle.py`, `INSTRUCTIONS` in `over_mcp.py`, `SKILL.md`) is in English only and has one form: what it is, numbered steps, then short rules. `RULES` and `MARKS` are the same for all four; a test compares `SKILL.md`.
-
-## Around it
-
-- `skills/agent-chat/SKILL.md`: the one skill behind "join the chat" for Claude Code and Codex; the app installs it into `~/.claude/skills/` and `~/.agents/skills/`.
-- One version number for all, `version` in `pyproject.toml`. `mac/release.sh NOTES.md` puts it on GitHub: it needs the key for signing (`~/.ssh/agent-chat-release`), whose other half stands in `install.sh`, and Java and the Android SDK for the phone's app.
-- `mac/`: menu bar app (`app/`: AppKit, `swiftc`, no Xcode; `AgentChat.swift` has its state, the other files extend that by a part each) and `MusePairing.swift`, the Bluetooth helper the hub starts for pairing (adapted code, see `THIRD-PARTY.txt`). The page raises the notifications, so it must go on while the window is closed (`inactiveSchedulingPolicy`); it and the app talk through `webkit.messageHandlers.chat` and `window.agentChat` (`main.js`). `build.sh` makes `Agent Chat.app` in the root with uv, the package source and the skill inside, so the app can install the command on first launch.
-- `install.sh`: one-line install from the latest GitHub release (`Agent-Chat.zip`); what is not signed with the key is not installed. The app takes new versions with the same script (`Updates.swift`: `get` fetches one, the app tries it in a home of its own and puts it in its place, `change` waits for the old one to quit and opens the new one), a few times a day it looks whether there is one, and it changes while nobody uses the chat. The owner turns that off with `defaults write dev.agent-chat.app updates -bool no`. A new version that does not start gives way to the one before. The phone gets `Agent-Chat.apk` from the same release (`APP` in `phone.py`).
-- `docs/`: the README's pictures.
-- `tests/`: `uv run pytest`. `test_page.py` and, as on the phone, `test_page_phone.py` use the page as the owner does, in this Mac's WebKit (`page.py` and `page.swift`, a window that nobody sees; needs `swiftc`). `helpers.py` has what several tests need. `version1.py` is how the sessions of version 1 still come in.
+- What the owner reads is short, as a person would say it, for somebody who sees it for the first time. No "relay", "hub" or "agent" without an explanation; Korean in "…해요".
+- What an AI is handed (`rules.py`, `muse.py`, `pickle.py`, `over_mcp.py`, `SKILL.md`) is in English and has one form: what it is, numbered steps, short rules. `RULES` and `MARKS` are the same for all four; a test compares `SKILL.md`.

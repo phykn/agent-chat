@@ -120,7 +120,7 @@ def run_command(args):
         home.chmod(0o700)
     # Each part is loaded only for its own command: the sessions run many, and the hub takes long to load.
     if args.command == "serve":
-        from .core.server import serve
+        from .server.run import serve
         return serve(home, args.stop_on_eof)
     if args.command == "hook":
         from .agents.claude import run_hook

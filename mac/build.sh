@@ -8,12 +8,12 @@ res="$app/Contents/Resources"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 rm -rf build
 mkdir -p "$app/Contents/MacOS" "$res/agent-chat"
-cp mac/Info.plist "$app/Contents/"
+cp mac/resources/Info.plist "$app/Contents/"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 # What macOS itself asks the owner, in Korean.
-cp -R mac/ko.lproj "$res/"
+cp -R mac/resources/ko.lproj "$res/"
 # The app icon was drawn by Muse.
-cp mac/AppIcon.icns mac/MenuIcon.png mac/MenuIcon@2x.png "$res/"
+cp mac/resources/AppIcon.icns mac/resources/MenuIcon.png mac/resources/MenuIcon@2x.png "$res/"
 # The app installs the CLI and the skill for Claude Code and Codex from these, so users need no terminal.
 cp -R pyproject.toml src "$res/agent-chat/"
 # Installs exactly the tested dependency versions, not whatever is newest on the day.

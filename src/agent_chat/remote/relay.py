@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..core.store import Refused
+from ..store import Refused
 
 log = logging.getLogger("agent_chat")
 
