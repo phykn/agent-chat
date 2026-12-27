@@ -6,39 +6,25 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.MediaStore.Images.Media
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -46,21 +32,12 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsAnimationCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.IOException
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 
 /**
  * The window: the page of the Mac in a WebView, which gets all that it shows through the connection (Line), and a cover over it
@@ -70,13 +47,9 @@ class MainActivity : FragmentActivity() {
     private val app get() = application as App
     private lateinit var all: FrameLayout
     private lateinit var web: WebView
-    private lateinit var cover: ScrollView
-    private lateinit var middle: LinearLayout // of it
-    private lateinit var ring: ImageView
-    private lateinit var title: TextView
-    private lateinit var text: TextView
-    private lateinit var first: Button
-    private lateinit var second: Button
+    private lateinit var cover: Cover
+    private lateinit var room: Room
+    private val gallery by lazy { Gallery(this, app) }
     private var asked: AlertDialog? = null
     private var shaded = "" // what covers the page: "sheet", "large" or nothing
     private var isReady = false // the page has started
@@ -85,7 +58,6 @@ class MainActivity : FragmentActivity() {
     private var isFresh = false // as it is now, since the window was opened last
     private var until = 0L // so long the owner sees nothing before that
     private var isAsking = false
-    private var keys = 0 // how high the keyboard is
     private var wanted = 0L // the message to which a notification leads
     private var cameFor = 0L // the same, until its notification is gone
     private var tryingUntil = 0L // the owner has just pressed "Try Again"
@@ -299,11 +271,11 @@ class MainActivity : FragmentActivity() {
     }
 
     /** within: how long the keyboard takes to come or go. */
-    private fun sayKeyboard(within: Long = 0) { if (isReady) call("agentPhonePage.keyboard(${keys / resources.displayMetrics.density}, $within)") }
+    private fun sayKeyboard(within: Long = 0) { if (isReady) call("agentPhonePage.keyboard(${room.keys / resources.displayMetrics.density}, $within)") }
 
-    fun loadIfEmpty() { if (!isReady && web.url != HOME) load() }
+    fun loadIfEmpty() { if (!isReady && web.url != Pages.HOME) load() }
 
-    private fun load() { if (app.kept.hasCode && app.shelf.hasPage) web.loadUrl(HOME) }
+    private fun load() { if (app.kept.hasCode && app.shelf.hasPage) web.loadUrl(Pages.HOME) }
 
     /** The Mac has another page than this one, which stays until the new one is there. */
     fun renew() {
@@ -436,7 +408,7 @@ class MainActivity : FragmentActivity() {
         val hides = !hasCode || isLocked() || !isDrawn || state == State.NO_RELAY
         cover.visibility = if (hides) View.VISIBLE else View.GONE
         val waits = !isDrawn && isWaiting()
-        middle.visibility = if (waits) View.INVISIBLE else View.VISIBLE
+        cover.isEmpty = waits
         all.foreground = if (!waits) null else LayerDrawable(arrayOf(getDrawable(R.drawable.start))).apply {
             // Where Android shows it, and as large.
             val size = (288 * resources.displayMetrics.density).toInt()
@@ -457,24 +429,17 @@ class MainActivity : FragmentActivity() {
             isLocked() -> R.string.locked to null
             else -> why ?: (R.string.trying to null)
         }
-        title.says(what)
-        text.says(more ?: what)
-        text.visibility = if (more == null) View.GONE else View.VISIBLE
-        fun Button.does(word: Int?, act: () -> Unit) {
-            visibility = if (word == null) View.GONE else View.VISIBLE
-            word?.let(::setText)
-            setOnClickListener { act() }
-        }
+        cover.says(what, more)
         val needsCode = !hasCode || state == State.CUT_OFF || state == State.NO_RELAY
         if (hasCode && isLocked()) {
-            first.does(R.string.unlock, ::unlock)
-            second.does(null) {}
+            cover.first.does(R.string.unlock, ::unlock)
+            cover.second.does(null) {}
         } else if (needsCode) {
-            first.does(R.string.scan, ::scanCode)
-            second.does(if (state == State.NO_RELAY && hasCode) again else null, ::tryAgain)
+            cover.first.does(R.string.scan, ::scanCode)
+            cover.second.does(if (state == State.NO_RELAY && hasCode) again else null, ::tryAgain)
         } else {
-            first.does(if (why == null) null else again, ::tryAgain)
-            second.does(if (state == State.NO_MAC) R.string.scan_again else null, ::scanCode)
+            cover.first.does(if (why == null) null else again, ::tryAgain)
+            cover.second.does(if (state == State.NO_MAC) R.string.scan_again else null, ::scanCode)
         }
     }
 
@@ -483,15 +448,6 @@ class MainActivity : FragmentActivity() {
         all.postDelayed(::draw, A_LOOK)
         app.line.tryAgain()
         draw()
-    }
-
-    /** Words stay whole at the end of a line, in Korean too: a joiner stands between their letters. */
-    private fun whole(id: Int) = getString(id).replace(Regex("(?<=[가-힣])(?=[가-힣.,])"), "\u2060")
-
-    /** Read aloud, it goes without that. */
-    private fun TextView.says(id: Int) {
-        text = whole(id)
-        contentDescription = getString(id)
     }
 
     private fun ask(what: Int, yes: Int, no: Int = R.string.cancel, title: Int? = null, act: () -> Unit) {
@@ -510,7 +466,6 @@ class MainActivity : FragmentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun build() {
-        val dp = resources.displayMetrics.density
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -521,7 +476,7 @@ class MainActivity : FragmentActivity() {
             // While the app is closed, Android may take the page's memory for something else.
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
             addJavascriptInterface(Page(), "agentPhone")
-            webViewClient = Pages()
+            webViewClient = Pages(this@MainActivity, app, SOON)
             // A link can be passed on or copied. On anything else a long press marks a word, which the page does itself.
             setOnLongClickListener {
                 val link = hitTestResult.takeIf { it.type == WebView.HitTestResult.SRC_ANCHOR_TYPE }?.extra
@@ -529,70 +484,19 @@ class MainActivity : FragmentActivity() {
                 link != null
             }
         }
-        ring = ImageView(this)
-        title = TextView(this).apply { gravity = Gravity.CENTER; setPadding(0, (20 * dp).toInt(), 0, 0) }
-        text = TextView(this).apply { alpha = .7f; gravity = Gravity.CENTER; setPadding(0, (10 * dp).toInt(), 0, 0) }
-        first = Button(this).apply {
-            stateListAnimator = null
-            minWidth = (200 * dp).toInt()
-            minHeight = (52 * dp).toInt()
-        }
-        second = Button(this, null, android.R.attr.borderlessButtonStyle).apply { alpha = .7f }
-        middle = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding((32 * dp).toInt(), (16 * dp).toInt(), (32 * dp).toInt(), (16 * dp).toInt())
-            addView(ring, LinearLayout.LayoutParams((88 * dp).toInt(), (88 * dp).toInt()))
-            addView(title)
-            addView(text)
-            addView(first, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (24 * dp).toInt() })
-            addView(second)
-        }
-        // Large text on a phone that lies has to be scrolled.
-        cover = ScrollView(this).apply { isFillViewport = true; addView(middle) }
+        cover = Cover(this)
         all = FrameLayout(this).apply { addView(web); addView(cover) }
         setContentView(all)
         // Android would lay a light strip of its own behind its three buttons, also over a dark picture.
         window.isNavigationBarContrastEnforced = false
-        // The page moves along with the keyboard by itself. It gets its new size after the keyboard has come, and before it goes.
-        val keyboard = WindowInsetsCompat.Type.ime()
-        var within = 0L
-        var room: Insets = Insets.NONE
-        fun makeRoom() = all.setPadding(room.left, room.top, room.right, room.bottom)
-        ViewCompat.setWindowInsetsAnimationCallback(all, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_STOP) {
-            override fun onPrepare(moves: WindowInsetsAnimationCompat) { if (moves.typeMask and keyboard != 0) within = moves.durationMillis }
-            override fun onProgress(insets: WindowInsetsCompat, moves: List<WindowInsetsAnimationCompat>) = insets
-            override fun onEnd(moves: WindowInsetsAnimationCompat) {
-                if (moves.typeMask and keyboard == 0) return
-                within = 0
-                makeRoom()
-            }
-        })
-        ViewCompat.setOnApplyWindowInsetsListener(all) { _, insets ->
-            val edges = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            room = insets.getInsets(edges or keyboard)
-            val now = room.bottom - insets.getInsets(edges).bottom
-            val comes = now > keys
-            if (now != keys) {
-                keys = now
-                sayKeyboard(within)
-            }
-            if (within == 0L || !comes) makeRoom()
-            WindowInsetsCompat.CONSUMED
-        }
+        room = Room(all, ::sayKeyboard)
     }
 
     /** The colours, by day and by night, and the size of the text. The page has its own for all of it. */
     private fun paint() {
         val paper = getColor(R.color.paper)
-        val ink = getColor(R.color.ink)
         web.setBackgroundColor(paper)
-        cover.setBackgroundColor(paper)
-        ring.setImageResource(R.drawable.ring)
-        for (words in listOf(title, text, second)) words.setTextColor(ink)
-        for ((words, size) in listOf(title to 22f, text to 16f, first to 17f, second to 15f)) words.textSize = size
-        first.setTextColor(paper)
-        first.background = RippleDrawable(ColorStateList.valueOf(0x44888888), GradientDrawable().apply { cornerRadius = 26 * resources.displayMetrics.density; setColor(ink) }, null)
+        cover.paint(paper, getColor(R.color.ink))
         all.setBackgroundColor(edge(shaded))
         shade(shaded)
     }
@@ -611,46 +515,6 @@ class MainActivity : FragmentActivity() {
         }.start()
         val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, all).run { isAppearanceLightStatusBars = !isDark && !isLarge; isAppearanceLightNavigationBars = !isDark && !isLarge }
-    }
-
-    /** Puts a picture of the chat into the gallery of the phone, or hands it to another app: under the name that it has in the chat. */
-    private fun takeOut(name: String, type: String, called: String, saves: Boolean) {
-        if (!Regex("[\\w.-]+").matches(name) || name.startsWith(".")) return
-        val file = "${Words.fileName(called)}.${name.substringAfterLast('.')}"
-        app.picture(name, SOON) { body ->
-            runOnUiThread {
-                try {
-                    body ?: throw IOException()
-                    if (saves) {
-                        save(file, type, body)
-                        Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
-                    } else share(type, FileProvider.getUriForFile(this, "chat.agent.phone.pictures", app.shelf.share(file, body)))
-                } catch (e: IOException) { Toast.makeText(this, R.string.no_picture, Toast.LENGTH_LONG).show() }
-            }
-        }
-    }
-
-    private fun share(type: String, uri: Uri) {
-        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(null, uri)
-        startActivity(Intent.createChooser(send, null))
-    }
-
-    private fun save(file: String, type: String, body: ByteArray) {
-        val row = ContentValues().apply {
-            put(Media.DISPLAY_NAME, file)
-            put(Media.MIME_TYPE, type)
-            put(Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Agent Chat")
-            put(Media.IS_PENDING, 1)
-        }
-        val at = contentResolver.insert(Media.EXTERNAL_CONTENT_URI, row) ?: throw IOException()
-        try {
-            contentResolver.openOutputStream(at).use { (it ?: throw IOException()).write(body) }
-            contentResolver.update(at, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null)
-        } catch (e: IOException) {
-            contentResolver.delete(at, null, null)
-            throw e
-        }
     }
 
     /** What the page asks of the app. */
@@ -709,7 +573,7 @@ class MainActivity : FragmentActivity() {
             if (message.has("shade")) shade(message.getString("shade"))
             if (message.optBoolean("again")) app.line.tryAgain()
             message.optJSONArray("waits")?.let(app.outbox::takeBack)
-            if (message.has("picture")) takeOut(message.getString("picture"), message.getString("type"), message.optString("name"), message.optBoolean("save"))
+            if (message.has("picture")) gallery.takeOut(message.getString("picture"), message.getString("type"), message.optString("name"), message.optBoolean("save"), SOON)
             message.optJSONObject("set")?.let { set ->
                 if (set.has("notify")) setNotify(set.getBoolean("notify"))
                 if (set.has("lock")) {
@@ -726,38 +590,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** The files of the page and the pictures come from the shelf of this phone, or else from the Mac. Links open in the browser. */
-    private inner class Pages : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            val url = request.url
-            if (url.host != Uri.parse(HOME).host) return null
-            val name = url.lastPathSegment ?: "index.html"
-            var policy = ""
-            val body = if (url.path.orEmpty().startsWith("/picture/")) {
-                val got = CompletableFuture<ByteArray?>()
-                app.picture(name, SOON, got::complete)
-                try { got.get(60, TimeUnit.SECONDS) } catch (e: Exception) { null }
-            } else app.shelf.file(name)?.let { policy = it.first; it.second }
-            val end = name.substringAfterLast('.')
-            return WebResourceResponse(TYPES[end] ?: "image/$end", "utf-8", if (body == null) 404 else 200, if (body == null) "Not Here" else "Here",
-                // Nothing of the chat goes into the WebView's own cache, where it would lie open.
-                mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to policy, "X-Content-Type-Options" to "nosniff"), ByteArrayInputStream(body ?: ByteArray(0)))
-        }
-
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val url = request.url
-            if (url.host == Uri.parse(HOME).host) return false
-            if (url.scheme in listOf("https", "http", "mailto")) try { startActivity(Intent(Intent.ACTION_VIEW, url)) } catch (e: android.content.ActivityNotFoundException) { }
-            return true
-        }
-
-        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-            // Mostly Android needed its memory while the app was closed. The next opening builds the window anew.
-            if (app.isOpen) recreate() else finish()
-            return true
-        }
-    }
-
     private companion object {
         /** A gap in the connection that is no longer than this is not worth a word. */
         const val SOON = 8_000L
@@ -765,8 +597,6 @@ class MainActivity : FragmentActivity() {
         /** Nobody reads a question and answers it so fast. */
         const val AT_ONCE = 500L
         const val A_LOOK = 1_500L
-        val TYPES = mapOf("html" to "text/html", "css" to "text/css", "js" to "text/javascript")
         const val SHADE = .22f // as ::backdrop in the page
-        const val HOME = "https://chat.agent.invalid/"
     }
 }

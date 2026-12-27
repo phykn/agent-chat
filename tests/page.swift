@@ -1,4 +1,4 @@
-// The chat's page in this Mac's WebKit, as the app has it, in a window that nobody sees. test_page.py drives it: a line of JSON
+// The chat's page in this Mac's WebKit, as the app has it, in a window that nobody sees. page.py drives it: a line of JSON
 // comes in, one goes out. usage: page URL SCRIPT [app], where SCRIPT runs before the page's own.
 import AppKit
 import WebKit

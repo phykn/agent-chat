@@ -1,5 +1,5 @@
 """What the hub says by itself: to the owner, in the chat and beside an agent, and to an agent whose answer it holds back."""
-from .messages import CLAUDE, CODEX, MUSE, PICKLE
+from .messages import CLAUDE, CODEX, GUESTS, MUSE, PICKLE
 
 # Why a message gets no answer. The page has these in the owner's language; the agents read them as well.
 SILENT = "{} read this twice and did not answer. Ask again if you still need it."
@@ -27,3 +27,8 @@ DOES_NOT_COME = {MUSE: "Did not come. Say “check the chat” in the Muse app",
 # What an agent hears instead of a post that may be out of date.
 HELD = "Not posted: this came while you worked. Read it first, then post what still holds."
 ANSWERED = "Not posted: {} has answered this already. Post only what is missing there, or nothing."
+
+
+def title(name):
+    """The name of an agent as a sentence has it."""
+    return name.capitalize() if name in GUESTS else name

@@ -2,11 +2,11 @@ import os
 import struct
 
 import pytest
-from test_session import PNG
+from helpers import PNG
 
 from agent_chat.core import pictures
+from agent_chat.core.clock import ago
 from agent_chat.core.messages import wants
-from agent_chat.core.store import ago
 
 
 def test_how_large_a_picture_is_by_its_first_bytes(tmp_path):

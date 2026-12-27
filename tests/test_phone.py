@@ -17,7 +17,15 @@ from agent_chat.core import api
 from agent_chat.core.hub import Hub
 from agent_chat.core.server import HubServer
 from agent_chat.remote import phone
-from agent_chat.remote.phone import DATA, HELLO, NOT_HERE, READY, PhoneLink, Sealed, squares
+from agent_chat.remote.phone import (
+    DATA,
+    HELLO,
+    NOT_HERE,
+    READY,
+    PhoneLink,
+    Sealed,
+    squares,
+)
 from agent_chat.remote.relay import save
 
 SECRET = bytes(range(32))

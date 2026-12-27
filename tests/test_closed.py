@@ -9,12 +9,29 @@ import pytest
 from conftest import until
 
 from agent_chat.agents import claude as calls
-from agent_chat.agents.claude import SENTENCE_FOR_CLOSED, SENTENCE_FOR_NEW, START, add_start_hook, how_it_ended
+from agent_chat.agents.claude import (
+    SENTENCE_FOR_CLOSED,
+    SENTENCE_FOR_NEW,
+    START,
+    add_start_hook,
+    how_it_ended,
+)
 from agent_chat.agents.session import how_to_call
-from agent_chat.core import hub as hubs
-from agent_chat.core.hub import MOST_CALLS, Hub
-from agent_chat.core.lines import HALTED, LOGGED_OUT, NO_FOLDER, NOT_ALONE, NOT_COMING, NOT_OPENED, OUT_OF_REACH, SILENT
-from agent_chat.core.store import ago
+from agent_chat.core.clock import ago
+from agent_chat.core.hub import Hub, view, waiting
+from agent_chat.core.hub.calls import MOST_CALLS
+from agent_chat.core.lines import (
+    FAILED,
+    HALTED,
+    LOGGED_OUT,
+    NO_FOLDER,
+    NOT_ALONE,
+    NOT_COMING,
+    NOT_OPENED,
+    OUT_OF_REACH,
+    SILENT,
+    USED_UP,
+)
 
 real_command = calls.command
 
@@ -33,6 +50,8 @@ else:
     with open(here / "calls", "a") as calls:
         print(json.dumps([sys.argv[1:], os.getcwd(), os.environ.get("AGENT_CHAT_CALLED")]), file=calls)
     while not (here / "end").exists():
+        if not here.exists():
+            sys.exit()
         time.sleep(0.02)
     print((here / "end").read_text())
 """)
@@ -60,7 +79,7 @@ def program(tmp_path, monkeypatch):
     (logs / "-work").mkdir(parents=True)
     (logs / "-work" / "s1.jsonl").write_text('{"type": "summary"}\n' + json.dumps({"cwd": str(work)}) + "\n")
     monkeypatch.setattr(calls, "LOGS", logs)
-    monkeypatch.setattr(hubs, "LOGS", logs)
+    monkeypatch.setattr(view, "LOGS", logs)
     monkeypatch.setattr(calls, "command", lambda agent: str(program.path))
     yield program
     program.ends(result="")
@@ -262,8 +281,8 @@ def test_a_failure_is_tried_a_few_times_only(hub, program):
 
 
 def test_a_window_opened_meanwhile_is_not_called_before_that_turn_is_over(hub, store, program, monkeypatch):
-    monkeypatch.setattr(hubs, "WAIT", 0.2)
-    monkeypatch.setattr(hubs, "LOOK", 0.1)
+    monkeypatch.setattr(waiting, "WAIT", 0.2)
+    monkeypatch.setattr(waiting, "LOOK", 0.1)
     key = store.renew_key("web")
 
     async def go():
@@ -472,12 +491,12 @@ def test_a_claude_code_that_does_not_say_what_is_open_is_told(hub, store, progra
 
 
 def test_what_failed_in_its_own_window_does_not_keep_it_away(hub, program):
-    hub.turns["web"].trouble = hubs.FAILED
+    hub.turns["web"].trouble = FAILED
     asyncio.run(look(hub))
     assert web(hub)["opens"] and "note" not in web(hub)
     # But the limit is the same there and here.
-    hub.turns["web"].trouble = hubs.USED_UP
-    assert not web(hub)["opens"] and web(hub)["note"] == hubs.USED_UP
+    hub.turns["web"].trouble = USED_UP
+    assert not web(hub)["opens"] and web(hub)["note"] == USED_UP
 
 
 def test_a_claude_from_npm_finds_its_node(hub, program, monkeypatch):

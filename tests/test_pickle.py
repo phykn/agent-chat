@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import threading
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -11,10 +12,11 @@ import websockets
 
 from agent_chat.agents.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
 from agent_chat.agents.rules import MARKS, RULES
-from agent_chat.core import hub as hub_module
-from agent_chat.core.hub import PICKLE_CHECKS, PICKLE_LISTENS, Hub
+from agent_chat.core.clock import ago
+from agent_chat.core.hub import Hub
+from agent_chat.core.hub.guests import PICKLE_CHECKS, PICKLE_LISTENS
 from agent_chat.core.lines import GONE, NOT_COMING, SILENT, STOPPED
-from agent_chat.core.store import Refused, ago
+from agent_chat.core.store import Refused
 
 
 @pytest.fixture
@@ -127,7 +129,7 @@ def test_a_pickle_that_did_not_come_is_woken_again(hub, store, monkeypatch, quic
     # In whole seconds: half of the steps below fall exactly on the end of a pause.
     hub.started_at = float(round(hub.started_at))
     now = [hub.started_at]
-    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
     hub.post("owner", "@pickle hi")
     woken = []
     for minute in range(0, 300, 5):
@@ -164,7 +166,7 @@ def test_who_listens_hears_the_call_at_once(hub, store):
 
 def test_with_scripts_that_listen_in_turn_pickle_comes_at_once(hub, store, monkeypatch, tmp_path):
     now = [hub.started_at]
-    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
     store.add_agent("web")
 
     def pickle():
@@ -205,7 +207,7 @@ def test_with_scripts_that_listen_in_turn_pickle_comes_at_once(hub, store, monke
 
 def test_a_pickle_that_has_come_gets_the_rules_and_leaves_in_time(hub, store, monkeypatch):
     now = [hub.started_at]
-    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
 
     async def nothing(seconds):
         now[0] += seconds
@@ -329,7 +331,7 @@ def test_who_went_silent_does_not_wait_for_an_answer(three, store):
 
 def test_a_message_that_pickle_comes_for_is_not_called_unanswered(three, store, monkeypatch):
     hub, now = three, [three.started_at]
-    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
     ask(hub, "read")
     ask(hub, "waiting")
     # It stopped looking a moment ago, which nobody knows yet.

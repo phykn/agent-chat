@@ -67,7 +67,7 @@ def busy_names(store, home, pid=None):
     """The names of agents that are there: heard from lately, open in Codex or, while the app is closed, waiting. The name of
     a Claude Code that only sits open is free. What this same Claude Code (pid) used before /clear is its own."""
     from ..core.messages import CODEX, GUESTS
-    from ..core.store import RESERVED
+    from ..core.store.agents import RESERVED
     from .codex import is_open
     rows = store.rows()
     mine = {r["name"] for r in rows if pid and r["pid"] == pid and r["kind"] != CODEX}
@@ -114,7 +114,8 @@ class Session:
 
     def join(self, name=None):
         from ..core.messages import GUESTS
-        from ..core.store import NAME, RESERVED, Store
+        from ..core.store import Store
+        from ..core.store.agents import NAME, RESERVED
         if name in GUESTS:
             raise ValueError(f"{name!r} is kept for {name.capitalize()}. Pick another name.")
         if name and (not NAME.fullmatch(name) or name in RESERVED):

@@ -165,7 +165,7 @@ def test_a_version_that_does_not_start_gives_way_to_the_one_before(lab, how):
 
 def test_the_app_and_the_script_ask_at_the_same_place():
     """Swift and the shell each have the address of the releases, and the way they call each other."""
-    app, script = (ROOT / "mac" / "Updates.swift").read_text(), (ROOT / "install.sh").read_text()
+    app, script = (ROOT / "mac" / "app" / "Updates.swift").read_text(), (ROOT / "install.sh").read_text()
     assert "AGENT_CHAT_RELEASES" in app and "AGENT_CHAT_RELEASES" in script
     address = "https://github.com/phykn/agent-chat/releases"
     assert address in app and address in script

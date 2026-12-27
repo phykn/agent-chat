@@ -3,7 +3,7 @@ import time
 
 import httpx2
 import pytest
-from test_session import PNG
+from helpers import PNG
 
 from agent_chat.core import pictures
 from agent_chat.core.api import PAGE_LIMIT

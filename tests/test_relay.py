@@ -547,7 +547,9 @@ for (const [path, how] of [["/"], ["/pickle"], ["/pickle/history"], ["/pickle/po
 let mac = await macComes("pickle");
 out.wrong = [await said(ask("/pickle/waiting", "m")), await said(ask("/pickle/waiting", ""))];
 // Several listen at once, and each gets its own answer.
-const [one, two] = [ask("/pickle/waiting?wait=50", "p"), ask("/pickle/post", "p", { method: "POST", body: '{"text": "hi"}' })];
+const one = ask("/pickle/waiting?wait=50", "p");
+await turn();
+const two = ask("/pickle/post", "p", { method: "POST", body: '{"text": "hi"}' });
 await turn();
 out.asked = asked(mac).map(({ id, ...rest }) => rest);
 for (const [n, { id }] of asked(mac).entries()) mac.send(JSON.stringify({ id, status: 200 + n, body: { n } }));

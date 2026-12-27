@@ -47,9 +47,14 @@ def is_thanks(text):
     return len(words) <= 12 and any(map(THANKS.fullmatch, words)) and all(THANKS.fullmatch(w) or AROUND_THANKS.fullmatch(w) for w in words)
 
 
+def mentions(text):
+    """The names after an @, outside code and quotes, whether or not somebody has them."""
+    return set(MENTION.findall(QUOTED.sub(" ", text.lower())))
+
+
 def asks_owner(text):
     """Whether a message turns to the owner by name and asks: then no agent has to answer it."""
-    return "owner" in MENTION.findall(QUOTED.sub(" ", text.lower())) and is_question(text)
+    return "owner" in mentions(text) and is_question(text)
 
 
 def is_for_anyone(msg):

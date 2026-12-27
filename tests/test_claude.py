@@ -15,7 +15,8 @@ from agent_chat.agents import session
 from agent_chat.agents.claude import SENTENCE_FOR_NEW, is_plain
 from agent_chat.agents.process import SENTENCE
 from agent_chat.agents.rules import MARKS, RULES
-from agent_chat.core import hub
+from agent_chat.core.hub import view
+from agent_chat.core.hub import waiting as line
 from agent_chat.core.lines import HALTED, USED_UP
 
 
@@ -90,7 +91,7 @@ def test_before_a_command_of_ours_nobody_is_asked(join, hook, capsys):
 
 
 def test_a_message_calls_the_session(store, me, hook, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     store.add_agent("web")
     store.db.execute("update agents set seen = null")
     waiting = hook("PostToolUse", ends=False)
@@ -123,7 +124,7 @@ def test_a_session_that_is_not_in_the_chat_is_left_alone(join, hook):
 
 
 def test_what_a_called_session_says_only_in_its_window_comes_into_the_chat(store, me, hook, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     port = store.add_message("owner", "@coder which port?")["id"]
     assert hook("PostToolUse") == CALLED
     me.show_inbox()
@@ -142,7 +143,7 @@ def test_what_a_called_session_says_only_in_its_window_comes_into_the_chat(store
 
 
 def test_a_session_that_the_owner_stops_is_left_in_peace(store, me, hook, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     store.add_agent("web")
     asked = store.add_message("web", "@coder which port?")["id"]
     store.add_message("owner", "@coder and build the page")
@@ -159,7 +160,7 @@ def test_a_session_that_the_owner_stops_is_left_in_peace(store, me, hook, monkey
 
 
 def test_the_app_shows_that_a_window_asks_for_a_yes(store, start_hub, join, hook, monkeypatch, tmp_path):
-    monkeypatch.setattr(hub, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(view, "LOGS", tmp_path / "logs")
     log = tmp_path / "logs/project/s1.jsonl"
     log.parent.mkdir(parents=True)
     log.write_text("{}\n")
@@ -168,7 +169,7 @@ def test_the_app_shows_that_a_window_asks_for_a_yes(store, start_hub, join, hook
     web = httpx2.Client(base_url=f"http://127.0.0.1:{start_hub()}")
 
     def asked():
-        monkeypatch.setattr(hub.time, "monotonic", lambda now=time.monotonic() + 11 * len(looks): now)
+        monkeypatch.setattr(view.time, "monotonic", lambda now=time.monotonic() + 11 * len(looks): now)
         looks.append(web.get("/api/agents").json()[0])
         return looks[-1]["asked"]
     looks = []
@@ -183,7 +184,7 @@ def test_the_app_shows_that_a_window_asks_for_a_yes(store, start_hub, join, hook
 
 
 def test_a_session_whose_usage_is_used_up(store, me, hook, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     store.add_agent("web")
     store.add_message("web", "@coder which port?")
     assert hook("PostToolUse") == CALLED
@@ -199,7 +200,7 @@ def test_a_session_whose_usage_is_used_up(store, me, hook, monkeypatch):
 
 
 def test_a_hook_ends_with_its_session(store, join, hook, claude, tmp_path, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     me = join("s1", "coder", pid=claude.pid)
     waiting = hook("PostToolUse", ends=False)
     assert listens(waiting)
@@ -217,7 +218,7 @@ def test_a_hook_ends_with_its_session(store, join, hook, claude, tmp_path, monke
 
 
 def test_a_hook_waits_for_the_app_to_come_back(store, start_hub, join, hook, tmp_path, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     join("s1", "coder")
     (tmp_path / "hub.sock").rename(tmp_path / "away")
     waiting = hook("Stop", ends=False, last_assistant_message="Done.")
@@ -238,7 +239,7 @@ def test_a_call_that_nobody_hears_goes_out_again(store, me, hook, tmp_path):
 
 
 def test_a_new_conversation_is_told_to_load_the_skill(store, me, hook, run, monkeypatch):
-    monkeypatch.setattr(hub, "LOOK", 0.1)
+    monkeypatch.setattr(line, "LOOK", 0.1)
     waiting = hook("Stop", ends=False)
     assert listens(waiting) and hook("SessionEnd", reason="clear") == (0, "", "")
     store.add_message("owner", "@coder look")

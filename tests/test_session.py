@@ -7,13 +7,11 @@ import shutil
 import socket
 import sqlite3
 import stat
-import struct
 import subprocess
 import sys
 import threading
 import time
 import unicodedata
-import zlib
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,17 +19,10 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 from conftest import until
+from helpers import PNG
 
 from agent_chat.agents import session
 from agent_chat.agents.session import Session, pick_name
-
-
-def chunk(kind, data):
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-
-PNG = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 30, 20, 8, 2, 0, 0, 0))
-       + chunk(b"IDAT", zlib.compress((b"\0" + b"\x40\x80\xc0" * 30) * 20)) + chunk(b"IEND", b""))
 
 
 def wait_aside(me):
@@ -342,8 +333,8 @@ def test_what_a_session_is_told(store, join, capsys):
 
 
 def test_an_answer_waits_until_the_session_has_read_what_came_since(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.core.hub.WAIT", 0.1)
-    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.WAIT", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.LOOK", 0.1)
     me = join("s1", "coder")
     me.note_hooks()
     store.add_agent("web")
@@ -480,7 +471,7 @@ def test_a_waiting_session_hears_a_message_at_once(store, start_hub, tmp_path, m
 
 
 def test_a_wait_ends_when_its_name_is_gone_or_its_claude_code_quits(store, join, claude, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.LOOK", 0.1)
     old = wait_aside(join("old", "coder", pid=claude.pid))
     # After /clear the same Claude Code joins as a new session, which has nothing more to do about the wait from before.
     new = wait_aside(join("new", "coder", pid=claude.pid))
@@ -516,7 +507,7 @@ def test_what_comes_after_claude_code_quit_is_left_for_its_next_start(start_hub,
 
 
 def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.LOOK", 0.1)
     first = wait_aside(join("s1", "coder", pid=claude.pid))
     second = join("s1", pid=os.getpid())
     with pytest.raises(ValueError, match="also open in another window"):
@@ -535,7 +526,7 @@ def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypa
 
 
 def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.LOOK", 0.1)
     me = join("s1", "coder")
     before = wait_aside(me)
     me.leave()
@@ -548,7 +539,7 @@ def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, 
 
 
 def test_leaving_after_clear_takes_out_what_the_session_was_before(store, join, claude, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.waiting.LOOK", 0.1)
     join("other", "web", pid=os.getpid())
     before = wait_aside(join("before", "coder", pid=claude.pid))
     capsys.readouterr()
@@ -675,7 +666,7 @@ def test_a_session_brings_the_pictures_of_the_place_it_works_in(store, start_hub
     cat, dog = shown()
     assert cat and dog is None and web.get(f"/picture/{cat}").content == PNG
     # It looks for the dog once more, a while later; then the picture counts as not there.
-    monkeypatch.setattr("agent_chat.core.hub.SECOND_LOOK", 0)
+    monkeypatch.setattr("agent_chat.core.hub.pictures.SECOND_LOOK", 0)
     artist.show_inbox()
     assert shown() == [cat]
     # Nobody can pass off another file as a copy.

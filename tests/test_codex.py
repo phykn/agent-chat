@@ -13,10 +13,10 @@ from conftest import until
 from agent_chat.agents import codex, session
 from agent_chat.agents.process import SENTENCE
 from agent_chat.agents.session import Session
-from agent_chat.core import hub as hub_module
+from agent_chat.core.clock import ago
 from agent_chat.core.hub import Hub
+from agent_chat.core.hub.calls import COMES_WITHIN
 from agent_chat.core.lines import FAILED, HALTED, NOT_COMING, PAUSED, USED_UP
-from agent_chat.core.store import ago
 
 THREAD = "01a2b3c4-d5e6-7123-8123-0123456789ab"
 HOLD = "import fcntl, sys, time; file = open(sys.argv[1], 'w'); fcntl.lockf(file, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)"
@@ -314,7 +314,7 @@ def test_a_codex_at_work_on_something_else_is_not_said_to_stay_away(hub, store, 
     look(hub)
     later(hub, 200)
     # It has not come, but its log goes on.
-    assert hub_module.COMES_WITHIN < 200 and coder(hub)["state"] == "listening"
+    assert COMES_WITHIN < 200 and coder(hub)["state"] == "listening"
     os.utime(program.log, (time.time() - 400,) * 2)
     hub.signs.clear()
     assert coder(hub)["state"] == "away" and "Look at its window" in coder(hub)["note"]

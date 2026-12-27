@@ -31,7 +31,7 @@ fi
 (cd "$res" && cat agent-chat/pyproject.toml constraints.txt $(find agent-chat/src -type f | sort)) | shasum | cut -c1-16 > "$res/version"
 cp "$(readlink -f "$(command -v uv)")" "$res/uv"
 # The bundled uv is for Apple silicon, and the app needs macOS 14 (LSMinimumSystemVersion in Info.plist).
-swiftc -O -parse-as-library -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/AgentChat" mac/AgentChat.swift mac/Updates.swift
+swiftc -O -parse-as-library -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/AgentChat" mac/app/*.swift
 # Shows this Mac to the Muse phone app while they are paired; the hub starts it.
 swiftc -O -target arm64-apple-macos14.0 -o "$app/Contents/MacOS/MusePairing" mac/MusePairing.swift
 # An ad-hoc signature binds Info.plist, which macOS wants before it lets the app send notifications.

@@ -16,6 +16,7 @@ from agent_chat.core.hub import Hub
 from agent_chat.core.server import HubServer
 from agent_chat.core.store import Store
 
+pytest_plugins = ["page"]
 COMMAND = [sys.executable, "-c", "import sys; from agent_chat.cli import main; sys.exit(main())"]
 
 
@@ -58,6 +59,14 @@ def start_hub(store, tmp_path):
     yield start
     for server in servers:
         server.should_exit = True
+
+
+@pytest.fixture
+def muse_hub(store, tmp_path, monkeypatch):
+    monkeypatch.setattr("agent_chat.core.hub.calls.SETTLING", 0)
+    store.add_agent("alpha")
+    store.add_agent("muse")
+    return Hub({"port": 1}, store, tmp_path)
 
 
 @pytest.fixture(autouse=True)
