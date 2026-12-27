@@ -66,8 +66,9 @@ def is_waiting(key_path):
 def busy_names(store, home, pid=None):
     """The names of agents that are there: heard from lately, open in Codex or, while the app is closed, waiting. The name of
     a Claude Code that only sits open is free. What this same Claude Code (pid) used before /clear is its own."""
+    from ..core.messages import CODEX, GUESTS
+    from ..core.store import RESERVED
     from .codex import is_open
-    from .store import CODEX, GUESTS, RESERVED
     rows = store.rows()
     mine = {r["name"] for r in rows if pid and r["pid"] == pid and r["kind"] != CODEX}
     keys = [path for path in (home / "sessions").glob("*") if not path.suffix]
@@ -112,7 +113,8 @@ class Session:
         self.folder = os.environ.get("PWD", "")
 
     def join(self, name=None):
-        from .store import GUESTS, NAME, RESERVED, Store
+        from ..core.messages import GUESTS
+        from ..core.store import NAME, RESERVED, Store
         if name in GUESTS:
             raise ValueError(f"{name!r} is kept for {name.capitalize()}. Pick another name.")
         if name and (not NAME.fullmatch(name) or name in RESERVED):
@@ -182,7 +184,7 @@ class Session:
         for pid_path in sorted(self.pid_paths(host()[1]), key=lambda path: -path.stat().st_mtime):
             old = pid_path.with_suffix("")
             if old.exists():
-                from .store import Store
+                from ..core.store import Store
                 store = Store(self.home / "chat.db")
                 if name := store.find_agent(old.read_text()):
                     old.rename(self.key_path)
@@ -229,7 +231,7 @@ class Session:
         import subprocess
         from concurrent.futures import ThreadPoolExecutor
 
-        from . import pictures
+        from ..core import pictures
 
         def look(picture):
             try:
@@ -285,7 +287,7 @@ class Session:
         # The hub says the same, but one of many megabytes would not even get there.
         if len(text.strip()) > 20000:
             raise ValueError("Text must be 1-20000 characters.")
-        from . import pictures
+        from ..core import pictures
         # Those where macOS would ask the owner whether this may look are left alone.
         shown = pictures.find(text)
         near = [path for path in shown if pictures.place(path) in ("", pictures.place(self.folder))]
@@ -366,7 +368,7 @@ class Session:
         """Holds the line to the app until it calls this session: True. False once the Claude Code has quit. An error of the
         app ends it as well."""
         # An update may replace the package while this waits, so what it needs later is loaded now.
-        from . import pictures  # noqa: F401
+        from ..core import pictures  # noqa: F401
         while alive(pid):
             try:
                 # Not with a new key: the session left and joined again, and that one waits by itself.
@@ -396,7 +398,7 @@ class Session:
 
     def leave(self):
         """What this Claude Code was in the chat before /clear leaves as well: what listens for it may still run."""
-        from .store import Store
+        from ..core.store import Store
         store, names = Store(self.home / "chat.db"), []
         before = self.pid_paths(host()[1]) if self.kind == "claude" else []
         for pid_path in dict.fromkeys([self.pid_path, *before]):

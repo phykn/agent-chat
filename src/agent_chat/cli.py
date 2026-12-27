@@ -120,12 +120,12 @@ def run_command(args):
         home.chmod(0o700)
     # Each part is loaded only for its own command: the sessions run many, and the hub takes long to load.
     if args.command == "serve":
-        from .hub import serve
+        from .core.server import serve
         return serve(home, args.stop_on_eof)
     if args.command == "hook":
-        from .claude import run_hook
+        from .agents.claude import run_hook
         return run_hook(home)
-    from .session import Session
+    from .agents.session import Session
     if args.command == "join":
         Session(home).join(args.name)
     elif args.command == "inbox":

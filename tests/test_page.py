@@ -12,11 +12,12 @@ import httpx2
 import pytest
 from test_session import PNG
 
-from agent_chat import codex
-from agent_chat.claude import ClaudeSessions
-from agent_chat.codex import CodexSessions
-from agent_chat.hub import NO_FOLDER, Hub
-from agent_chat.store import ago
+from agent_chat.agents import codex
+from agent_chat.agents.claude import ClaudeSessions
+from agent_chat.agents.codex import CodexSessions
+from agent_chat.core.hub import Hub
+from agent_chat.core.lines import NO_FOLDER
+from agent_chat.core.store import ago
 
 pytestmark = pytest.mark.skipif(not shutil.which("swiftc"), reason="needs swiftc, which comes with Xcode's command line tools")
 
@@ -242,7 +243,7 @@ class Chat:
 @pytest.fixture
 def chat(program, store, start_hub, tmp_path, monkeypatch):
     # The hub says at once who has left, not only after its first seconds.
-    monkeypatch.setattr("agent_chat.hub.SETTLING", 0)
+    monkeypatch.setattr("agent_chat.core.hub.SETTLING", 0)
     chat = Chat(program, f"http://127.0.0.1:{start_hub()}", tmp_path, {name: store.add_agent(name) for name in ("web", "novel")})
     for name in chat.keys:
         chat.ask(name, "read")
@@ -486,7 +487,7 @@ def test_the_phone_offers_the_same_in_its_notifications(chat):
     page = chat.open()
     for case in json.loads(Path(__file__).with_name("questions.json").read_text()):
         said = page.js(f"""
-            const {{ isYesNo, picks, question, shown }} = await import("/page/text.js"), text = shown({{ text: {json.dumps(case["text"])}, to: [] }}), [, asked] = question(text);
+            const {{ isYesNo, picks, question, shown }} = await import("/page/shared/text.js"), text = shown({{ text: {json.dumps(case["text"])}, to: [] }}), [, asked] = question(text);
             return {{ yes: Boolean(asked) && isYesNo(asked), picks: picks(text) }}""")
         assert said == {"yes": case["yes"], "picks": case["picks"]}, case["text"]
 
@@ -636,7 +637,7 @@ def test_scrolling_up_in_the_moment_that_older_messages_come(chat, store):
           if (said) answer.json = async () => (log.scrollTop -= 300, window.before = at.tops(), setTimeout(window.draw), said);
           return answer;
         };""")
-    page.js("window.draw = (await import('/page/log.js')).draw")
+    page.js("window.draw = (await import('/page/views/log.js')).draw")
     page.click("#agents .row", "novel")
     page.until("return Boolean(window.before && document.querySelector('[data-id=\"2\"]'))")
     assert page.js("""
@@ -1664,7 +1665,7 @@ def test_a_chat_from_a_backup_has_new_messages_again(chat):
     chat.says("web", "둘째 결과예요.")
     page.count("#flow .news", 2)
     assert chat.get()["seen"] == 1
-    page.until("const { unseen } = await import('/page/chat.js'); return unseen().length", 1)
+    page.until("const { unseen } = await import('/page/shared/chat.js'); return unseen().length", 1)
 
 
 def test_nothing_turns_all_the_time_on_a_phone(chat):
@@ -2179,7 +2180,7 @@ def test_a_search_for_a_phrase_leads_to_the_phrase(chat):
 
 
 def test_the_phone_names_the_mac(chat):
-    says = "return (await import('/page/base.js')).noteText('Stopped in its window. Write anything there, and it goes on')"
+    says = "return (await import('/page/shared/base.js')).noteText('Stopped in its window. Write anything there, and it goes on')"
     assert "Mac의 그 창에" in chat.phone().js(says)
     assert "그 창에서 멈췄어요" in chat.open().js(says)
 

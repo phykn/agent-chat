@@ -9,11 +9,12 @@ from datetime import datetime, timedelta
 import pytest
 import websockets
 
-from agent_chat import hub as hub_module
-from agent_chat.hub import GONE, NOT_COMING, PICKLE_CHECKS, PICKLE_LISTENS, SILENT, STOPPED, Hub
-from agent_chat.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
-from agent_chat.rules import MARKS, RULES
-from agent_chat.store import Refused, ago
+from agent_chat.agents.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
+from agent_chat.agents.rules import MARKS, RULES
+from agent_chat.core import hub as hub_module
+from agent_chat.core.hub import PICKLE_CHECKS, PICKLE_LISTENS, Hub
+from agent_chat.core.lines import GONE, NOT_COMING, SILENT, STOPPED
+from agent_chat.core.store import Refused, ago
 
 
 @pytest.fixture
@@ -357,7 +358,7 @@ def test_pickle_is_connected_and_disconnected_while_the_app_runs(store, tmp_path
 
     async def made(token, replace, old):
         return {"url": "http://127.0.0.1:1", "key": "k"}
-    monkeypatch.setattr("agent_chat.relay.make_relay", made)
+    monkeypatch.setattr("agent_chat.remote.relay.make_relay", made)
     with pytest.raises(ValueError):
         asyncio.run(hub.connect_pickle("two words"))
     assert not store.has_agent("pickle") and not hub.pickle_state()["set_up"]

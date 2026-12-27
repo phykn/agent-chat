@@ -5,10 +5,11 @@ import httpx2
 import pytest
 from test_session import PNG
 
-from agent_chat import pictures
-from agent_chat.api import PAGE_LIMIT
-from agent_chat.hub import Hub
-from agent_chat.store import NICKNAMES, Store, ends_with_question
+from agent_chat.core import pictures
+from agent_chat.core.api import PAGE_LIMIT
+from agent_chat.core.hub import Hub
+from agent_chat.core.messages import NICKNAMES, ends_with_question
+from agent_chat.core.store import Store
 
 
 @pytest.fixture
@@ -35,7 +36,7 @@ def test_older_messages_and_search(store, web):
 
 
 def test_the_search_knows_what_the_owner_calls_each(store, web, monkeypatch):
-    monkeypatch.setattr("agent_chat.codex.is_open", lambda *_: True)
+    monkeypatch.setattr("agent_chat.agents.codex.is_open", lambda *_: True)
     store.add_agent("web")
     store.add_agent("tests", "codex")
     for name in ("muse", "pickle"):
@@ -91,7 +92,7 @@ def test_what_the_owner_wrote_is_found_among_ever_so_much_talk(store, web):
 
 
 def test_a_jump_far_back_and_the_start_of_the_chat(store, web, monkeypatch):
-    monkeypatch.setattr("agent_chat.api.PAGE_LIMIT", 3)
+    monkeypatch.setattr("agent_chat.core.api.PAGE_LIMIT", 3)
     store.add_agent("novel")
     for i in range(9):
         store.add_message("novel", f"scene {i}")
@@ -212,7 +213,7 @@ def test_a_question_to_the_owner_is_open_until_it_is_answered(store, web):
 
 
 def test_the_hub_copies_the_pictures_that_anybody_may_read(store, start_hub, tmp_path, monkeypatch):
-    monkeypatch.setattr("agent_chat.pictures.place", lambda path: "/Volumes/E" if path.startswith("/Volumes/") else "")
+    monkeypatch.setattr("agent_chat.core.pictures.place", lambda path: "/Volumes/E" if path.startswith("/Volumes/") else "")
     (tmp_path / "cat.png").write_bytes(PNG)
     store.add_agent("web")
 
@@ -236,7 +237,7 @@ def test_the_hub_copies_the_pictures_that_anybody_may_read(store, start_hub, tmp
 
 def test_the_owner_asks_for_a_picture_or_hears_why_there_is_none(store, web, tmp_path, monkeypatch):
     opened = []
-    monkeypatch.setattr("agent_chat.api.subprocess.call", lambda command, **_: opened.append(command[1:]) or 0)
+    monkeypatch.setattr("agent_chat.core.api.subprocess.call", lambda command, **_: opened.append(command[1:]) or 0)
     (tmp_path / "cat.png").write_bytes(PNG)
     store.add_message("web", f"{tmp_path}/cat.png /Volumes/no such disk/ /Volumes/nodisk/a.png {tmp_path}/dog.png")
     assert web.post("/api/picture", json={"id": 1, "n": 0, "do": "copy"}).json()["width"] == 30

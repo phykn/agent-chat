@@ -1,12 +1,12 @@
 // The message box: whom it goes to, the question it answers, the names that @ offers, and sending.
-import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, words } from "./base.js";
-import { agent, chat, here, isGuest, isOpen, KINDS, kindOf, on, post, PROGRAMS, putAway } from "./chat.js";
+import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, words } from "../shared/base.js";
+import { agent, chat, here, isGuest, isOpen, KINDS, kindOf, on, post, PROGRAMS, putAway } from "../shared/chat.js";
 import { face, faceState, stateOf } from "./list.js";
 import { aimAt, goAside, isInSight, toTheEnd, toWhom } from "./log.js";
 import { isSaid } from "./phone.js";
 import { itemsOf, strip } from "./pictures.js";
 import { closeOver } from "./search.js";
-import { isYesNo, known, MENTION, picks, plain, plainLines, question, QUOTED, shown } from "./text.js";
+import { isYesNo, known, MENTION, picks, plain, plainLines, question, QUOTED, shown } from "../shared/text.js";
 
 const box = $("text"), form = $("form");
 // What is half written, for each view: its text; re: the message it answers; auto: only because a question is open; left: the

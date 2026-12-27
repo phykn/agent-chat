@@ -1,12 +1,12 @@
 // What opens over the chat: all of its pictures, and what is found in it. On the phone, which has room for one thing at a time, the
 // list of the AIs and the settings as well.
-import { $, ask, dayKey, dayOf, el, onPhone, press, t, timeOf, words } from "./base.js";
-import { chat, on } from "./chat.js";
+import { $, ask, dayKey, dayOf, el, onPhone, press, t, timeOf, words } from "../shared/base.js";
+import { chat, on } from "../shared/chat.js";
 import { drawList, faceOf } from "./list.js";
 import { goTo, isForOwner, lookAgain } from "./log.js";
 import { isSaid } from "./phone.js";
 import { itemsOf, openWall, rows } from "./pictures.js";
-import { plain } from "./text.js";
+import { plain } from "../shared/text.js";
 
 let round = 0; // only the answer to the latest question counts
 const PAGES = ["wall", "hits", ...(onPhone ? ["names", "more"] : [])];

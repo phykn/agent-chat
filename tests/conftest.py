@@ -9,10 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from agent_chat import cli, session
-from agent_chat.hub import Hub, HubServer
-from agent_chat.session import Session
-from agent_chat.store import Store
+from agent_chat import cli
+from agent_chat.agents import session
+from agent_chat.agents.session import Session
+from agent_chat.core.hub import Hub
+from agent_chat.core.server import HubServer
+from agent_chat.core.store import Store
 
 COMMAND = [sys.executable, "-c", "import sys; from agent_chat.cli import main; sys.exit(main())"]
 
@@ -61,7 +63,7 @@ def start_hub(store, tmp_path):
 @pytest.fixture(autouse=True)
 def outside(monkeypatch):
     """The tests themselves may run in a session. And no test opens a real one."""
-    monkeypatch.setattr("agent_chat.claude.command", lambda agent: None)
+    monkeypatch.setattr("agent_chat.agents.claude.command", lambda agent: None)
     monkeypatch.delenv("AGENT_CHAT_CALLED", raising=False)
     for name in session.IDS.values():
         monkeypatch.delenv(name, raising=False)

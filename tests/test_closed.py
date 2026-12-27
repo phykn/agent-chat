@@ -8,12 +8,13 @@ import sys
 import pytest
 from conftest import until
 
-from agent_chat import claude as calls
-from agent_chat import hub as hubs
-from agent_chat.claude import SENTENCE_FOR_CLOSED, SENTENCE_FOR_NEW, START, add_start_hook, how_it_ended
-from agent_chat.hub import HALTED, LOGGED_OUT, MOST_CALLS, NO_FOLDER, NOT_ALONE, NOT_COMING, NOT_OPENED, OUT_OF_REACH, SILENT, Hub
-from agent_chat.session import how_to_call
-from agent_chat.store import ago
+from agent_chat.agents import claude as calls
+from agent_chat.agents.claude import SENTENCE_FOR_CLOSED, SENTENCE_FOR_NEW, START, add_start_hook, how_it_ended
+from agent_chat.agents.session import how_to_call
+from agent_chat.core import hub as hubs
+from agent_chat.core.hub import MOST_CALLS, Hub
+from agent_chat.core.lines import HALTED, LOGGED_OUT, NO_FOLDER, NOT_ALONE, NOT_COMING, NOT_OPENED, OUT_OF_REACH, SILENT
+from agent_chat.core.store import ago
 
 real_command = calls.command
 

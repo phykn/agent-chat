@@ -105,8 +105,8 @@ time { font-variant-numeric: tabular-nums; }
 .face .disc svg { width: 68%; height: 68%; }
 .face.muse .disc { background: color-mix(in srgb, var(--muse) 14%, var(--paper)); color: var(--muse); }
 /* Pickle's own character, from pickle.com, and the flower of Codex. */
-.face:is(.pickle, .codex) .disc { inset: 0; border-radius: 0; background: url(pickle.webp) center / contain; }
-.face.codex .disc { background-image: url(codex.webp); }
+.face:is(.pickle, .codex) .disc { inset: 0; border-radius: 0; background: url(images/pickle.webp) center / contain; }
+.face.codex .disc { background-image: url(images/codex.webp); }
 .face:is(.working, .waiting, .stuck, .asks) .disc { transform: scale(.77); }
 .face:is(.pickle, .codex):is(.working, .waiting, .stuck, .asks) .disc { transform: scale(.7); }
 .face > .ring { position: absolute; inset: -2px; width: 32px; height: 32px; }
@@ -480,8 +480,8 @@ dialog .lead { color: var(--ink-2); margin-top: 6px; text-wrap: pretty; }
 .tile .ring .dot { fill: #1d1d1f; }
 .claude > .tile { background: var(--claude); color: #fff; }
 .muse > .tile { color: #0064e0; }
-:is(.pickle, .codex) > .tile { background: #fff url(pickle.webp) center / 32px no-repeat; }
-.codex > .tile { background-image: url(codex.webp); }
+:is(.pickle, .codex) > .tile { background: #fff url(images/pickle.webp) center / 32px no-repeat; }
+.codex > .tile { background-image: url(images/codex.webp); }
 dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 dialog .foot .btn { min-width: 84px; }
 dialog .foot .left { margin-right: auto; }

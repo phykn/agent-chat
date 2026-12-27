@@ -1,9 +1,9 @@
 // The AIs: their faces, what each is doing, and the list of them at the left.
-import { $, ago, ask, atWork, dayKey, dayOf, el, icon, isNow, lasting, logo, LOOK_THERE, ms, noteText, onPhone, phoneEvents, press, ring, span, t, timeOf } from "./base.js";
-import { agent, chat, gone, here, HUB, isGuest, kindOf, PROGRAMS, refresh, setView, unseen } from "./chat.js";
+import { $, ago, ask, atWork, dayKey, dayOf, el, icon, isNow, lasting, logo, LOOK_THERE, ms, noteText, onPhone, phoneEvents, press, ring, span, t, timeOf } from "../shared/base.js";
+import { agent, chat, gone, here, HUB, isGuest, kindOf, PROGRAMS, refresh, setView, unseen } from "../shared/chat.js";
 import { isForOwner } from "./log.js";
 import { sure } from "./sheets.js";
-import { gist, plain } from "./text.js";
+import { gist, plain } from "../shared/text.js";
 
 /* Faces: the official icon of each AI. There may be several of Claude Code and Codex, so the name stands beside it wherever it
    shows. */

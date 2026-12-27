@@ -1,6 +1,6 @@
 {
   "name": "agent-chat",
-  "main": "../src/agent_chat/relay.js",
+  "main": "../src/agent_chat/remote/relay.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,

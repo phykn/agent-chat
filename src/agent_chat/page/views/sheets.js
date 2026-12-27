@@ -1,8 +1,8 @@
 // Sheets: how to use it, the settings, connecting Muse and Pickle, and what asks before something is lost.
 // All of it is written for somebody who sees it for the first time.
-import { $, ask, calm, copyText, el, icon, inApp, logo, noteText, onPhone, press, ring, t, tell, words } from "./base.js";
+import { $, ask, calm, copyText, el, icon, inApp, logo, noteText, onPhone, press, ring, t, tell, words } from "../shared/base.js";
 import { letGo, type } from "./box.js";
-import { agent, chat, isGuest, KINDS, PROGRAMS, refresh, setting, setView } from "./chat.js";
+import { agent, chat, isGuest, KINDS, PROGRAMS, refresh, setting, setView } from "../shared/chat.js";
 import { face, isSlow } from "./list.js";
 import { closeOver } from "./search.js";
 

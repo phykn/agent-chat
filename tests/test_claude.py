@@ -11,11 +11,12 @@ import httpx2
 import pytest
 from conftest import until
 
-from agent_chat import hub, session
-from agent_chat.claude import SENTENCE_FOR_NEW, is_plain
-from agent_chat.hub import HALTED, USED_UP
-from agent_chat.process import SENTENCE
-from agent_chat.rules import MARKS, RULES
+from agent_chat.agents import session
+from agent_chat.agents.claude import SENTENCE_FOR_NEW, is_plain
+from agent_chat.agents.process import SENTENCE
+from agent_chat.agents.rules import MARKS, RULES
+from agent_chat.core import hub
+from agent_chat.core.lines import HALTED, USED_UP
 
 
 @pytest.fixture

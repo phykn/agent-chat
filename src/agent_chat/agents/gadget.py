@@ -20,8 +20,8 @@ from musegadget.ble_setup import SetupController
 from musegadget.link_client import Outcome
 from musegadget.pairing import PairingSession
 
+from ..core.store import Refused
 from .muse import COMMANDS
-from .store import Refused
 
 # The SDK connects only with a list of authorities that is free of compromised ones, and that of an older macOS is not.
 os.environ.setdefault("SSL_CERT_FILE", certifi.where())

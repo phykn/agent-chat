@@ -10,12 +10,13 @@ from datetime import UTC, datetime
 import pytest
 from conftest import until
 
-from agent_chat import codex, session
-from agent_chat import hub as hub_module
-from agent_chat.hub import FAILED, HALTED, NOT_COMING, PAUSED, USED_UP, Hub
-from agent_chat.process import SENTENCE
-from agent_chat.session import Session
-from agent_chat.store import ago
+from agent_chat.agents import codex, session
+from agent_chat.agents.process import SENTENCE
+from agent_chat.agents.session import Session
+from agent_chat.core import hub as hub_module
+from agent_chat.core.hub import Hub
+from agent_chat.core.lines import FAILED, HALTED, NOT_COMING, PAUSED, USED_UP
+from agent_chat.core.store import ago
 
 THREAD = "01a2b3c4-d5e6-7123-8123-0123456789ab"
 HOLD = "import fcntl, sys, time; file = open(sys.argv[1], 'w'); fcntl.lockf(file, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)"

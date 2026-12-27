@@ -14,12 +14,13 @@ from starlette.applications import Starlette
 from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from ..remote.relay import Taken
 from . import pictures
-from .relay import Taken
-from .store import GUESTS, Refused
+from .messages import GUESTS
+from .store import Refused
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
-PAGE = Path(__file__).parent / "static"
+PAGE = Path(__file__).parents[1] / "page"
 KINDS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp"}
 # The page talks only to this hub; besides its own pictures it loads only those that a message links to, over https, and
 # nothing else leaves the Mac. No other site may frame it to trick a click.
@@ -187,23 +188,26 @@ def page_routes(hub):
         all = io.BytesIO()
         with zipfile.ZipFile(all, "w", zipfile.ZIP_DEFLATED) as packed:
             packed.comment = POLICY.encode()
-            for file in sorted(PAGE.iterdir()):
-                if file.suffix in KINDS:
-                    # Without its date: the same files give the same hash.
-                    packed.writestr(zipfile.ZipInfo(file.name), file.read_bytes(), zipfile.ZIP_DEFLATED)
+            for file in parts().values():
+                # By its name alone, as the phone's app looks for it. Without its date: the same files give the same hash.
+                packed.writestr(zipfile.ZipInfo(file.name), file.read_bytes(), zipfile.ZIP_DEFLATED)
         has = request.query_params.get("have") == hashlib.sha256(all.getvalue()).hexdigest()
         return Response(status_code=304) if has else Response(all.getvalue(), media_type="application/zip")
 
     @route("/app.apk", "GET")
     async def phone_app(request):
         """The phone's app of this version. It replaces itself by it."""
-        from .phone import APK
+        from ..remote.phone import APK
         return Response(APK.read_bytes(), media_type="application/vnd.android.package-archive") if APK.exists() else JSONResponse({"error": "No such file."}, 404)
 
-    @route("/page/{file}", "GET")
+    @route("/page/{file:path}", "GET")
     async def page_part(request):
         file = request.path_params["file"]
-        return part(file) if Path(file).suffix in KINDS and (PAGE / file).is_file() else JSONResponse({"error": "No such file."}, 404)
+        return part(file) if file in parts() else JSONResponse({"error": "No such file."}, 404)
+
+    def parts():
+        """The files of the page by their place in it: nothing else is handed out."""
+        return {str(file.relative_to(PAGE)): file for file in sorted(PAGE.rglob("*")) if file.suffix in KINDS}
 
     def part(file):
         # Read every time, so a window opened after an update never shows the old page.
@@ -376,7 +380,7 @@ def page_routes(hub):
             if body.get("connect"):
                 await hub.phone.set_up(token_in(body), body.get("replace") is True)
             elif body.get("code"):
-                from .phone import APP, squares
+                from ..remote.phone import APP, squares
                 code = hub.phone.code()
                 return JSONResponse({"code": code, "squares": squares(code), "app": squares(APP)})
             elif body.get("renew"):

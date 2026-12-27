@@ -1,14 +1,14 @@
 // The page as a whole: its window, the bar at the top, the keys, what it and the Mac app tell each other, and the start.
-import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./base.js";
-import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./box.js";
-import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./chat.js";
-import { allState, drawList, face, faceState, forget, halt, heardOf, isQuiet, stateOf } from "./list.js";
-import { arrived, draw, goTo, inView, isBegun, isForOwner, isInView, markNew, newOnes, newSince, onward, reset, resized, sent, sight, whenLooked } from "./log.js";
-import { drawTabs, goBack, isLeft, isSaid } from "./phone.js";
-import { drawWall, hang, hide, isLarge, step } from "./pictures.js";
-import { closeOver, isOver, openFind, openPictures, page, turnPage } from "./search.js";
-import { drawNothing, drawSheets, openGuide, openSettings, setBlocked, setLogin, setUpdates } from "./sheets.js";
-import { inShort, plain } from "./text.js";
+import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./shared/base.js";
+import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./views/box.js";
+import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./shared/chat.js";
+import { allState, drawList, face, faceState, forget, halt, heardOf, isQuiet, stateOf } from "./views/list.js";
+import { arrived, draw, goTo, inView, isBegun, isForOwner, isInView, markNew, newOnes, newSince, onward, reset, resized, sent, sight, whenLooked } from "./views/log.js";
+import { drawTabs, goBack, isLeft, isSaid } from "./views/phone.js";
+import { drawWall, hang, hide, isLarge, step } from "./views/pictures.js";
+import { closeOver, isOver, openFind, openPictures, page, turnPage } from "./views/search.js";
+import { drawNothing, drawSheets, openGuide, openSettings, setBlocked, setLogin, setUpdates } from "./views/sheets.js";
+import { inShort, plain } from "./shared/text.js";
 
 document.documentElement.lang = KO ? "ko" : "en";
 // On a phone the page has the focus also while its app is closed, and may lack it while it is read.

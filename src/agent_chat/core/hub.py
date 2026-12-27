@@ -1,8 +1,6 @@
 import asyncio
 import collections
 import contextlib
-import errno
-import fcntl
 import functools
 import itertools
 import json
@@ -10,26 +8,43 @@ import logging
 import os
 import re
 import shutil
-import signal
-import socket
 import subprocess
-import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import uvicorn
-
-from . import claude, codex, pictures
-from .api import build_app, serve_session
-from .claude import LOGS, ClaudeSessions, add_start_hook
-from .codex import CodexSessions
-from .config import read_config
-from .muse import TURN_SECONDS, MuseLink, load_gadget
-from .phone import PhoneLink
-from .pickle import GUIDE, PickleLink
-from .process import alive, boot_id, started
-from .store import (
+from ..agents import claude, codex
+from ..agents.claude import LOGS, ClaudeSessions, add_start_hook
+from ..agents.codex import CodexSessions
+from ..agents.muse import TURN_SECONDS, MuseLink, load_gadget
+from ..agents.pickle import GUIDE, PickleLink
+from ..agents.process import alive, boot_id, started
+from ..remote.phone import PhoneLink
+from . import pictures
+from .lines import (
+    ANSWERED,
+    CLEARED,
+    DOES_NOT_COME,
+    FAILED,
+    GONE,
+    HALTED,
+    HELD,
+    LOGGED_OUT,
+    MUSE_ASLEEP,
+    MUSE_OFFLINE,
+    NO_FOLDER,
+    NO_MUSE,
+    NOT_ALONE,
+    NOT_COMING,
+    NOT_OPENED,
+    NOT_YET,
+    OUT_OF_REACH,
+    PAUSED,
+    SILENT,
+    STOPPED,
+    USED_UP,
+)
+from .messages import (
     CLAUDE,
     CODEX,
     GUESTS,
@@ -37,21 +52,17 @@ from .store import (
     MENTION,
     MUSE,
     NICKNAMES,
-    OWNER_DAYS,
     PICKLE,
     QUOTED,
-    Refused,
-    Store,
-    ago,
     asks,
     asks_owner,
     concerns,
     ends_with_question,
     is_for_anyone,
-    is_working,
-    runs,
     wants,
 )
+from .store import OWNER_DAYS, Refused, ago, is_working, runs
+from .turn import Turn
 
 # How many of the latest messages one look brings.
 INBOX_LIMIT = 50
@@ -65,8 +76,6 @@ WAIT, LOOK = 25, 5
 BATCH, SECOND_LOOK = 8, 60
 # How many bytes the copies of pictures may take on the disk; the oldest go first.
 PICTURE_BYTES = 2_000_000_000
-# How many half seconds to wait for what a hub that is still stopping holds.
-PATIENCE = 20
 # What the app gets of a message, and what the agents get.
 FOR_APP = ("id", "sender", "text", "at", "reply_to", "to", "news", "kind")
 FOR_WALL = ("id", "sender", "at", "n", "path", "copy", "small", "width", "height")
@@ -94,111 +103,8 @@ AT_WORK, RESUMED = 300, 900
 # How many seconds the same text again counts as sent again, because the answer to the first was lost on the way.
 SENT_AGAIN = 300
 
-# Why a message gets no answer. The page has these in the owner's language; the agents read them as well.
-SILENT = "{} read this twice and did not answer. Ask again if you still need it."
-NOT_COMING = "{} cannot come right now. It gets this when it is back."
-HALTED = "{} was stopped before it answered this."
-GONE = "{} left the chat without answering."
-CLEARED = "The chat was cleared before {} answered this. Ask again if you still need it."
-STOPPED = "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them."
-# Why an agent does not come, and what the owner can do. Those for the connection to Pickle are in pickle.py.
-NO_MUSE = "Muse is not connected. Connect it in Settings"
-MUSE_ASLEEP = "Muse is asleep. Open the Muse app once"
-MUSE_OFFLINE = "No connection to Muse. Check the internet, then open the Muse app"
-NOT_YET = "Pickle has not come yet. Send it the invitation in Settings"
-USED_UP = "It has reached its usage limit. It goes on after the reset"
-FAILED = "Its last turn failed. Look at its window"
-NOT_ALONE = "It could not work with its window closed. Open the window and look there"
-# Claude's own app and the `claude` that opens a closed session may each have a login of their own.
-LOGGED_OUT = "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in"
-NO_FOLDER = "Its window is closed, and its folder or its conversation is gone. So it cannot be opened"
-NOT_OPENED = "Its window is closed, and the app cannot open it. Open it yourself"
-OUT_OF_REACH = "Its window is open, but the app cannot reach it. Write “join the chat” there"
-PAUSED = "Stopped in its window. Write anything there, and it goes on"
-DOES_NOT_COME = {MUSE: "Did not come. Say “check the chat” in the Muse app", PICKLE: "Not here. Say “join the chat” in the Pickle app",
-                 CLAUDE: "Did not come. Look at its window", CODEX: "Did not come. Look at its window"}
 # The errors of Codex and Claude Code that mean so.
 NO_MORE = ("usage_limit_exceeded", "rate_limit", "billing_error")
-# What an agent hears instead of a post that may be out of date.
-HELD = "Not posted: this came while you worked. Read it first, then post what still holds."
-ANSWERED = "Not posted: {} has answered this already. Post only what is missing there, or nothing."
-
-
-def serve(home, stop_on_eof):
-    if stop_on_eof:
-        threading.Thread(target=stop_after_stdin, daemon=True).start()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    # Sessions of an older version call the hub every two seconds; per-request logs would grow the log without end.
-    logging.getLogger("mcp").setLevel(logging.WARNING)
-    lock = lock_home(home)
-    cfg = read_config(home)
-    cfg["port"] = free_port(home, cfg["port"])
-    hub = Hub(cfg, Store(home / "chat.db"), home)
-    if stop_on_eof and home == Path("~/.agent-chat").expanduser():
-        hub.keep_sessions_in_reach(Path("~/.claude/settings.json").expanduser())
-
-    HubServer(hub, by_app=stop_on_eof).run()
-    lock.close()
-
-
-class HubServer(uvicorn.Server):
-    """Serves the app's page over HTTP and the sessions over a socket in the chat's folder. No other user of this Mac and no
-    program that takes the port can stand in for either side there."""
-
-    def __init__(self, hub, by_app=False, log_level=None):
-        self.hub, self.by_app, self.door, self.tasks = hub, by_app, None, []
-        app = build_app(hub)
-        hub.phone.app = app
-        hub.phone.headers = [(b"host", f"127.0.0.1:{hub.cfg['port']}".encode()), (b"cookie", f"agent-chat={hub.key}".encode())]
-        super().__init__(uvicorn.Config(app, host="127.0.0.1", port=hub.cfg["port"], log_level=log_level,
-                                        timeout_graceful_shutdown=2, access_log=False))
-
-    async def startup(self, sockets=None):
-        await super().startup(sockets)
-        if not self.started:
-            return
-        # One that a crashed hub left is in the way; that hub is gone, or this one would not hold the lock.
-        path = self.hub.home / "hub.sock"
-        path.unlink(missing_ok=True)
-        self.door = await asyncio.start_unix_server(functools.partial(serve_session, self.hub), path, limit=2 ** 24)
-        self.tasks = [asyncio.create_task(self.hub.keep_pictures()), asyncio.create_task(self.hub.keep_calling(self.by_app))]
-        if self.by_app:
-            self.tasks += [asyncio.create_task(link.keep_connected()) for link in (self.hub.pickle, self.hub.phone)]
-
-    async def shutdown(self, sockets=None):
-        self.hub.stop_waiting()
-        self.door.close()
-        await asyncio.gather(self.hub.link.stop(), super().shutdown(sockets))
-
-
-def lock_home(home):
-    """One hub at a time serves a home: two would both call the agents, and Muse's pairing allows one connection."""
-    lock = open(home / "hub.lock", "w")
-    for _ in range(PATIENCE):
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return lock
-        except BlockingIOError:
-            time.sleep(0.5)
-    raise ValueError("Agent Chat is already running.")
-
-
-def free_port(home, port):
-    """The chat's port. If another program holds it for good, the chat moves to a free one and keeps that."""
-    def is_free(port):
-        with socket.socket() as sock:
-            sock.settimeout(1)
-            return sock.connect_ex(("127.0.0.1", port)) == errno.ECONNREFUSED
-
-    for _ in range(PATIENCE):
-        if is_free(port):
-            return port
-        time.sleep(0.5)
-    port = next(p for p in range(8100, 9000) if is_free(p))
-    path = home / "config.toml"
-    lines = path.read_text().splitlines() if path.exists() else []
-    path.write_text("\n".join([*(line for line in lines if not re.match(r"\s*port\s*=", line)), f"port = {port}"]) + "\n")
-    return port
 
 
 def wakes(msg):
@@ -240,61 +146,6 @@ def cut(msgs, most, is_kept=lambda msg: False):
                 break
             chosen[msg["id"]] = msg
     return [msg for msg in msgs if msg["id"] in chosen]
-
-
-def stop_after_stdin():
-    # The app holds the other end of stdin; when it quits or crashes the pipe closes and the hub stops. Read without
-    # Python's buffer: its lock would turn a hub that ends with an error into a crash that hides the error.
-    while os.read(0, 1024):
-        pass
-    os.kill(os.getpid(), signal.SIGTERM)
-
-
-class Turn:
-    """How it stands with one AI: when it was in the chat, what it was called for, and how its last turn ended. The same for
-    all of them."""
-
-    def __init__(self, session=None):
-        never = float("-inf")
-        # Which session of Claude Code or Codex it is.
-        self.session = session
-        # When it last read, when it last did anything here, and when its last turn ended, as far as this Mac saw.
-        self.read_at = self.at = self.over_at = never
-        # When it last got something to do, and when it last posted more than that it is at work.
-        self.took_at = self.posted_at = never
-        # What it was called for last (a message, and whether that was new or came again), when, and how many calls in a row
-        # that makes; and whether the hub has started anew since.
-        self.woken, self.resumed = None, False
-        # How many calls in a row did not get through, for which message the last one was, and when the next one may go out for it.
-        self.refused, self.vain, self.retry_at = 0, None, 0
-        # Whether it has answered all that it had: then its turn is as good as over.
-        self.done = False
-        # Its last post and what came back: sent again after the connection broke, it is not posted twice.
-        self.post = None
-        # Whether its last answer was held back, and which answers of others it has been shown for that.
-        self.held, self.shown = False, set()
-        # Where it was in the chat before it last read, and what it got to do then.
-        self.taken = None
-        # How many messages came with that which were not for it, and how far back the history shows them.
-        self.others = self.back = 0
-        # The ids of what it got to answer and has not answered yet.
-        self.got = []
-        # What to take back if it reads after all: see turn_over.
-        self.unread_from = None
-        # How much it said in its window when its last turn ended.
-        self.told = 0
-        # Since when only something in its background goes on.
-        self.rests_at = None
-        # Why its last turn failed, and when its window last asked the owner for a yes.
-        self.trouble = self.asked_at = None
-        # Whether that was a turn for which the app had opened a closed session, and whether the owner has stopped it.
-        self.was_opened = self.is_halted = False
-        # Whether Pickle was told that nothing more comes, so that it leaves; and whether it got the rules since it came.
-        self.has_left = self.knows_rules = False
-
-    def came(self):
-        """Whether it has read since it was called."""
-        return not self.woken or self.read_at >= self.woken["at"]
 
 
 class Hub:

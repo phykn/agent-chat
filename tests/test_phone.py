@@ -13,10 +13,12 @@ import pytest
 import websockets
 from cryptography.exceptions import InvalidTag
 
-from agent_chat import api, phone
-from agent_chat.hub import Hub, HubServer
-from agent_chat.phone import DATA, HELLO, NOT_HERE, READY, PhoneLink, Sealed, squares
-from agent_chat.relay import save
+from agent_chat.core import api
+from agent_chat.core.hub import Hub
+from agent_chat.core.server import HubServer
+from agent_chat.remote import phone
+from agent_chat.remote.phone import DATA, HELLO, NOT_HERE, READY, PhoneLink, Sealed, squares
+from agent_chat.remote.relay import save
 
 SECRET = bytes(range(32))
 TEXT = base64.urlsafe_b64encode(SECRET).decode().rstrip("=")
@@ -119,7 +121,7 @@ def test_the_phone_gets_the_page_and_writes(store, tmp_path):
         status, page = await me.ask("GET", "/page.zip")
         files = zipfile.ZipFile(io.BytesIO(page))
         assert status == 200 and files.comment.decode() == api.POLICY
-        assert {name: files.read(name) for name in files.namelist()} == {file.name: file.read_bytes() for file in api.PAGE.iterdir()}
+        assert {name: files.read(name) for name in files.namelist()} == {file.name: file.read_bytes() for file in api.PAGE.rglob("*.*") if file.name != ".DS_Store"}
         # What the phone has already does not come again.
         assert await me.ask("GET", f"/page.zip?have={hashlib.sha256(page).hexdigest()}") == (304, b"")
         assert (await me.ask("GET", "/page.zip?have=x"))[1] == page
@@ -326,8 +328,8 @@ def test_the_phone_gets_new_versions_of_its_app_from_the_mac(store, tmp_path, mo
         assert await me.ask("GET", "/app.apk") == (200, APK)
     APK = bytes(range(256)) * 1000
     (tmp_path / "phone.apk").write_bytes(APK)
-    monkeypatch.setattr("agent_chat.phone.APK", tmp_path / "phone.apk")
-    monkeypatch.setattr("agent_chat.phone.version", lambda name: "0.12.3")
+    monkeypatch.setattr("agent_chat.remote.phone.APK", tmp_path / "phone.apk")
+    monkeypatch.setattr("agent_chat.remote.phone.version", lambda name: "0.12.3")
     with_phone(store, tmp_path, act)
     # As Android counts it: the app's own number comes from the same version.
     assert "all * 100 + part.toInt()" in (Path(__file__).parent.parent / "android/app/build.gradle.kts").read_text()

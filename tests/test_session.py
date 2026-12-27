@@ -22,8 +22,8 @@ import httpx2
 import pytest
 from conftest import until
 
-from agent_chat import session
-from agent_chat.session import Session, pick_name
+from agent_chat.agents import session
+from agent_chat.agents.session import Session, pick_name
 
 
 def chunk(kind, data):
@@ -342,8 +342,8 @@ def test_what_a_session_is_told(store, join, capsys):
 
 
 def test_an_answer_waits_until_the_session_has_read_what_came_since(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.WAIT", 0.1)
-    monkeypatch.setattr("agent_chat.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.WAIT", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
     me = join("s1", "coder")
     me.note_hooks()
     store.add_agent("web")
@@ -391,7 +391,7 @@ def test_a_picture_that_is_not_there(store, join, tmp_path, monkeypatch, capsys)
     me.send(f"`{tmp_path}/cat.png` and `{tmp_path}/dog.png`")
     assert capsys.readouterr().out.splitlines()[1] == f"There is no picture at {tmp_path}/dog.png, so the owner sees none. Check the path and send it again."
     # Where macOS would ask the owner whether this may look, it does not.
-    monkeypatch.setattr("agent_chat.pictures.place", lambda path: "/Volumes/D" if path.endswith("dog.png") else "")
+    monkeypatch.setattr("agent_chat.core.pictures.place", lambda path: "/Volumes/D" if path.endswith("dog.png") else "")
     me.send(f"`{tmp_path}/dog.png`")
     assert "There is no picture" not in capsys.readouterr().out
 
@@ -480,7 +480,7 @@ def test_a_waiting_session_hears_a_message_at_once(store, start_hub, tmp_path, m
 
 
 def test_a_wait_ends_when_its_name_is_gone_or_its_claude_code_quits(store, join, claude, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
     old = wait_aside(join("old", "coder", pid=claude.pid))
     # After /clear the same Claude Code joins as a new session, which has nothing more to do about the wait from before.
     new = wait_aside(join("new", "coder", pid=claude.pid))
@@ -516,7 +516,7 @@ def test_what_comes_after_claude_code_quit_is_left_for_its_next_start(start_hub,
 
 
 def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
     first = wait_aside(join("s1", "coder", pid=claude.pid))
     second = join("s1", pid=os.getpid())
     with pytest.raises(ValueError, match="also open in another window"):
@@ -535,7 +535,7 @@ def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypa
 
 
 def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
     me = join("s1", "coder")
     before = wait_aside(me)
     me.leave()
@@ -548,7 +548,7 @@ def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, 
 
 
 def test_leaving_after_clear_takes_out_what_the_session_was_before(store, join, claude, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.core.hub.LOOK", 0.1)
     join("other", "web", pid=os.getpid())
     before = wait_aside(join("before", "coder", pid=claude.pid))
     capsys.readouterr()
@@ -615,7 +615,7 @@ def test_a_wait_goes_on_while_the_app_is_updated(store, start, tmp_path):
     env = {"HOME": str(tmp_path), "PWD": str(work), "PYTHONPATH": str(installed.parent)}
 
     def install():
-        shutil.copytree(Path(session.__file__).parent, installed, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(Path(session.__file__).parents[1], installed, ignore=shutil.ignore_patterns("__pycache__"))
 
     def start_hub(**more):
         hub = start("serve", env=env | more)
@@ -631,7 +631,7 @@ def test_a_wait_goes_on_while_the_app_is_updated(store, start, tmp_path):
     hub.wait(10)
     shutil.rmtree(installed)
     install()
-    for part in installed.glob("*.py"):
+    for part in installed.rglob("*.py"):
         # What an old process loaded now might not fit the rest of it.
         part.write_text(f"{part.read_text()}\nimport os; assert 'NEW' in os.environ\n")
     start_hub(NEW="yes")
@@ -647,7 +647,7 @@ def test_a_session_brings_the_pictures_of_the_place_it_works_in(store, start_hub
     home.mkdir()
     (work / "a cat.png").write_bytes(PNG)
     # As if macOS guarded this folder.
-    monkeypatch.setattr("agent_chat.pictures.place", lambda path: str(tmp_path / "disk") if "/disk/" in f"{path}/" else "")
+    monkeypatch.setattr("agent_chat.core.pictures.place", lambda path: str(tmp_path / "disk") if "/disk/" in f"{path}/" else "")
     port = start_hub()
     monkeypatch.setattr(session, "host", lambda: (None, None, None))
     for sid, folder in (("s1", work), ("s2", home)):
@@ -675,7 +675,7 @@ def test_a_session_brings_the_pictures_of_the_place_it_works_in(store, start_hub
     cat, dog = shown()
     assert cat and dog is None and web.get(f"/picture/{cat}").content == PNG
     # It looks for the dog once more, a while later; then the picture counts as not there.
-    monkeypatch.setattr("agent_chat.hub.SECOND_LOOK", 0)
+    monkeypatch.setattr("agent_chat.core.hub.SECOND_LOOK", 0)
     artist.show_inbox()
     assert shown() == [cat]
     # Nobody can pass off another file as a copy.
@@ -721,7 +721,7 @@ def test_what_fails_is_told_in_one_line(store, start_hub, run, tmp_path, monkeyp
     assert store.list_agents() == []
     (tmp_path / "sessions").chmod(0o700)
     with monkeypatch.context() as quick:
-        quick.setattr("agent_chat.store.sqlite3.connect", functools.partial(sqlite3.connect, timeout=0))
+        quick.setattr("agent_chat.core.store.sqlite3.connect", functools.partial(sqlite3.connect, timeout=0))
         store.db.execute("begin exclusive")
         assert run("join") == (1, f"error: {tmp_path}/chat.db: database is locked\n")
     store.db.execute("rollback")
@@ -739,7 +739,7 @@ def test_what_fails_is_told_in_one_line(store, start_hub, run, tmp_path, monkeyp
 
     def serve(home, stop_on_eof):
         raise sqlite3.OperationalError("disk I/O error")
-    monkeypatch.setattr("agent_chat.hub.serve", serve)
+    monkeypatch.setattr("agent_chat.core.server.serve", serve)
     # The hub's own errors go into its log, with all that led to them.
     with pytest.raises(sqlite3.OperationalError):
         run("serve")

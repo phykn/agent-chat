@@ -10,10 +10,10 @@ import pytest
 from musegadget import muse_turn
 from musegadget.link_client import HttpStreamError, Outcome
 
-from agent_chat import gadget, muse
-from agent_chat.gadget import Commands
-from agent_chat.muse import MuseLink
-from agent_chat.store import Refused, alive
+from agent_chat.agents import gadget, muse
+from agent_chat.agents.gadget import Commands
+from agent_chat.agents.muse import MuseLink
+from agent_chat.core.store import Refused, alive
 
 TOKEN = "mgst_" + "A" * 43
 # Stands in for the Bluetooth helper and the Muse app behind it: it asks who this is, agrees on a key, hands over the

@@ -13,11 +13,12 @@ import pytest
 import websockets
 from starlette.testclient import TestClient
 
-from agent_chat import relay as relay_module
-from agent_chat.api import TAKEN
-from agent_chat.hub import Hub, HubServer
-from agent_chat.pickle import NO_RELAY, PickleLink
-from agent_chat.relay import (
+from agent_chat.agents.pickle import NO_RELAY, PickleLink
+from agent_chat.core.api import TAKEN
+from agent_chat.core.hub import Hub
+from agent_chat.core.server import HubServer
+from agent_chat.remote import relay as relay_module
+from agent_chat.remote.relay import (
     BAD_TOKEN,
     NO_CLOUDFLARE,
     NO_EMAIL,

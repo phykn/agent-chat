@@ -1,9 +1,9 @@
 // Pictures: rows of them in the log, all of them on the wall, one of them large; and those that links lead to.
-import { $, ask, calm, copyText, dayKey, dayOf, el, icon, ms, onPhone, press, ring, t, tell, timeOf } from "./base.js";
-import { chat, on, setting } from "./chat.js";
+import { $, ask, calm, copyText, dayKey, dayOf, el, icon, ms, onPhone, press, ring, t, tell, timeOf } from "../shared/base.js";
+import { chat, on, setting } from "../shared/chat.js";
 import { goAside, resized } from "./log.js";
 import { fetched } from "./search.js";
-import { firstSentence, nameOf, plain } from "./text.js";
+import { firstSentence, nameOf, plain } from "../shared/text.js";
 
 // Every picture with where it comes from. asked: the text of what it was made for, or else of its own message. Muse draws what
 // the owner asked for; a session tells the owner itself what it shows.

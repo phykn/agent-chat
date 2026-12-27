@@ -3,7 +3,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
-from .rules import MARKS, RULES
+from ..agents.rules import MARKS, RULES
 from .store import Refused
 
 INSTRUCTIONS = f"""\

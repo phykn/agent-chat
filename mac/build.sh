@@ -23,7 +23,7 @@ cp skills/agent-chat/SKILL.md mac/THIRD-PARTY.txt install.sh "$res/"
 # The phone gets new versions of its app from the Mac, so this one goes along.
 if [ -n "$ANDROID_HOME" ]; then
   (cd android && ./gradlew -q assembleRelease)
-  cp android/app/build/outputs/apk/release/app-release.apk "$res/agent-chat/src/agent_chat/phone.apk"
+  cp android/app/build/outputs/apk/release/app-release.apk "$res/agent-chat/src/agent_chat/remote/phone.apk"
 else
   echo "Built without the phone's app: that needs the Android SDK (ANDROID_HOME) and Java 17."
 fi

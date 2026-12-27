@@ -1,12 +1,12 @@
 // The log: what is for the owner stands by itself, what agents tell each other is folded into one line for each pair.
 // Only the blocks around what is being read exist as nodes, each is kept by its key and drawn anew only if it changed.
-import { $, atWork, calm, copyButton, dayOf, el, icon, KO, lasting, many, ms, noteText, onPhone, press, t, timeOf, timesOf, words } from "./base.js";
+import { $, atWork, calm, copyButton, dayOf, el, icon, KO, lasting, many, ms, noteText, onPhone, press, t, timeOf, timesOf, words } from "../shared/base.js";
 import { answer, choices } from "./box.js";
-import { agent, chat, dayOfMessage, HUB, isGone, isGuest, isOpen, kindOf, older, on, PROGRAMS, setView } from "./chat.js";
+import { agent, chat, dayOfMessage, HUB, isGone, isGuest, isOpen, kindOf, older, on, PROGRAMS, setView } from "../shared/chat.js";
 import { face, faceOf, isSlow } from "./list.js";
 import { itemsOf, remote, show, strip } from "./pictures.js";
 import { closeOver, isOver, wayBack } from "./search.js";
-import { gist, known, lead, markdown, named, picks, plain, question, said, shown } from "./text.js";
+import { gist, known, lead, markdown, named, picks, plain, question, said, shown } from "../shared/text.js";
 
 /* What stands in the log */
 // What the owner says to nobody in particular is for everyone.

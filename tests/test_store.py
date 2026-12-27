@@ -4,8 +4,9 @@ import struct
 import pytest
 from test_session import PNG
 
-from agent_chat import pictures
-from agent_chat.store import ago, wants
+from agent_chat.core import pictures
+from agent_chat.core.messages import wants
+from agent_chat.core.store import ago
 
 
 def test_how_large_a_picture_is_by_its_first_bytes(tmp_path):
@@ -153,7 +154,7 @@ def test_clear_deletes_the_old_messages(store):
 
 
 def test_muse_answers_to_its_name_without_at(store, tmp_path):
-    from agent_chat.hub import Hub
+    from agent_chat.core.hub import Hub
     store.add_agent("muse")
     store.set_aliases("muse", ["뮤봉식"])
     Hub({"port": 18001}, store, tmp_path)
@@ -213,7 +214,7 @@ def test_a_long_task_keeps_its_name_while_claude_code_runs(store, tmp_path):
     import os
     from datetime import UTC, datetime, timedelta
 
-    from agent_chat.session import busy_names
+    from agent_chat.agents.session import busy_names
 
     store.add_agent("web")
     store.set_process("web", os.getpid())
@@ -231,7 +232,7 @@ def test_a_long_task_keeps_its_name_while_claude_code_runs(store, tmp_path):
 def test_a_chat_from_an_older_version_keeps_its_messages(tmp_path):
     import sqlite3
 
-    from agent_chat.store import Store
+    from agent_chat.core.store import Store
     db = sqlite3.connect(tmp_path / "old.db")
     db.executescript("""create table messages(id integer primary key, sender text not null, text text not null, at text not null);
         insert into messages values (1, 'owner', 'hi', '2026-01-01T00:00:00+00:00');

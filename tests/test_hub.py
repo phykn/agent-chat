@@ -13,23 +13,19 @@ import httpx2
 import pytest
 from version1 import call_tool
 
-import agent_chat.api
-import agent_chat.hub
-import agent_chat.phone
-import agent_chat.pickle
-import agent_chat.relay
-from agent_chat.config import read_config
-from agent_chat.hub import (
-    CLEARED,
-    GONE,
-    NOT_COMING,
-    SILENT,
-    Hub,
-    free_port,
-    lock_home,
-)
-from agent_chat.muse import TURN_SECONDS
-from agent_chat.store import Refused, Store, ago
+import agent_chat.agents.pickle
+import agent_chat.core.api
+import agent_chat.core.hub
+import agent_chat.core.lines
+import agent_chat.core.server
+import agent_chat.remote.phone
+import agent_chat.remote.relay
+from agent_chat.agents.muse import TURN_SECONDS
+from agent_chat.core.config import read_config
+from agent_chat.core.hub import Hub
+from agent_chat.core.lines import CLEARED, GONE, NOT_COMING, SILENT
+from agent_chat.core.server import free_port, lock_home
+from agent_chat.core.store import Refused, Store, ago
 
 
 def read_minutes_ago(store, agent, minutes=6):
@@ -529,7 +525,7 @@ def test_the_hub_stops_cleanly_while_the_app_listens(store, tmp_path):
 
 @pytest.fixture
 def muse_hub(store, tmp_path, monkeypatch):
-    monkeypatch.setattr("agent_chat.hub.SETTLING", 0)
+    monkeypatch.setattr("agent_chat.core.hub.SETTLING", 0)
     store.add_agent("alpha")
     store.add_agent("muse")
     return Hub({"port": 1}, store, tmp_path)
@@ -636,7 +632,7 @@ def test_a_wake_that_fails_is_tried_again_and_none_goes_out_without_a_connection
         return results.pop(0)
 
     clock, passes = [1000.0], []
-    monkeypatch.setattr("agent_chat.hub.time", type("Clock", (), {
+    monkeypatch.setattr("agent_chat.core.hub.time", type("Clock", (), {
         "monotonic": staticmethod(lambda: clock[0]), "time": staticmethod(lambda: clock[0])}))
 
     async def nap(seconds):
@@ -1196,11 +1192,11 @@ def test_an_answer_settles_what_was_read_while_others_were_there(store, muse_hub
 @pytest.mark.parametrize("by_app", [True, False])
 def test_only_the_apps_hub_keeps_the_link_to_muse_and_ends_it_properly(tmp_path, by_app):
     run = '''
-import agent_chat.hub
-class Link(agent_chat.hub.MuseLink):
+import agent_chat.core.hub
+class Link(agent_chat.core.hub.MuseLink):
     def keep_connected(self): print("kept", flush=True)
     async def stop(self, longest=9): print("stopped", flush=True)
-agent_chat.hub.MuseLink = Link
+agent_chat.core.hub.MuseLink = Link
 from agent_chat.cli import main; main()'''
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -1424,8 +1420,8 @@ def test_a_remark_that_calls_nobody_is_pointed_out(store, muse_hub):
 
 def test_sessions_get_a_moment_to_call_again_before_they_count_as_gone(store, muse_hub, monkeypatch):
     hub, hub.link, clock = muse_hub, FakeLink(), [1000.0]
-    monkeypatch.setattr("agent_chat.hub.SETTLING", 15)
-    monkeypatch.setattr("agent_chat.hub.time", type("Clock", (), {
+    monkeypatch.setattr("agent_chat.core.hub.SETTLING", 15)
+    monkeypatch.setattr("agent_chat.core.hub.time", type("Clock", (), {
         "monotonic": staticmethod(time.monotonic), "time": staticmethod(lambda: clock[0])}))
     told = []
     monkeypatch.setattr(hub, "tell_who_waits", lambda: told.append(clock[0]))
@@ -1721,23 +1717,26 @@ def test_the_wall_says_what_each_picture_is(store, tmp_path):
 
 
 def test_the_page_and_its_parts(store, start_hub):
-    static = Path(agent_chat.api.__file__).parent / "static"
-    parts = {f"page/{file.name}" for file in static.iterdir() if file.name != "index.html"}
+    folder = agent_chat.core.api.PAGE
+    files = [file for file in folder.rglob("*.*") if file.name not in ("index.html", ".DS_Store")]
+    parts = {f"page/{file.relative_to(folder)}" for file in files}
+    # The phone's app finds a file by its name alone.
+    assert len({file.name for file in files}) == len(files)
     with httpx2.Client(base_url=f"http://127.0.0.1:{start_hub()}") as web:
         for path in ("", *parts):
             got = web.get(f"/{path}")
             assert got.status_code == 200 and "script-src 'self'" in got.headers["content-security-policy"], path
             kinds = {"js": "text/javascript", "css": "text/css", "webp": "image/webp"}
             assert got.headers["content-type"].split(";")[0] == kinds.get(path.rpartition(".")[2], "text/html")
-        for file in ("none.js", "..%2Fhub.py", "%2Fetc%2Fhosts", ""):
+        for file in ("none.js", "..%2Fcore%2Fhub.py", "../core/hub.py", "shared/..%2F..%2Fcore/hub.py", "%2Fetc%2Fhosts", "shared", "base.js", ""):
             assert web.get(f"/page/{file}").status_code == 404, file
     # The policy allows nothing inline, and every part that is asked for is there.
-    page = (static / "index.html").read_text()
+    page = (folder / "index.html").read_text()
     assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", page)
     wanted = set(re.findall(r'(?:src|href)="(page/[^"]+)"', page))
-    for file in static.glob("*.js"):
-        wanted |= {f"page/{name}" for name in re.findall(r'(?:from|import)\(? ?"\./([^"]+)"', file.read_text())}
-    wanted |= {f"page/{name}" for name in re.findall(r'url\("?([\w-]+\.\w+)', (static / "style.css").read_text())}
+    for file in folder.rglob("*.js"):
+        wanted |= {f"page/{(file.parent / name).resolve().relative_to(folder.resolve())}" for name in re.findall(r'(?:from|import)\(? ?"(\.[^"]+)"', file.read_text())}
+    wanted |= {f"page/{name}" for name in re.findall(r'url\("?([\w/-]+\.\w+)', (folder / "style.css").read_text())}
     assert wanted == parts
 
 def test_the_page_has_the_lines_of_the_hub_in_korean(store, muse_hub):
@@ -1750,20 +1749,20 @@ def test_the_page_has_the_lines_of_the_hub_in_korean(store, muse_hub):
     hub.link.is_paired = lambda: False
     lines.add(hub.agents()[1]["note"])
     assert len(lines) == 3
-    lines |= set(agent_chat.hub.DOES_NOT_COME.values())
+    lines |= set(agent_chat.core.lines.DOES_NOT_COME.values())
     # Every sentence that one of these modules has as a constant; "Not posted" is for the AIs alone, who read English.
-    for module in (agent_chat.hub, agent_chat.api, agent_chat.pickle, agent_chat.phone, agent_chat.relay):
+    for module in (agent_chat.core.hub, agent_chat.core.lines, agent_chat.core.api, agent_chat.agents.pickle, agent_chat.remote.phone, agent_chat.remote.relay):
         lines |= {text for name, text in vars(module).items()
                   if name.isupper() and isinstance(text, str) and re.fullmatch(r"(?!Not posted)(?:\{\}|[A-Z]\S*)(?: \S+){3,}", text)}
-    assert {SILENT, GONE, agent_chat.relay.NOT_MADE, agent_chat.api.NO_DISK} <= lines
-    page = (Path(__file__).parents[1] / "src/agent_chat/static/base.js").read_text()
+    assert {SILENT, GONE, agent_chat.remote.relay.NOT_MADE, agent_chat.core.api.NO_DISK} <= lines
+    page = (Path(__file__).parents[1] / "src/agent_chat/page/shared/base.js").read_text()
     korean = dict(re.findall(r'^  "([^"]+)": "([^"]+)",$', page, re.M))
     assert not lines - korean.keys()
     assert all(("{}" in line) == ("{}" in korean[line]) for line in lines)
     # What there is to do on the Mac says so on the phone (FROM_AFAR).
     afar = set(re.findall(r'^  "([^"]+)": t\(', page, re.M))
     assert afar <= korean.keys()
-    assert {line for line in lines - afar if re.search("window|Settings|Open it", line)} == {agent_chat.hub.NO_FOLDER}
+    assert {line for line in lines - afar if re.search("window|Settings|Open it", line)} == {agent_chat.core.lines.NO_FOLDER}
 
 
 def test_only_the_apps_own_page_gets_in_when_the_app_gives_a_key(monkeypatch, store, start_hub):
@@ -1787,7 +1786,7 @@ def test_only_the_apps_own_page_gets_in_when_the_app_gives_a_key(monkeypatch, st
 
 
 def test_one_hub_serves_a_home(monkeypatch, tmp_path):
-    monkeypatch.setattr(agent_chat.hub, "PATIENCE", 1)
+    monkeypatch.setattr(agent_chat.core.server, "PATIENCE", 1)
     lock = lock_home(tmp_path)
     with pytest.raises(ValueError, match="Agent Chat is already running"):
         lock_home(tmp_path)
@@ -1797,7 +1796,7 @@ def test_one_hub_serves_a_home(monkeypatch, tmp_path):
 
 def test_a_hub_that_cannot_start_says_why_in_its_last_line(tmp_path):
     lock = lock_home(tmp_path)
-    run = "import agent_chat.hub; agent_chat.hub.PATIENCE = 1; from agent_chat.cli import main; main()"
+    run = "import agent_chat.core.server; agent_chat.core.server.PATIENCE = 1; from agent_chat.cli import main; main()"
     with subprocess.Popen([sys.executable, "-c", run, "--home", tmp_path, "serve", "--stop-on-eof"],
                           stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as hub:
         assert hub.stderr.read() == "error: Agent Chat is already running.\n" and hub.wait() == 1
@@ -1805,7 +1804,7 @@ def test_a_hub_that_cannot_start_says_why_in_its_last_line(tmp_path):
 
 
 def test_the_chat_moves_when_another_program_keeps_its_port(monkeypatch, tmp_path):
-    monkeypatch.setattr(agent_chat.hub, "PATIENCE", 2)
+    monkeypatch.setattr(agent_chat.core.server, "PATIENCE", 2)
     config = tmp_path / "config.toml"
     with socket.socket() as other:
         other.bind(("127.0.0.1", 0))
@@ -1834,7 +1833,7 @@ def test_a_sleep_of_the_mac_does_not_send_a_working_session_away(store, muse_hub
             store.db.execute("update requests set read_at = ?", (ago(hours=9),))
         hub.stopping = len(looks) == 4
     monkeypatch.setattr(hub, "anything", nap)
-    monkeypatch.setattr(agent_chat.hub, "SETTLING", 0)
+    monkeypatch.setattr(agent_chat.core.hub, "SETTLING", 0)
     asyncio.run(hub.keep_calling())
     assert last(store)["id"] == asked and store.list_agents()[0]["state"] == "working"
 
@@ -1955,10 +1954,10 @@ def test_a_session_is_told_who_reads_it_later(store, muse_hub):
 
 
 def test_an_old_chat_gets_all_its_pictures_at_once(store, tmp_path, monkeypatch):
-    monkeypatch.setattr("agent_chat.pictures.place", lambda path: "")
+    monkeypatch.setattr("agent_chat.core.pictures.place", lambda path: "")
     copied = []
-    monkeypatch.setattr("agent_chat.pictures.keep", lambda folder, path: copied.append(path))
-    for n in range(3 * agent_chat.hub.BATCH):
+    monkeypatch.setattr("agent_chat.core.pictures.keep", lambda folder, path: copied.append(path))
+    for n in range(3 * agent_chat.core.hub.BATCH):
         store.add_message("owner", f"/Users/none/{n}.png")
 
     async def run():
@@ -1967,4 +1966,4 @@ def test_an_old_chat_gets_all_its_pictures_at_once(store, tmp_path, monkeypatch)
         keeping.cancel()
     asyncio.run(run())
     # The latest first, each once.
-    assert copied == [f"/Users/none/{n}.png" for n in reversed(range(3 * agent_chat.hub.BATCH))]
+    assert copied == [f"/Users/none/{n}.png" for n in reversed(range(3 * agent_chat.core.hub.BATCH))]

@@ -3,7 +3,7 @@
 which uses no AI, and end when it is: that wakes it. It gets only what is for it."""
 import secrets
 
-from .relay import Link, save
+from ..remote.relay import Link, save
 from .rules import MARKS, RULES
 
 # Why Pickle cannot be reached. Shown in the app, which has them in Korean.

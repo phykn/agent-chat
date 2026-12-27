@@ -1,8 +1,8 @@
 // What only the phone has: the menu at the bottom, its settings, and what its app and this page tell each other. The Mac shows the
 // list, the chat and the tools side by side; a phone has room for one of them at a time.
-import { $, answered, calm, el, icon, keepChat, onPhone, phoneEvents, press, t, tell, words } from "./base.js";
+import { $, answered, calm, el, icon, keepChat, onPhone, phoneEvents, press, t, tell, words } from "../shared/base.js";
 import { isAimed, letGo, takeOver, waiting } from "./box.js";
-import { chat, on, setView, toKeep, unseen } from "./chat.js";
+import { chat, on, setView, toKeep, unseen } from "../shared/chat.js";
 import { isStuck } from "./list.js";
 import { areFound, lookAgain, onward, whenSized } from "./log.js";
 import { hide, isLarge } from "./pictures.js";
