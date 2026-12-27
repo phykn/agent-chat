@@ -15,7 +15,9 @@ from version1 import call_tool
 
 import agent_chat.api
 import agent_chat.hub
+import agent_chat.phone
 import agent_chat.pickle
+import agent_chat.relay
 from agent_chat.config import read_config
 from agent_chat.hub import (
     CLEARED,
@@ -1629,10 +1631,17 @@ def test_the_app_knows_when_a_session_last_did_something(store, muse_hub, tmp_pa
     log = tmp_path / "me/.claude/projects/-code-web/one.jsonl"
     helper = log.with_suffix("") / "subagents/agent-1.jsonl"
     helper.parent.mkdir(parents=True)
-    for file, minutes in ((log, 12), (helper, 3)):
+    for file, minutes in ((log, 12), (helper, 7)):
         file.write_text("{}")
         os.utime(file, (time.time() - 60 * minutes,) * 2)
         assert heard() == ago(minutes=minutes)
+    # The app hears of one that goes on doing something only once.
+    muse_hub.queues.add(told := asyncio.Queue())
+    for minutes in (3, 2, 1, 0):
+        os.utime(log, (time.time() - 60 * minutes,) * 2)
+        assert heard() == "now"
+        muse_hub.tell_app()
+    assert told.qsize() == 1
     muse_hub.store.set_working("alpha", False)
     assert heard() is None
 
@@ -1743,14 +1752,18 @@ def test_the_page_has_the_lines_of_the_hub_in_korean(store, muse_hub):
     assert len(lines) == 3
     lines |= set(agent_chat.hub.DOES_NOT_COME.values())
     # Every sentence that one of these modules has as a constant; "Not posted" is for the AIs alone, who read English.
-    for module in (agent_chat.hub, agent_chat.api, agent_chat.pickle):
+    for module in (agent_chat.hub, agent_chat.api, agent_chat.pickle, agent_chat.phone, agent_chat.relay):
         lines |= {text for name, text in vars(module).items()
                   if name.isupper() and isinstance(text, str) and re.fullmatch(r"(?!Not posted)(?:\{\}|[A-Z]\S*)(?: \S+){3,}", text)}
-    assert {SILENT, GONE, agent_chat.pickle.NOT_MADE, agent_chat.api.NO_DISK} <= lines
+    assert {SILENT, GONE, agent_chat.relay.NOT_MADE, agent_chat.api.NO_DISK} <= lines
     page = (Path(__file__).parents[1] / "src/agent_chat/static/base.js").read_text()
     korean = dict(re.findall(r'^  "([^"]+)": "([^"]+)",$', page, re.M))
     assert not lines - korean.keys()
     assert all(("{}" in line) == ("{}" in korean[line]) for line in lines)
+    # What there is to do on the Mac says so on the phone (FROM_AFAR).
+    afar = set(re.findall(r'^  "([^"]+)": t\(', page, re.M))
+    assert afar <= korean.keys()
+    assert {line for line in lines - afar if re.search("window|Settings|Open it", line)} == {agent_chat.hub.NO_FOLDER}
 
 
 def test_only_the_apps_own_page_gets_in_when_the_app_gives_a_key(monkeypatch, store, start_hub):

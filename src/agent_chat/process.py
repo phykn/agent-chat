@@ -4,6 +4,8 @@ import os
 
 # What the app says to call a session. It never carries chat text: what others write must not look like a word of the owner's.
 SENTENCE = "New message in Agent Chat. Run: agent-chat inbox"
+# Set for a session that the app has opened for one turn.
+CALLED = "AGENT_CHAT_CALLED"
 
 
 def alive(pid):
@@ -17,6 +19,17 @@ def alive(pid):
     except PermissionError:
         pass
     return True
+
+
+def started(pid):
+    """When a process began, in words that stay the same; None if it is not there, or a sandbox forbids `ps`. By this it is told
+    from a later one that got its number."""
+    import subprocess
+    try:
+        said = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5, env={"LC_ALL": "C", "TZ": "UTC"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return said.stdout.strip() or None
 
 
 def host():

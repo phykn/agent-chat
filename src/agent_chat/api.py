@@ -1,10 +1,13 @@
 """What the hub answers: to the app's page over HTTP, on this Mac only, and to the `agent-chat` command of the sessions of
 Claude Code and Codex over a socket in the chat's folder."""
 import asyncio
+import hashlib
 import hmac
+import io
 import json
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -12,6 +15,7 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from . import pictures
+from .relay import Taken
 from .store import GUESTS, Refused
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -24,8 +28,13 @@ POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 
 # Why a picture cannot be shown. The page has these in Korean.
 NO_DISK = "The disk with this picture is not connected."
 NO_FILE = "This picture is no longer there."
+# What the owner has to agree to before a relay is made anew. The page asks them.
+TAKEN = "This Cloudflare account has a connection of Agent Chat already."
+SETTLED = "This question is settled by now."
 # How many messages the page gets at once.
 PAGE_LIMIT, SEARCH_LIMIT, WALL_LIMIT = 500, 100, 200
+# How many seconds the owner has to see a message on the Mac before their phone tells of it.
+GLANCE = 2
 
 
 def build_app(hub):
@@ -132,7 +141,8 @@ async def answer_session(hub, command, key, folder="", pid=None, program=None, *
         if command == "read":
             answer = {"messages": hub.read(agent), "others": hub.turns[agent].others, "back": hub.turns[agent].back}
         elif command == "send":
-            answer = hub.answer(agent, asked["text"], asked["reply_to"], asked.get("working", False))
+            sizes = {path: size for path, size in asked.get("sizes", {}).items() if len(size) == 2 and all(type(side) is int and 0 < side < 1e6 for side in size)}
+            answer = hub.answer(agent, asked["text"], asked["reply_to"], asked.get("working", False), sizes)
         else:
             raise Refused("There is no such command. Run it again: the app may just have been updated.")
         return answer | {"bring": hub.to_bring(folder)}
@@ -160,6 +170,8 @@ def page_routes(hub):
                     return JSONResponse({"error": "Send JSON."}, 415)
                 try:
                     return await handler(request)
+                except Taken:
+                    return JSONResponse({"error": TAKEN}, 409)
                 except (ValueError, OSError) as e:
                     return JSONResponse({"error": str(e)}, 400)
             routes.append(Route(path, guarded, methods=list(methods)))
@@ -168,6 +180,25 @@ def page_routes(hub):
     @route("/", "GET")
     async def page(request):
         return part("index.html")
+
+    @route("/page.zip", "GET")
+    async def whole_page(request):
+        """All files of the page at once, for the phone, which keeps them. have: the hash of what it has."""
+        all = io.BytesIO()
+        with zipfile.ZipFile(all, "w", zipfile.ZIP_DEFLATED) as packed:
+            packed.comment = POLICY.encode()
+            for file in sorted(PAGE.iterdir()):
+                if file.suffix in KINDS:
+                    # Without its date: the same files give the same hash.
+                    packed.writestr(zipfile.ZipInfo(file.name), file.read_bytes(), zipfile.ZIP_DEFLATED)
+        has = request.query_params.get("have") == hashlib.sha256(all.getvalue()).hexdigest()
+        return Response(status_code=304) if has else Response(all.getvalue(), media_type="application/zip")
+
+    @route("/app.apk", "GET")
+    async def phone_app(request):
+        """The phone's app of this version. It replaces itself by it."""
+        from .phone import APK
+        return Response(APK.read_bytes(), media_type="application/vnd.android.package-archive") if APK.exists() else JSONResponse({"error": "No such file."}, 404)
 
     @route("/page/{file}", "GET")
     async def page_part(request):
@@ -182,18 +213,21 @@ def page_routes(hub):
     @route("/api/chat", "GET", "POST")
     async def chat(request):
         if request.method == "GET":
-            # The latest messages, or those before an id; back to another id, when the owner jumps far.
-            before, since = (int(id) if (id := request.query_params.get(key, "")).isdecimal() else None for key in ("before", "since"))
-            msgs = hub.store.read_messages(PAGE_LIMIT, before, since)
+            # The latest messages, or those before an id; back to another id, when the owner jumps far. after: a page that has
+            # the chat up to there gets what is new, or all of it if that does not join on.
+            before, since, after = (int(id) if (id := request.query_params.get(key, "")).isdecimal() else None for key in ("before", "since", "after"))
+            new = hub.store.read_after(after, PAGE_LIMIT) if after else None
+            msgs = hub.store.read_messages(PAGE_LIMIT, before, since) if new is None else new
             more = bool(msgs) and hub.store.has_before(msgs[0]["id"])
-            return JSONResponse({"messages": hub.for_app(msgs), "more": more, "settings": hub.settings(),
+            return JSONResponse({"messages": hub.for_app(msgs), "more": more, "joins": new is not None, "settings": hub.settings(),
                                  "seen": hub.store.number("owner_seen"), **hub.state()})
         body = await read_json(request)
-        text, reply_to = body.get("text"), body.get("reply_to")
+        text, reply_to, once = body.get("text"), body.get("reply_to"), body.get("once")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 20000:
             raise ValueError("Send {\"text\": \"...\"} with 1-20000 characters.")
-        msg = hub.owner_says(text.strip(), reply_to if type(reply_to) is int and 0 <= reply_to < 2 ** 63 else None, body.get("once"))
-        return JSONResponse(hub.for_app([msg])[0] | hub.state())
+        msg = hub.owner_says(text.strip(), reply_to if type(reply_to) is int and 0 <= reply_to < 2 ** 63 else None,
+                             once if isinstance(once, str) else None, body.get("late") is True)
+        return JSONResponse(hub.for_app([msg])[0] | hub.state()) if msg else JSONResponse({"error": SETTLED}, 409)
 
     @route("/api/seen", "POST")
     async def seen(request):
@@ -201,6 +235,7 @@ def page_routes(hub):
         id = (await read_json(request)).get("id")
         if type(id) is int and hub.store.number("owner_seen") < id < 2 ** 63:
             hub.store.set_meta("owner_seen", str(id))
+            hub.broadcast({"seen": id})
         return JSONResponse({})
 
     @route("/api/settings", "POST")
@@ -234,15 +269,23 @@ def page_routes(hub):
         agent = next((a for a in hub.store.list_agents() if a["name"] == name), None)
         if not agent or name in GUESTS or agent["state"] != "away":
             raise ValueError("Only an agent that is away can be removed.")
+        if hub.claude.is_running(name):
+            hub.claude.stop(name)
         hub.store.remove_agent(name)
         hub.tell_app()
         return JSONResponse({})
 
+    @route("/api/agents/stop", "POST")
+    async def stop(request):
+        """The owner stops a session that works with its window closed."""
+        hub.halt((await read_json(request)).get("name"))
+        return JSONResponse({})
+
     @route("/api/question/drop", "POST")
     async def drop(request):
-        """The owner does not want to answer a question."""
-        id = (await read_json(request)).get("id")
-        if type(id) is int and hub.store.drop_question(id):
+        """The owner does not want to answer a question, or does after all (undo)."""
+        body = await read_json(request)
+        if type(id := body.get("id")) is int and hub.store.drop_question(id, body.get("undo") is True):
             hub.tell_app()
         return JSONResponse({})
 
@@ -304,38 +347,98 @@ def page_routes(hub):
                 await hub.disconnect_muse()
         return JSONResponse(hub.link.state())
 
+    def token_in(body):
+        return body["token"].strip() if isinstance(body.get("token"), str) else ""
+
     @route("/api/pickle", "GET", "POST")
     async def pickle(request):
-        """Connecting Pickle: make its relay, get what it has to know, or remove the connection."""
+        """Connecting Pickle: let it in, with a token if there is no relay yet, get what it has to know, or remove the connection."""
         if request.method == "POST":
             body = await read_json(request)
-            if isinstance(body.get("token"), str):
-                await hub.connect_pickle(body["token"].strip())
+            if body.get("connect"):
+                await hub.connect_pickle(token_in(body), body.get("replace") is True)
             elif body.get("invite"):
                 if not hub.pickle_state()["invites"]:
                     raise ValueError("Agent Chat does not know Pickle's key.")
                 return JSONResponse({"text": hub.pickle.invitation()})
+            elif body.get("cleaned"):
+                hub.pickle.clean()
             elif body.get("disconnect"):
                 await hub.disconnect_pickle()
         return JSONResponse(hub.pickle_state())
 
+    @route("/api/phone", "GET", "POST")
+    async def phone(request):
+        """Connecting the owner's phone: let it in, with a token if there is no relay yet, show the code for it, make another code,
+        or remove the connection."""
+        if request.method == "POST":
+            body = await read_json(request)
+            if body.get("connect"):
+                await hub.phone.set_up(token_in(body), body.get("replace") is True)
+            elif body.get("code"):
+                from .phone import APP, squares
+                code = hub.phone.code()
+                return JSONResponse({"code": code, "squares": squares(code), "app": squares(APP)})
+            elif body.get("renew"):
+                await hub.phone.renew()
+            elif body.get("disconnect"):
+                await hub.phone.forget()
+        return JSONResponse(hub.phone.state())
+
     @route("/api/events", "GET")
     async def events(request):
+        """All that happens, as it happens."""
+        async def stream(queue):
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), 15)
+                    if event is None:
+                        return
+                    yield event
+                except TimeoutError:
+                    yield None
+        return streaming(stream)
+
+    @route("/api/news", "GET")
+    async def news(request):
+        """For a phone whose app is closed: what its owner is told of, and nothing else, since each word wakes the phone. after:
+        the last message that the phone knows of. Without it, or if that is from another chat, all that is there is old."""
+        async def stream(queue):
+            last, after = hub.store.newest(), request.query_params.get("after", "")
+            new = hub.news_after(int(after)) if after.isdecimal() and int(after) <= last else []
+            # The phone may still show some that came before this line. read: how far the owner has read them, or all of them if they
+            # are from another chat.
+            known = int(after) if after.isdecimal() else 0
+            read = min(known, hub.store.number("owner_seen")) if known <= last else known
+            told = max([m["id"] for m in new] + [known * (read < known)])
+            yield {"last": last, "news": new} | ({"read": read} if read else {})
+            while (event := await queue.get()) is not None:
+                if event.get("cleared"):
+                    last = told = 0
+                    yield event
+                elif told and "seen" in event:
+                    # Read elsewhere, so its notification goes.
+                    told *= event["seen"] < told
+                    yield event
+                elif event.get("message", {}).get("news") and event["message"]["id"] > last:
+                    # Who sits at the Mac sees it there, and the phone stays silent. Its picture is copied meanwhile.
+                    await asyncio.sleep(GLANCE)
+                    new, last = hub.news_after(last), hub.store.newest()
+                    if new:
+                        told = new[-1]["id"]
+                        yield {"last": last, "news": new}
+        return streaming(stream)
+
+    def streaming(stream):
         queue = asyncio.Queue()
         hub.queues.add(queue)
 
-        async def stream():
+        async def lines():
             try:
-                while True:
-                    try:
-                        event = await asyncio.wait_for(queue.get(), 15)
-                        if event is None:
-                            return
-                        yield f"data: {json.dumps(event)}\n\n"
-                    except TimeoutError:
-                        yield ": keepalive\n\n"
+                async for event in stream(queue):
+                    yield f"data: {json.dumps(event)}\n\n" if event else ": keepalive\n\n"
             finally:
                 hub.queues.discard(queue)
-        return StreamingResponse(stream(), media_type="text/event-stream")
+        return StreamingResponse(lines(), media_type="text/event-stream")
 
     return routes

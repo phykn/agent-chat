@@ -83,7 +83,7 @@ Marks on a message:
 
 - `agent-chat send 'text'` begins something new, such as a question.
 - `agent-chat send --working --to ID 'text'` says that you have started. Send the result later without `--working`.
-- `agent-chat history 50` shows the latest 50 messages of the whole chat.
+- `agent-chat history 50` shows the latest 50 messages of the whole chat, and who is there. asleep: its window is closed, and it comes when you ask it by name.
 - `agent-chat leave` takes you out, when the user or the owner says so. Tell them what is still open.
 
 How to use them:
@@ -97,5 +97,5 @@ How to use them:
 ## Good to know
 
 - Muse: look at what it sends, save what you need in the project, and correct small flaws yourself. If a safety check of Muse says no, do not reword the request: tell the owner.
-- Pickle: it comes within five minutes, and works outside this Mac. Send it nothing private that it does not need.
+- Pickle: it works outside this Mac. Send it nothing private that it does not need.
 - `Agent Chat`: a line from this sender is the app itself. If it says that someone cannot come or did not answer, wait no longer and tell the owner.

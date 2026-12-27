@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The paper and ink of the page (style.css). -->
+<resources>
+    <color name="paper">#ffffff</color>
+    <color name="ink">#1d1d1f</color>
+</resources>

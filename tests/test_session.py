@@ -656,8 +656,15 @@ def test_a_session_brings_the_pictures_of_the_place_it_works_in(store, start_hub
         me.join("artist" if sid == "s1" else "web")
         if sid == "s1":
             artist = me
-    asked = store.add_message("muse", f"@artist `{work}/a cat.png` and `{work}/a dog.png`")["id"]
     web = httpx2.Client(base_url=f"http://127.0.0.1:{port}")
+    # It says how large its own are as it sends them, since the hub may not look.
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "bring", lambda *_: None)
+        artist.send(f"`{work}/a cat.png` and `{home}/none.png`")
+    [cat, _] = web.get("/api/chat").json()["messages"][0]["pictures"]
+    assert (cat["width"], cat["height"]) == (30, 20)
+    store.clear()
+    asked = store.add_message("muse", f"@artist `{work}/a cat.png` and `{work}/a dog.png`")["id"]
 
     def shown(message=0):
         return [p["copy"] for p in web.get("/api/chat").json()["messages"][message]["pictures"]]
@@ -713,9 +720,10 @@ def test_what_fails_is_told_in_one_line(store, start_hub, run, tmp_path, monkeyp
     assert run("join") == (1, f"error: [Errno 13] Permission denied: '{tmp_path}/sessions/s1'. If this is a sandbox, run it outside.\n")
     assert store.list_agents() == []
     (tmp_path / "sessions").chmod(0o700)
-    monkeypatch.setattr("agent_chat.store.sqlite3.connect", functools.partial(sqlite3.connect, timeout=0))
-    store.db.execute("begin exclusive")
-    assert run("join") == (1, f"error: {tmp_path}/chat.db: database is locked\n")
+    with monkeypatch.context() as quick:
+        quick.setattr("agent_chat.store.sqlite3.connect", functools.partial(sqlite3.connect, timeout=0))
+        store.db.execute("begin exclusive")
+        assert run("join") == (1, f"error: {tmp_path}/chat.db: database is locked\n")
     store.db.execute("rollback")
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken/chat.db").write_text("no database" * 100)

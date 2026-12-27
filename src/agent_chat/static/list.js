@@ -1,6 +1,7 @@
 // The AIs: their faces, what each is doing, and the list of them at the left.
-import { $, ago, ask, atWork, el, icon, lasting, logo, ms, noteText, press, ring, span, t, timeOf } from "./base.js";
+import { $, ago, ask, atWork, dayKey, dayOf, el, icon, isNow, lasting, logo, LOOK_THERE, ms, noteText, onPhone, phoneEvents, press, ring, span, t, timeOf } from "./base.js";
 import { agent, chat, gone, here, HUB, isGuest, kindOf, PROGRAMS, refresh, setView, unseen } from "./chat.js";
+import { isForOwner } from "./log.js";
 import { sure } from "./sheets.js";
 import { gist, plain } from "./text.js";
 
@@ -30,12 +31,15 @@ const late = (a) => {
   const id = a.owes.findLast((id) => a.read_upto >= id), msg = id && chat.byId.get(id);
   return a.state !== "working" && msg && Date.now() - ms(msg.at) > 18e4 ? msg : null;
 };
-// The last sign of a session at work: what it writes down for itself, or what it said here.
-export const heardOf = (a) => [a.working_since, a.heard, chat.byId.get(chat.posted.get(a.name))?.at].filter(Boolean).sort().at(-1);
+// The last sign of a session at work: what it writes down for itself ("now": in the last minutes), or what it said here.
+export const heardOf = (a) => (a.heard === "now" ? Date.now() : [a.working_since, a.heard, chat.byId.get(chat.posted.get(a.name))?.at].filter(Boolean).sort().at(-1));
 // So long without a sign it may be waiting for a yes in its own window. If only its messages tell, silence means less.
-export const isQuiet = (a) => !isGuest(a.name) && a.state === "working" && Date.now() - ms(heardOf(a)) > (a.heard ? 6e5 : 36e5);
+export const isQuiet = (a) => !isGuest(a.name) && !a.unseen && a.state === "working" && Date.now() - ms(heardOf(a)) > (a.heard ? 6e5 : 36e5);
 const hasAsked = (a) => a.state === "working" && a.asked;
 const goneSince = (a) => (a.left ? t(`Left ${ago(a.seen)}`, `${ago(a.seen)}에 나갔어요`.replace("방금에", "방금")) : t(`Last here ${ago(a.seen)}`, `${ago(a.seen)}까지 있었어요`));
+
+// A Pickle that does not listen all the time: with the first kind of invitation it looks every five minutes.
+export const isSlow = (a) => a.quick === false;
 
 // The second line in the list, and whether the owner has to do something: it "asks" them, or is "stuck" without them.
 function doing(a) {
@@ -43,25 +47,38 @@ function doing(a) {
   if (asks(a)) return [t("Waits for your answer", "내 답을 기다려요"), "asks"];
   // What keeps it away matters once something waits for it.
   if (a.note) return [noteText(a.note), a.waits || a.owes.length ? "stuck" : "note"];
-  if (hasAsked(a)) return [t("Asked for your OK. Look at its window", "허락을 물었어요. 그 창을 확인해 주세요"), "stuck"];
+  // Whoever opens its window now does not see what it does there, and the one or the other gets lost.
+  if (a.unseen) return [t("At work, its window closed", "창 없이 일하는 중")];
+  if (hasAsked(a)) return [t("Asked for your OK. ", "허락을 물었어요. ") + LOOK_THERE, "stuck"];
   if (isQuiet(a)) return [t(`Nothing heard ${lasting(heardOf(a))}`, `${lasting(heardOf(a))} 소식 없음`), "stuck"];
   if (a.state === "working") return [a.task ? gist(plain({ ...a.task, to: ["-"] })) : ""];
   if (owed) return [t(`No answer ${lasting(owed.at)}`, `${lasting(owed.at)} 답 없음`), "stuck"];
+  if (a.opens && a.waits) return [t("On its way", "부르는 중")];
   if (a.state === "away") return [goneSince(a)];
   if (a.waits) return [t("On its way", "부르는 중")];
   if (a.waits_for.length) return [t(`Waits for ${a.waits_for.join(", ")}`, `${a.waits_for.join(", ")} 답을 기다리는 중`)];
   return [""];
 }
+export const isStuck = (a) => doing(a)[1] === "stuck";
 // The same in a sentence. What stands before the first full stop is enough beside its name.
 export function stateOf(a) {
   const owed = late(a);
   if (a.note) return noteText(a.note);
-  if (hasAsked(a)) return t(`Asked for your OK at ${timeOf(a.asked)}. Look at its window`, `${timeOf(a.asked)}에 허락을 물었어요. 그 창을 확인해 주세요`);
-  if (isQuiet(a)) return t(`Nothing heard ${lasting(heardOf(a))}. It may be waiting for your OK: look at its window`, `${lasting(heardOf(a))} 소식이 없어요. 허락을 기다리는 중일 수 있으니 그 창을 확인해 주세요`);
+  if (a.unseen) return t("At work with its window closed. Do not open the window until it is done", "창 없이 일하고 있어요. 끝날 때까지 그 창을 열지 마세요");
+  if (hasAsked(a)) return t(`Asked for your OK at ${timeOf(a.asked)}. `, `${timeOf(a.asked)}에 허락을 물었어요. `) + LOOK_THERE;
+  if (isQuiet(a)) return t(`Nothing heard ${lasting(heardOf(a))}. It may be waiting for your OK. `, `${lasting(heardOf(a))} 소식이 없어요. 허락을 기다리는 중일 수 있어요. `) + LOOK_THERE;
   if (a.state === "working") return atWork(a.working_since).replace(/^a/, "A");
   if (owed) return t(`No answer ${lasting(owed.at)}. It has read your message`, `${lasting(owed.at)} 답이 없어요. 글은 읽었어요`);
+  if (a.opens) return t("Its window is closed. Comes when you call it by name", "창이 닫혀 있어요. 이름으로 부르면 와요");
   if (a.state === "away") return a.left ? goneSince(a) : t("Not here. ", "지금 없어요. ") + goneSince(a);
-  return a.name === "pickle" ? t("Comes within 5 minutes when you write to it", "글을 쓰면 5분 안에 와요") : t("Comes when you write to it", "글을 쓰면 바로 와요");
+  return isSlow(a) ? t("Comes within 5 minutes when you write to it", "글을 쓰면 5분 안에 와요") : t("Comes when you write to it", "글을 쓰면 바로 와요");
+}
+// How it stands with all of them: who is at work, or else how many are here.
+// isShort: without their names.
+export function allState(isShort) {
+  const busy = chat.agents.filter((a) => a.state === "working").map((a) => a.name), here = chat.agents.filter((a) => a.state !== "away").length;
+  return busy.length > (isShort ? 1 : 2) ? t(`${busy.length} AIs at work`, `AI ${busy.length}명이 일하는 중`) : busy.length ? t(`${busy.join(", ")} at work`, `${busy.join(", ")} 일하는 중`) : here ? t(`${here} AI${here > 1 ? "s" : ""} here`, `AI ${here}명이 있어요`)
+    : chat.agents.some((a) => a.opens) ? t("Call an AI by its name", "이름으로 부르면 와요") : t("No AI is here now", "지금 AI가 없어요");
 }
 export const faceState = (a) => (!a ? "" : asks(a) ? "asks" : a.state === "working" ? (hasAsked(a) || isQuiet(a) ? "stuck" : "working")
   : a.state === "away" ? "away" : a.waits || a.waits_for.length ? "waiting" : "");
@@ -76,9 +93,15 @@ function row(name) {
 }
 function fill(name, a, hasNews) {
   const kept = rows.get(name) || row(name), { node, parts } = kept;
-  const [say, need = ""] = a ? doing(a) : [""];
+  const [does, need = ""] = a ? doing(a) : [""];
+  // On the phone the list has a page of its own, with room for what each said last.
+  const last = onPhone && a && !does && chat.messages.findLast((m) => m.sender === name && isForOwner(m));
+  const say = does || (last ? gist(plain(last)) : onPhone && a ? stateOf(a) : "");
   const title = name === "all" ? t("All Messages", "전체 대화") : name === "gone" ? t(`Away for days: ${gone().length}`, `며칠째 안 온 AI ${gone().length}명`) : name;
-  const when = a?.state === "working" && !need ? span(a.working_since) : "";
+  // Where the others show when they last wrote, it has to say that this is how long.
+  // Without a line nobody knows whether it is still at it.
+  const since = a?.state === "working" && !need && !(onPhone && !phoneEvents.readyState) && a.working_since;
+  const when = since ? (!onPhone ? span : isNow(since) ? atWork : lasting)(since) : last ? (dayKey(last.at) === dayKey(Date.now()) ? timeOf(last.at) : dayOf(last.at, true)) : "";
   const now = { kind: a?.kind || name, state: faceState(a), title, say, need, when, mark: need === "stuck" ? "you stuck" : need === "asks" || hasNews ? "you" : "" };
   // Only what changed is drawn anew.
   if (now.kind !== parts.kind) node.querySelector(".face, .icon")?.remove(), node.prepend(name === "gone" ? icon("chev") : face(name, now.state, now.kind));
@@ -95,8 +118,9 @@ function fill(name, a, hasNews) {
   kept.parts = now;
   const others = (a?.aliases || []).filter((nick) => nick !== name).join(", "), program = a && !isGuest(name) && PROGRAMS[a.kind];
   node.title = a ? [others ? `${name} (${others})` : name, [program, a.folder].filter(Boolean).join(", "), stateOf(a), say && !need && say].filter(Boolean).join("\n") : title;
-  node.ariaLabel = [title, program, a && stateOf(a), say, hasNews && t("new message", "새 글")].filter(Boolean).join(", ");
-  if (name !== "gone") node.ariaPressed = String((chat.view || "all") === name && $("wall").hidden);
+  const state = a && stateOf(a);
+  node.ariaLabel = [title, program, state, !state?.includes(say) && say, hasNews && t("new message", "새 글")].filter(Boolean).join(", ");
+  if (name !== "gone" && !onPhone) node.ariaPressed = String((chat.view || "all") === name && $("wall").hidden);
   return kept.li;
 }
 
@@ -107,17 +131,27 @@ function showGone() {
 }
 export function drawList() {
   const news = new Set(unseen().map((m) => m.sender)), away = gone(), list = $("agents");
-  const nodes = [fill("all"), ...here().map((a) => fill(a.name, a, a.name !== chat.view && news.has(a.name)))];
+  const nodes = [...(onPhone ? [] : [fill("all")]), ...here().map((a) => fill(a.name, a, a.name !== chat.view && news.has(a.name)))];
   if (away.length) {
     nodes.push(fill("gone"), ...(unfolded || away.some((a) => a.name === chat.view) ? away.map((a) => fill(a.name, a, false)) : []));
     rows.get("gone").node.ariaExpanded = String(unfolded);
   }
   for (const name of [...rows.keys()]) if (!agent(name) && !["all", "gone"].includes(name)) rows.delete(name);
-  if (nodes.length !== list.children.length || nodes.some((node, i) => list.children[i] !== node)) list.replaceChildren(...nodes);
+  if (nodes.length !== list.children.length || nodes.some((node, i) => list.children[i] !== node)) {
+    const box = onPhone ? $("names") : list, top = box.scrollTop;
+    list.replaceChildren(...nodes);
+    box.scrollTop = top;
+  }
   // The empty chat says it itself.
   $("nobody").hidden = !chat.messages.length || chat.agents.some((a) => a.state !== "away");
 }
 
+// Stops one that works with its window closed. Returns what went wrong.
+export async function halt(name) {
+  if (!await sure(t(`Stop ${name}?`, `${name}: 멈출까요?`), t("What it is doing now is dropped. Write to it when you need it again.", "지금 하던 일은 그만둬요. 다시 필요하면 글을 쓰세요."), t("Stop", "멈추기"))) return "";
+  try { await ask("/api/agents/stop", { name }); } catch (e) { return e.message; }
+  return "";
+}
 // One that comes back joins the list again by itself.
 export async function forget(name) {
   if (!await sure(t(`Remove ${name} from the list?`, `${name}: 목록에서 지울까요?`), t("Its messages stay. If it joins again, it is back in the list.", "나눈 글은 남아요. 다시 들어오면 목록에 또 나와요."),

@@ -258,3 +258,36 @@ def test_the_skill_has_the_rules_of_all_and_a_hook_for_each_event():
     events = re.findall(r"^  (\w+):$", skill, re.M)
     assert events == ["PreToolUse", "PostToolUse", "Stop", "StopFailure", "PermissionRequest", "Interrupt", "SessionEnd"]
     assert skill.count("command: ~/.local/bin/agent-chat hook\n") == len(events)
+
+
+def test_a_session_that_is_opened_again_listens_at_once(me, hook, start_hub, store):
+    listening = hook("SessionStart", ends=False, source="resume")
+    assert listens(listening)
+    store.add_message("owner", "@coder which port?")
+    out, errors = listening.communicate(timeout=10)
+    # The skill is not loaded in the new process.
+    assert (listening.returncode, errors) == (2, SENTENCE_FOR_NEW + "\n")
+
+
+def test_a_session_that_is_not_in_the_chat_starts_as_always(hook):
+    assert hook("SessionStart", sid="stranger", source="startup") == (0, "", "")
+
+
+def test_in_a_turn_that_the_app_began_no_hook_listens(me, hook, monkeypatch):
+    monkeypatch.setenv("AGENT_CHAT_CALLED", "1")
+    assert hook("Stop") == (0, "", "") and hook("SessionStart", source="resume") == (0, "", "")
+    me.hooks_path.unlink()
+    assert not me.is_deaf()
+
+
+def test_a_session_opened_again_at_once_waits_for_the_old_line_to_end(me, hook, store):
+    before = hook("Stop", ends=False)
+    assert listens(before)
+    after = hook("SessionStart", ends=False, source="resume")
+    assert listens(after)
+    before.kill()
+    before.wait()
+    time.sleep(0.6)
+    store.add_message("owner", "@coder which port?")
+    after.communicate(timeout=10)
+    assert after.returncode == 2

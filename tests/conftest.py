@@ -60,7 +60,9 @@ def start_hub(store, tmp_path):
 
 @pytest.fixture(autouse=True)
 def outside(monkeypatch):
-    """The tests themselves may run in a session."""
+    """The tests themselves may run in a session. And no test opens a real one."""
+    monkeypatch.setattr("agent_chat.claude.command", lambda agent: None)
+    monkeypatch.delenv("AGENT_CHAT_CALLED", raising=False)
     for name in session.IDS.values():
         monkeypatch.delenv(name, raising=False)
 

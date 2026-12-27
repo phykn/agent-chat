@@ -4,6 +4,7 @@ import contextlib
 import errno
 import fcntl
 import functools
+import itertools
 import json
 import logging
 import os
@@ -19,14 +20,15 @@ from pathlib import Path
 
 import uvicorn
 
-from . import codex, pictures
+from . import claude, codex, pictures
 from .api import build_app, serve_session
-from .claude import LOGS
+from .claude import LOGS, ClaudeSessions, add_start_hook
 from .codex import CodexSessions
 from .config import read_config
 from .muse import TURN_SECONDS, MuseLink, load_gadget
-from .pickle import PickleLink
-from .process import alive, boot_id
+from .phone import PhoneLink
+from .pickle import GUIDE, PickleLink
+from .process import alive, boot_id, started
 from .store import (
     CLAUDE,
     CODEX,
@@ -35,6 +37,7 @@ from .store import (
     MENTION,
     MUSE,
     NICKNAMES,
+    OWNER_DAYS,
     PICKLE,
     QUOTED,
     Refused,
@@ -67,16 +70,24 @@ PATIENCE = 20
 # What the app gets of a message, and what the agents get.
 FOR_APP = ("id", "sender", "text", "at", "reply_to", "to", "news", "kind")
 FOR_WALL = ("id", "sender", "at", "n", "path", "copy", "small", "width", "height")
+# How many of the latest messages are looked at for what the owner is told of on their phone.
+PHONE_NEWS = 200
 FOR_AGENTS = ("id", "sender", "text", "at", "reply_to", "expects_your_reply", "answers_you", "again", "also_for")
 
-# How many seconds one look of Pickle may wait for a message.
+# How many seconds one look of Pickle, or of a script that listens for it, may last.
 PICKLE_WAIT = 50
-# A script of Pickle's asks every five minutes whether to wake it. After this many seconds without that, it does not come.
-PICKLE_CHECKS = 900
+# Its scripts listen in turn whether it is called, so it comes at once, if none is missing for longer than this. A Pickle that got
+# its invitation before that has one that asks every five minutes. After how many seconds without any it does not come: of the
+# first kind, and of the second.
+PICKLE_GAP, PICKLE_LISTENS, PICKLE_CHECKS = 130, 360, 900
+# How many seconds after it last did something it goes on looking for more, before it leaves: as above.
+PICKLE_STAYS, PICKLE_WAITS = 80, 260
 # How many seconds after a call the next one goes out for the same thing, and the third one; and how many there are at most.
 SOON, LATER, MOST_CALLS = 600, 3600, 3
 # How many seconds an agent has to come once it is called.
 COMES_WITHIN = 180
+# How many seconds pass between two looks at which windows of Claude Code are open, while some seem closed.
+WINDOWS = 600
 # How many seconds after its last sign Muse still counts as at work on a request: when this Mac follows its turns, and
 # when it no longer can, because the hub started anew meanwhile.
 AT_WORK, RESUMED = 300, 900
@@ -86,7 +97,7 @@ SENT_AGAIN = 300
 # Why a message gets no answer. The page has these in the owner's language; the agents read them as well.
 SILENT = "{} read this twice and did not answer. Ask again if you still need it."
 NOT_COMING = "{} cannot come right now. It gets this when it is back."
-HALTED = "{} was stopped in its window before it answered this."
+HALTED = "{} was stopped before it answered this."
 GONE = "{} left the chat without answering."
 CLEARED = "The chat was cleared before {} answered this. Ask again if you still need it."
 STOPPED = "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them."
@@ -97,6 +108,12 @@ MUSE_OFFLINE = "No connection to Muse. Check the internet, then open the Muse ap
 NOT_YET = "Pickle has not come yet. Send it the invitation in Settings"
 USED_UP = "It has reached its usage limit. It goes on after the reset"
 FAILED = "Its last turn failed. Look at its window"
+NOT_ALONE = "It could not work with its window closed. Open the window and look there"
+# Claude's own app and the `claude` that opens a closed session may each have a login of their own.
+LOGGED_OUT = "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in"
+NO_FOLDER = "Its window is closed, and its folder or its conversation is gone. So it cannot be opened"
+NOT_OPENED = "Its window is closed, and the app cannot open it. Open it yourself"
+OUT_OF_REACH = "Its window is open, but the app cannot reach it. Write “join the chat” there"
 PAUSED = "Stopped in its window. Write anything there, and it goes on"
 DOES_NOT_COME = {MUSE: "Did not come. Say “check the chat” in the Muse app", PICKLE: "Not here. Say “join the chat” in the Pickle app",
                  CLAUDE: "Did not come. Look at its window", CODEX: "Did not come. Look at its window"}
@@ -117,6 +134,8 @@ def serve(home, stop_on_eof):
     cfg = read_config(home)
     cfg["port"] = free_port(home, cfg["port"])
     hub = Hub(cfg, Store(home / "chat.db"), home)
+    if stop_on_eof and home == Path("~/.agent-chat").expanduser():
+        hub.keep_sessions_in_reach(Path("~/.claude/settings.json").expanduser())
 
     HubServer(hub, by_app=stop_on_eof).run()
     lock.close()
@@ -128,7 +147,10 @@ class HubServer(uvicorn.Server):
 
     def __init__(self, hub, by_app=False, log_level=None):
         self.hub, self.by_app, self.door, self.tasks = hub, by_app, None, []
-        super().__init__(uvicorn.Config(build_app(hub), host="127.0.0.1", port=hub.cfg["port"], log_level=log_level,
+        app = build_app(hub)
+        hub.phone.app = app
+        hub.phone.headers = [(b"host", f"127.0.0.1:{hub.cfg['port']}".encode()), (b"cookie", f"agent-chat={hub.key}".encode())]
+        super().__init__(uvicorn.Config(app, host="127.0.0.1", port=hub.cfg["port"], log_level=log_level,
                                         timeout_graceful_shutdown=2, access_log=False))
 
     async def startup(self, sockets=None):
@@ -141,7 +163,7 @@ class HubServer(uvicorn.Server):
         self.door = await asyncio.start_unix_server(functools.partial(serve_session, self.hub), path, limit=2 ** 24)
         self.tasks = [asyncio.create_task(self.hub.keep_pictures()), asyncio.create_task(self.hub.keep_calling(self.by_app))]
         if self.by_app:
-            self.tasks.append(asyncio.create_task(self.hub.pickle.keep_connected()))
+            self.tasks += [asyncio.create_task(link.keep_connected()) for link in (self.hub.pickle, self.hub.phone)]
 
     async def shutdown(self, sockets=None):
         self.hub.stop_waiting()
@@ -243,8 +265,8 @@ class Turn:
         # What it was called for last (a message, and whether that was new or came again), when, and how many calls in a row
         # that makes; and whether the hub has started anew since.
         self.woken, self.resumed = None, False
-        # How many calls in a row did not get through, and when the next one may go out.
-        self.refused, self.retry_at = 0, 0
+        # How many calls in a row did not get through, for which message the last one was, and when the next one may go out for it.
+        self.refused, self.vain, self.retry_at = 0, None, 0
         # Whether it has answered all that it had: then its turn is as good as over.
         self.done = False
         # Its last post and what came back: sent again after the connection broke, it is not posted twice.
@@ -265,6 +287,10 @@ class Turn:
         self.rests_at = None
         # Why its last turn failed, and when its window last asked the owner for a yes.
         self.trouble = self.asked_at = None
+        # Whether that was a turn for which the app had opened a closed session, and whether the owner has stopped it.
+        self.was_opened = self.is_halted = False
+        # Whether Pickle was told that nothing more comes, so that it leaves; and whether it got the rules since it came.
+        self.has_left = self.knows_rules = False
 
     def came(self):
         """Whether it has read since it was called."""
@@ -288,8 +314,6 @@ class Hub:
         self.scored = {}
         # When the sessions last did something, and when that was looked up.
         self.signs = {}
-        # What the owner sent last, by the number the page gave it: sent again after a timeout, it is not posted twice.
-        self.said = {}
         self.stopping = False
         # The app shares a key with its hub and its page. Anyone else who finds the port, such as another user of this Mac,
         # can neither read the chat there nor write as the owner.
@@ -299,9 +323,19 @@ class Hub:
         self.link = MuseLink(self.home / "muse-wake", os.environ.get("AGENT_CHAT_PAIRING"), self.muse_command)
         self.linked_at, self.paired = time.monotonic(), self.link.is_paired()
         self.codex = CodexSessions(self.session_over)
-        # When Pickle's script last asked. If it did before this start, it asks again within minutes.
+        self.claude = ClaudeSessions(self.window_changed, self.window_over, json.loads(store.meta("opened") or "{}"))
+        # The turns whose process is noted with their session, and when the processes of the others were looked at last.
+        self.shown, self.counted_at = {name: pid for name, (pid, _) in self.claude.running.items()}, float("-inf")
+        # The closed sessions that are just being opened; and where Claude Code has its settings, if the app may add its hook there.
+        self.opening, self.settings_path = {}, None
+        # When a script of Pickle's last asked, when those came that listen, and whether these leave no gap. If one did before this
+        # start, it asks again within minutes.
         self.pickle_checked = self.started_at if store.meta("pickle_checked") >= ago(days=1) else float("-inf")
-        self.pickle = PickleLink(self.home / "pickle.json", self.pickle_command, lambda: self.give_back(PICKLE))
+        self.pickle_listens, self.is_pickle_quick = collections.deque(maxlen=20), bool(store.meta("pickle_quick"))
+        self.pickle = PickleLink(self.home / "pickle.json", self.pickle_command, self.lost_by_pickle)
+        # The owner's phone, on which the same page shows.
+        self.phone = PhoneLink(self.home / "phone.json", self.tell_app)
+        self.pickle.other, self.phone.other = self.phone, self.pickle
         self.pickle.known = bool(store.meta("pickle_checked"))
         # A session that joined with an older version did not say which one it is, but its key has its name.
         for key in (self.home / "sessions").glob("*"):
@@ -309,7 +343,7 @@ class Hub:
                 store.set_session(name, CLAUDE, key.name)
         self.turns = collections.defaultdict(Turn)
         self.resume_calls()
-        store.comes = self.comes
+        store.comes, store.opens = self.comes, self.opens
         # A Muse that joined with an older version loses its key, and gets the names built in since.
         if muse := store.row(MUSE):
             store.renew_key(MUSE)
@@ -329,7 +363,7 @@ class Hub:
         for row in self.store.rows():
             turn = self.turns[row["name"]] = Turn(row["session"])
             if woken := saved.get(row["name"]):
-                turn.woken, turn.resumed = {"call": tuple(woken["call"]), "at": awake(woken["at"]), "tries": woken["tries"]}, True
+                turn.woken, turn.resumed = {"call": tuple(woken["call"]), "at": awake(woken["at"]), "tries": woken["tries"], "pid": woken.get("pid")}, True
                 # It came if it has read so far; when it was seen last says less, and has whole seconds only.
                 if row["seen"] and row["cursor"] >= woken["call"][0]:
                     turn.read_at = turn.at = max(turn.woken["at"], awake(datetime.fromisoformat(row["seen"]).timestamp()))
@@ -337,6 +371,9 @@ class Hub:
     def called(self, name, woken):
         """Notes the call that goes out to an agent, or None: that it was not called."""
         turn = self.turns[name]
+        if woken:
+            # The process that hears it, which may end before it reads.
+            woken["pid"] = self.store.pid(name) if self.store.kind(name) == CLAUDE else None
         turn.woken, turn.resumed, turn.done = woken, False, False
         now = time.time() - time.monotonic()
         self.store.set_meta("woken", json.dumps({n: t.woken | {"at": now + t.woken["at"]} for n, t in self.turns.items() if t.woken}))
@@ -348,11 +385,15 @@ class Hub:
             raise Refused("Unknown or missing agent key: another session has taken this name, or the owner removed it "
                           "from the list. Run: agent-chat join")
         self.store.mark_seen(name)
+        # It is there, whatever kept it from coming before.
+        self.turns[name].refused = self.turns[name].retry_at = 0
         session = self.store.row(name)["session"]
         if self.turns[name].session not in (None, session):
             # Another one goes on under this name; what the last one was called for does not count for it.
             self.turns[name] = Turn()
-        self.turns[name].session = session
+        if self.turns[name].session != session:
+            self.turns[name].session = session
+            self.keep_sessions_in_reach()
         return name
 
     async def wait(self, key, folder, beside=False):
@@ -364,6 +405,9 @@ class Hub:
             # Looked up each time: another session may have taken the name, or the owner removed it.
             agent = self.identify(key)
             turn = self.turns[agent]
+            if turn.was_opened:
+                # Its window is open now, so how it went without one says nothing any more.
+                turn.trouble, turn.was_opened = None, False
             if done is None and not beside:
                 turn.over_at = time.monotonic()
                 # Not if its answer was held back. This first look may overtake the answer sent along with it, so what was
@@ -372,7 +416,8 @@ class Hub:
                 if done:
                     self.tell_app()
             gone = not alive(self.store.pid(agent))
-            call = None if gone else self.due(agent, again=not done)
+            # Not while the app has it at work unseen: two programs in one conversation lose each other's turns.
+            call = None if gone or self.claude.is_running(agent) else self.due(agent, again=not done)
             # Copying takes a moment, and a call has none to lose.
             bring = [] if call else self.to_bring(folder)
             if call or bring or gone or time.monotonic() >= until:
@@ -412,31 +457,45 @@ class Hub:
         raise Refused("This device has only chat.read, chat.post and chat.history.")
 
     async def pickle_command(self, command, params):
-        """Runs what Pickle asks through the relay: read, which may wait for a message, post, and waiting, which only
-        tells whether it is called."""
+        """Runs what Pickle asks through the relay: waiting, where its scripts listen whether it is called, read and post."""
+        turn, wait = self.turns[PICKLE], params.get("wait") or "0"
+        wait = min(int(wait), PICKLE_WAIT) if wait.isdecimal() else 0
+        until = time.monotonic() + wait
         if command == "waiting":
-            self.pickle_checked = time.monotonic()
-            self.store.set_meta("pickle_checked", ago())
-            if not (call := self.due(PICKLE)):
-                return {"waiting": 0}
-            self.called(PICKLE, call)
-            return {"waiting": self.counts(PICKLE)["expecting_your_reply"]}
+            self.pickle_asks(listens=wait > 0)
+            # Of several that listen, one hears the call.
+            while not (call := self.due(PICKLE)) and time.monotonic() < until and not self.stopping:
+                await self.anything(min(LOOK, until - time.monotonic()))
+            if call:
+                self.called(PICKLE, call)
+            return {"waiting": self.counts(PICKLE)["expecting_your_reply"] if call else 0, "agents": self.colleagues(PICKLE)}
         if command == "read":
-            wait = params.get("wait") or "0"
-            until = time.monotonic() + (min(int(wait), PICKLE_WAIT) if wait.isdecimal() else 0)
+            # A Pickle that has just come gets all that is new, also what expects no answer, and the rules.
+            if has_come := not self.is_here(PICKLE):
+                turn.at, turn.knows_rules = time.monotonic(), False
+            turn.has_left, msgs = False, []
             # Looking again means that it is done with what it took on, as with a session.
             done = self.store.set_working(PICKLE, False)
             while True:
                 self.store.mark_seen(PICKLE)
-                self.turns[PICKLE].read_at = time.monotonic()
+                turn.read_at = time.monotonic()
                 if done:
                     self.tell_app()
-                if self.counts(PICKLE, again=not done)["expecting_your_reply"]:
-                    return {"messages": self.read(PICKLE)}
+                found = self.counts(PICKLE, again=not done)
+                if found["expecting_your_reply"] or has_come and found["new_messages"]:
+                    msgs = self.read(PICKLE)
+                    break
                 if time.monotonic() >= until or self.stopping:
-                    return {"messages": []}
-                done = False
+                    break
+                has_come = done = False
                 await self.anything(min(LOOK, until - time.monotonic()))
+            # Soon after its last answer there may be more to come; later, a call is better than Pickle waiting here.
+            stays = not msgs and wait > 0 and time.monotonic() - turn.at < (PICKLE_STAYS if self.is_pickle_quick else PICKLE_WAITS)
+            turn.has_left = not msgs and not stays
+            answer = {"messages": msgs, "stay": stays, "agents": self.colleagues(PICKLE)}
+            if msgs and not turn.knows_rules:
+                answer["rules"], turn.knows_rules = GUIDE, True
+            return answer
         if command == "post":
             try:
                 body = json.loads(params.get("body") or "")
@@ -444,8 +503,39 @@ class Hub:
                 body = None
             if not isinstance(body, dict) or not isinstance(body.get("text"), str):
                 raise Refused('Send JSON: {"text": "...", "reply_to": 12}.')
+            turn.has_left = False
             return self.answer(PICKLE, body["text"], body.get("reply_to"), body.get("working"))
         raise Refused("There is only waiting, read and post.")
+
+    def pickle_asks(self, listens):
+        """A script of Pickle's asks. From when those come that listen follows whether one always does."""
+        now = self.pickle_checked = time.monotonic()
+        self.store.set_meta("pickle_checked", ago())
+        if listens:
+            self.pickle_listens.append(now)
+        # Each of them comes every five minutes, so it takes as long until all have.
+        came = [at for at in self.pickle_listens if now - at < 320]
+        if came and now - came[0] < 240:
+            return
+        is_quick = bool(came) and all(b - a < PICKLE_GAP for a, b in itertools.pairwise([*came, now]))
+        if is_quick != self.is_pickle_quick:
+            self.is_pickle_quick = is_quick
+            self.store.set_meta("pickle_quick", "1" if is_quick else "")
+            self.tell_app()
+
+    def lost_by_pickle(self, body):
+        """What Pickle or its script was to get did not reach the relay: messages come at its next look, and a call goes out anew."""
+        if body.get("messages"):
+            self.give_back(PICKLE)
+            self.turns[PICKLE].knows_rules = False
+        else:
+            self.called(PICKLE, None)
+            self.stir()
+
+    def colleagues(self, agent):
+        """Whom an agent can ask: the names of the others that come when they are called, and what each is. Pickle cannot look
+        into the history, so it learns only here who is in the chat."""
+        return {a["name"]: a["kind"] or CLAUDE for a in self.agents() if a["name"] != agent and (a["state"] != "away" or a["opens"])}
 
     # What is for an agent
 
@@ -540,7 +630,7 @@ class Hub:
             # Its log tells, also of a turn that the owner began there. What is called meanwhile waits for the end of that.
             return self.codex.is_running(row)
         # Between two looks of Pickle some seconds pass. After that it has gone, also without a word.
-        return row["kind"] == PICKLE and (row["seen"] or "") >= ago(seconds=40) or is_working(row) and not (
+        return row["kind"] == PICKLE and not turn.has_left and (row["seen"] or "") >= ago(seconds=40) or is_working(row) and not (
             turn.rests_at and time.monotonic() - turn.rests_at > SOON)
 
     def is_muse_here(self):
@@ -577,14 +667,20 @@ class Hub:
             return {"call": call, "at": now, "tries": 1} if call else None
         # The same message, though it may have been new then and is read and left unanswered now.
         same = last["call"][0] == call[0]
-        # Its turn ended before it read the chat; or, sent just before the connection to Muse was made anew (the Mac slept,
+        # Its turn or its program ended before it read the chat; or, sent just before the connection to Muse was made anew (the Mac slept,
         # say), the call most likely got lost.
         is_over = not came and turn.over_at > last["at"]
-        lost = not came and last["tries"] == 1 and (is_over or name == MUSE and (
+        is_gone = bool(last.get("pid")) and (last["pid"] != self.store.pid(name) or not alive(last["pid"]))
+        lost = not came and last["tries"] == 1 and (is_over or is_gone or name == MUSE and (
             60 < now - last["at"] and 0 < self.link.connected_since() - last["at"] < 90))
-        if turn.trouble:
+        if turn.trouble in (NOT_ALONE, LOGGED_OUT) and same and last["tries"] >= MOST_CALLS:
+            return None
+        if turn.trouble and (same or turn.trouble == USED_UP):
             # Tried again until it can work.
             pause = SOON if last["tries"] == 1 else LATER
+        elif turn.trouble:
+            # Whoever writes again may have seen to it.
+            pause = 0
         elif same and last["tries"] >= MOST_CALLS:
             return None
         elif lost or came and last["call"] != call:
@@ -593,14 +689,18 @@ class Hub:
             # Whoever writes again calls again. The third call for the same message waits longer, and so does another one for
             # Codex while the first still stands in its queue.
             pause = LATER if not came and (same and last["tries"] > 1 or kind == CODEX and not is_over) else SOON
+            if kind == PICKLE and self.is_pickle_quick and not came and last["tries"] == 1:
+                # It reads within half a minute, so this one was lost.
+                pause = COMES_WITHIN
         if now - last["at"] < pause:
             return None
-        return {"call": call, "at": now, "tries": last["tries"] + 1 if same or not came else 1}
+        return {"call": call, "at": now, "tries": last["tries"] + 1 if same or not came and not turn.trouble else 1}
 
     async def call(self, name, ring):
         """Calls an agent if something waits for it. ring makes the call and returns whether it got through."""
         turn = self.turns[name]
-        if time.monotonic() < turn.retry_at or not (woken := self.due(name)):
+        # Whoever writes again may have seen to it, so only the same message waits.
+        if not (woken := self.due(name)) or time.monotonic() < turn.retry_at and woken["call"][0] == turn.vain:
             return
         # Noted first: pairing or connecting anew meanwhile clears it, and the call then goes out again.
         before, turn.woken, turn.done = turn.woken, woken, False
@@ -611,7 +711,9 @@ class Hub:
             return
         if turn.woken is woken:
             turn.woken = before
-        turn.retry_at = time.monotonic() + min(30 * 2 ** turn.refused, 600)
+        # To look once more whether a window has closed or a disk is there again costs next to nothing.
+        turn.retry_at = time.monotonic() + min(30 * 2 ** turn.refused, 60 if self.store.kind(name) == CLAUDE else 600)
+        turn.vain = woken["call"][0]
         turn.refused += 1
 
     async def call_all(self):
@@ -619,6 +721,12 @@ class Hub:
         if self.store.has_agent(MUSE) and self.link.is_connected():
             await self.call(MUSE, lambda: self.link.wake(lambda said: self.turn_over(MUSE, said)))
         sessions = [r for r in self.store.rows() if r["kind"] == CODEX and r["key_hash"]]
+        await self.look_at_windows()
+        for row in self.store.rows():
+            # One whose window turned out to be open waits until that is closed.
+            if row["name"] not in self.opening and self.is_closed(row) and not self.claude.is_open(row["session"]) and self.asked_by_name(row["name"]):
+                # Beside the others, as Claude Code may take its time.
+                self.opening[row["name"]] = asyncio.create_task(self.open_window(row))
         if moved := self.codex.look(sessions):
             for name in moved:
                 self.store.mark_seen(name)
@@ -628,12 +736,138 @@ class Hub:
             if codex.is_open(row) and not self.codex.is_paused(row):
                 await self.call(row["name"], functools.partial(self.codex.wake, row))
 
+    def keep_sessions_in_reach(self, settings=None):
+        """Has every Claude Code session of the chat listen again when it is opened. Once: who takes the hook out of the settings
+        does not want it. settings: where Claude Code keeps them, as the app says; without it, where it said."""
+        self.settings_path = settings or self.settings_path
+        if self.settings_path and self.settings_path.parent.is_dir() and not self.store.meta("start_hook"):
+            if add_start_hook(self.settings_path):
+                self.store.set_meta("start_hook", "1")
+            else:
+                logging.getLogger("agent_chat").warning("No hook added to %s: it is not as expected", self.settings_path)
+
+    def is_closed(self, row):
+        """Whether this is a Claude Code session whose window is closed, as far as the app knows. It can open that for a turn."""
+        if row["kind"] != CLAUDE or not row["key_hash"] or not row["session"] or self.claude.is_running(row["name"]):
+            return False
+        # Without a known process, one that was heard from just now is still there.
+        return not alive(row["pid"]) if row["pid"] else (row["seen"] or "") < ago(minutes=2)
+
+    def obstacle(self, row):
+        """Why the app cannot open a closed session, None if nothing speaks against it."""
+        if self.claude.is_open(row["session"]):
+            # A window has it after all, but nothing listens there.
+            return OUT_OF_REACH
+        if self.claude.folders.get(row["session"], "") is None:
+            return NO_FOLDER
+        return None if claude.command(row) else NOT_OPENED
+
+    def last_trouble(self, row):
+        """Why the last turn of a closed session failed, if that will not be better in the next one: what went wrong in its own
+        window says little."""
+        turn = self.turns[row["name"]]
+        return turn.trouble if turn.was_opened or turn.trouble == USED_UP else None
+
+    def opens(self, row, msg=None):
+        """Whether a closed session comes when somebody calls it by name, or is on its way. msg: whether it comes for this one."""
+        name, turn = row["name"], self.turns[row["name"]]
+        if not turn.came() and time.monotonic() - turn.woken["at"] > COMES_WITHIN or msg and not self.calls_closed(row, msg):
+            return False
+        return self.claude.is_running(name) or self.is_closed(row) and not (self.obstacle(row) or turn.refused >= 3 or self.last_trouble(row))
+
+    @staticmethod
+    def calls_closed(row, msg):
+        """Whether a message opens a closed session. Not what the owner says to everyone, where one answer is enough, nor what is
+        long over; and @all means those that were there today, as the page folds up the others."""
+        if is_for_anyone(msg) or msg["at"] < ago(days=OWNER_DAYS if msg["sender"] == "owner" else 1):
+            return False
+        return row["name"] in msg["names"] or "all" not in msg["names"] or (row["seen"] or "") >= ago(days=1)
+
+    async def look_at_windows(self):
+        """Finds out in the background which windows are open and which folders are there, now and then while some seem closed: the
+        app looks again before it opens one. And it ends the turn of a closed session that hangs: it did not even read the chat, or
+        it has written nothing down for an hour."""
+        self.claude.bury()
+        for name in [*self.claude.running]:
+            turn = self.turns[name]
+            called = time.monotonic() - turn.woken["at"] if turn.woken else 0
+            if called > SOON and not turn.came() or called > LATER and (self.last_sign(name) or "") < ago(seconds=LATER):
+                self.claude.stop(name)
+        if time.monotonic() - self.counted_at > 60:
+            self.counted_at = time.monotonic()
+            for row in self.store.rows():
+                # Not heard of for a while: the number of its process may be that of another program by now.
+                if row["kind"] == CLAUDE and row["pid"] and row["born"] and (row["seen"] or "") < ago(minutes=10) and alive(row["pid"]) and started(row["pid"]) not in (None, row["born"]):
+                    self.store.set_process(row["name"], None)
+        closed = [row for row in self.store.rows() if self.is_closed(row)]
+        sessions = [row["session"] for row in closed]
+        is_known = self.claude.folders.keys() >= {*sessions}
+        if closed and time.monotonic() - self.claude.looked_at > (WINDOWS if is_known else 60):
+            self.claude.looked_at = time.monotonic()
+
+            async def look():
+                self.claude.folders = dict(zip(sessions, await asyncio.to_thread(lambda: [*map(self.claude.folder, sessions)]), strict=True))
+                if program := claude.command(closed[0]):
+                    await self.claude.look(program)
+                self.tell_app()
+            self.looking = asyncio.create_task(look())
+
+    def asked_by_name(self, name):
+        """What a closed session is opened for."""
+        row = self.store.row(name)
+        return [m for m in self.left(name) + self.score(name)[1] if self.calls_closed(row, m)]
+
+    async def open_window(self, row):
+        try:
+            await self.call(row["name"], functools.partial(self.claude.wake, row))
+        except Exception:
+            logging.getLogger("agent_chat").exception("Opening a closed Claude Code failed")
+        finally:
+            del self.opening[row["name"]]
+
+    def window_changed(self):
+        """A turn has begun or ended for which the app opens a session. A hub that starts anew has to know."""
+        self.store.set_meta("opened", json.dumps(self.claude.running))
+        now = {name: pid for name, (pid, _) in self.claude.running.items()}
+        for name in now.keys() - self.shown.keys():
+            # Only once: its window may be opened while the turn runs, and is what counts then.
+            self.store.set_process(name, now[name])
+        self.shown = now
+        self.tell_app()
+
+    def window_over(self, name, error=None, **how):
+        """The turn is over for which the app had opened a session."""
+        if not self.store.has_agent(name):
+            # The owner has taken it off the list meanwhile.
+            return
+        turn = self.turns[name]
+        turn.was_opened, is_halted, turn.is_halted = True, turn.is_halted, False
+        if is_halted:
+            self.session_over(name, called=True, stopped=True)
+            # In its window the owner would see it go on with the rest later. Here they would not.
+            return self.store.drop(name, whoever=True)
+        self.session_over(name, called=True, error=error, **how)
+        if turn.trouble == FAILED:
+            turn.trouble = LOGGED_OUT if error == "login" else NOT_ALONE
+            self.tell_app()
+
+    def halt(self, name):
+        """The owner stops a session that works with its window closed: elsewhere they cannot."""
+        if not self.claude.is_running(name):
+            raise ValueError("It is not at work any more.")
+        turn = self.turns[name]
+        if not turn.came():
+            # What it was opened for counts as read, or that would open it again.
+            self.read(name)
+        turn.is_halted = True
+        self.claude.stop(name)
+
     def stays_away(self, name):
         """Whether an agent cannot be called, or was called and does not come. The owner and the others must know."""
-        turn = self.turns[name]
-        if turn.refused >= 3 or turn.trouble:
+        turn, row = self.turns[name], self.store.row(name)
+        if turn.refused >= 3 or turn.trouble or turn.refused and self.is_closed(row) and self.obstacle(row):
             return True
-        patience = PICKLE_CHECKS if name == PICKLE else COMES_WITHIN
+        patience = PICKLE_CHECKS if name == PICKLE and not self.is_pickle_quick else COMES_WITHIN
         if turn.came() or time.monotonic() - turn.woken["at"] < patience or self.is_here(name):
             return False
         # A session may be at work on something else, which its log shows.
@@ -645,8 +879,9 @@ class Hub:
         if row["kind"] == MUSE:
             can = self.is_muse_reachable()
         elif row["kind"] == PICKLE:
-            # Its script still asks, or it is here just now without one.
-            can = self.pickle.is_reachable() and time.monotonic() - self.pickle_checked < PICKLE_CHECKS or self.is_here(PICKLE)
+            # Its scripts still ask, or it is here just now without them.
+            asks_within = PICKLE_LISTENS if self.is_pickle_quick else PICKLE_CHECKS
+            can = self.pickle.is_reachable() and time.monotonic() - self.pickle_checked < asks_within or self.is_here(PICKLE)
         elif row["kind"] == CODEX:
             can = not self.codex.is_paused(row)
         else:
@@ -664,7 +899,12 @@ class Hub:
             return problem
         if kind == PICKLE and not row["seen"]:
             return NOT_YET
-        if state != "away" or not row["key_hash"] or not runs(row):
+        if state != "away" or not row["key_hash"] or self.claude.is_running(name):
+            return None
+        if self.is_closed(row):
+            turn = self.turns[name]
+            return self.obstacle(row) or self.last_trouble(row) or (None if self.opens(row) else NOT_OPENED if turn.refused else NOT_ALONE if turn.was_opened else None)
+        if not runs(row):
             return None
         if kind == CODEX and self.codex.is_paused(row):
             return PAUSED
@@ -755,6 +995,9 @@ class Hub:
         agents = {a["name"]: a for a in self.store.list_agents()}
         idle = {name for name, a in agents.items() if a["state"] != "away" and not self.is_busy(name)}
         self.give_to_one(agents, idle)
+        # A closed session that has read something is opened for it once more, as those that are there are called.
+        rows = {r["name"]: r for r in self.store.rows()}
+        idle |= {name for name, row in rows.items() if self.opens(row) and not self.claude.is_running(name)}
         silent = {name: self.left(name, twice=True) for name in self.store.overdue() if name in idle}
         for name in idle:
             turn = self.turns[name]
@@ -765,7 +1008,7 @@ class Hub:
             self.note(name, msgs, SILENT.format(title(name)), over=True)
             self.note(name, [m for m in self.store.unanswered(name) if m["cleared"] and not m["told"] and m["read_at"] <= ago(minutes=5)],
                       CLEARED.format(title(name)), over=True)
-        gone = self.store.deserted()
+        gone = [m for m in self.store.deserted() if not self.opens(rows[m["agent"]], m)]
         for name in sorted({m["agent"] for m in gone}):
             text = GONE if agents[name]["left"] else NOT_COMING
             self.note(name, [m for m in gone if m["agent"] == name], text.format(title(name)), over=True)
@@ -815,7 +1058,7 @@ class Hub:
         if by_app and self.link.is_paired():
             await asyncio.to_thread(load_gadget)
         # What passed while the app was closed counts as little as a sleep of the Mac.
-        looked, awake, noted = float(self.store.meta("alive_at") or time.time()), 0, 0
+        looked, awake, noted, told = float(self.store.meta("alive_at") or time.time()), 0, 0, 0
         ready_at = time.time() + SETTLING
         while not self.stopping:
             now = time.time()
@@ -824,6 +1067,8 @@ class Hub:
             looked, awake = now, time.monotonic()
             if slept > 30:
                 self.store.slept(slept)
+                for link in (self.pickle, self.phone):
+                    await link.connect_anew()
                 # Until the sessions have called again, they look gone.
                 ready_at = now + SETTLING
             if now - noted > 30:
@@ -837,6 +1082,10 @@ class Hub:
                 await self.call_all()
                 if now >= ready_at:
                     self.tell_who_waits()
+                if awake - told > 10:
+                    # That an agent has gone quiet only shows with time.
+                    self.tell_app()
+                    told = awake
             except Exception:
                 logging.getLogger("agent_chat").exception("Calling the agents failed")
                 await asyncio.sleep(5)
@@ -852,11 +1101,24 @@ class Hub:
         nicknames = {nick: meant | {"who": sorted(meant["who"])} for nick, meant in self.store.nicknames().items()}
         return {"agents": self.agents(), "questions": self.for_app(asked), "nicknames": nicknames}
 
+    def changed(self):
+        """The parts of the state that are not as the app was told last."""
+        told, self.told_app = self.told_app or {}, self.state()
+        return {part: now for part, now in self.told_app.items() if part not in told or now != told[part]}
+
     def tell_app(self):
         """Brings the app up to date with the agents, if anything changed."""
-        if self.queues and (state := self.state()) != self.told_app:
-            self.told_app = state
-            self.broadcast(state)
+        if self.queues and (changed := self.changed()):
+            self.broadcast(changed)
+
+    def news_after(self, id):
+        """What the owner is told of on their phone: the messages after this one that are for them and that they have not seen."""
+        after, asking = max(id, self.store.number("owner_seen")), self.store.open_questions()
+        msgs = [m for m in self.store.read_messages(PHONE_NEWS) if m["news"] and m["id"] > after]
+        found = self.store.pictures(msgs[0]["id"], msgs[-1]["id"]) if msgs else {}
+        return [pick(m, ("id", "sender")) | {
+            "kind": m["sender"] if m["sender"] in GUESTS else m.get("kind"), "text": m["text"][:1000], "asks": m["id"] in asking,
+            "small": next((p["small"] for p in found.get(m["id"], []) if p["small"]), None)} for m in msgs]
 
     def for_app(self, msgs):
         found = self.store.pictures(msgs[0]["id"], msgs[-1]["id"]) if msgs else {}
@@ -888,8 +1150,8 @@ class Hub:
         self.broadcast(None)
         self.stir()
 
-    def post(self, sender, text, reply_to=None, progress=False):
-        msg = self.store.add_message(sender, text, reply_to, progress)
+    def post(self, sender, text, reply_to=None, progress=False, sizes=None):
+        msg = self.store.add_message(sender, text, reply_to, progress, sizes)
         if sender not in ("owner", HUB):
             self.store.mark_seen(sender)
             turn = self.turns[sender]
@@ -897,17 +1159,22 @@ class Hub:
             if not progress:
                 turn.posted_at = turn.at
         if self.queues:
-            self.told_app = self.state()
-            self.broadcast({"message": self.for_app([msg])[0], **self.told_app})
+            self.broadcast({"message": self.for_app([msg])[0], **self.changed()})
         self.stir()
         return msg
 
-    def owner_says(self, text, reply_to=None, once=None):
-        """Posts what the owner wrote. once: a number of the page's own for it."""
-        if once and once in self.said:
-            return self.store.message(self.said[once])
+    def owner_says(self, text, reply_to=None, once=None, late=False):
+        """Posts what the owner wrote. once: a number of the page's own for it, so that it is there once however often it is sent,
+        also if this app has started anew meanwhile. late: it has waited for a connection and comes by itself. If it answers a
+        question that is settled by now, it is not posted, and None comes back."""
+        said = json.loads(self.store.meta("said") or "{}")
+        if once and (msg := self.store.message(said.get(once, 0))):
+            return msg
+        if late and reply_to and self.store.is_settled(reply_to):
+            return None
         msg = self.post("owner", text, reply_to)
-        self.said = dict([*self.said.items(), (once, msg["id"])][-20:])
+        if once:
+            self.store.set_meta("said", json.dumps(dict([*said.items(), (once, msg["id"])][-50:])))
         return msg
 
     def clear(self):
@@ -1013,11 +1280,17 @@ class Hub:
         else:
             self.dismiss(PICKLE)
 
-    async def connect_pickle(self, token):
-        await self.pickle.set_up(token)
-        self.pickle_checked = float("-inf")
-        self.store.set_meta("pickle_checked", "")
+    async def connect_pickle(self, token="", replace=False):
+        await self.pickle.set_up(token, replace)
+        self.pickle_checked, self.is_pickle_quick = float("-inf"), False
+        self.pickle_listens.clear()
+        for name in ("pickle_checked", "pickle_quick"):
+            self.store.set_meta(name, "")
         self.keep_pickle_in_chat()
+        # One of version 0.2 is in the chat already. It needs the new invitation, and what waits for it calls it anew.
+        self.store.set_never_seen(PICKLE)
+        self.turns[PICKLE] = Turn()
+        self.called(PICKLE, None)
         self.tell_app()
 
     async def disconnect_pickle(self):
@@ -1041,10 +1314,10 @@ class Hub:
 
     def pickle_state(self):
         """How far the connection is, for the app."""
-        came, set_up = bool((self.store.row(PICKLE) or {}).get("seen")), self.pickle.is_set_up()
         # A relay set up by hand does not say Pickle's key here.
-        return {"set_up": set_up, "connected": self.pickle.line is not None, "came": came,
-                "invites": set_up and "pickle_key" in self.pickle.relay()}
+        return {"ready": self.pickle.is_ready(), "set_up": self.pickle.is_set_up(), "connected": self.pickle.line is not None,
+                "came": bool((self.store.row(PICKLE) or {}).get("seen")), "invites": "pickle_key" in self.pickle.kept(), "old": self.pickle.old(),
+                "left_behind": self.pickle.kept().get("left_behind", "")}
 
     def last_sign(self, name):
         """When a session last did anything. Claude Code and Codex write down all that a session does, and add nothing while it
@@ -1078,13 +1351,22 @@ class Hub:
                 agent["state"] = self.store.state(row | {"working": None})
             agent["owes"], agent["waits_for"] = owed[agent["state"] == "working"].get(name, []), waits.get(name, [])
             if agent["state"] == "working" and agent["kind"] not in GUESTS:
-                agent["heard"], agent["asked"] = self.last_sign(name), self.asked_at(row)
+                # What it does all the time is no news each time.
+                sign = self.last_sign(name)
+                agent["heard"], agent["asked"] = "now" if sign and sign > ago(minutes=5) else sign, self.asked_at(row)
             if note := self.why_away(row, agent["state"]):
                 agent["note"] = note
+            agent["opens"] = agent["state"] == "away" and self.opens(row)
+            agent["unseen"], agent["closed"] = self.claude.is_running(name), self.is_closed(row)
             # The message that calls it now, if one waits for it.
             agent["waits"] = (self.call_for(name) or (None,))[0]
+            if agent["opens"]:
+                asked = self.asked_by_name(name)
+                agent["waits"] = asked[-1]["id"] if asked else None
             if name == MUSE:
                 agent["paired"] = self.link.is_paired()
+            if name == PICKLE:
+                agent["quick"] = self.is_pickle_quick
         return agents
 
     def read(self, agent):
@@ -1145,7 +1427,8 @@ class Hub:
     def history(self, limit):
         msgs = self.store.read_messages(min(max(limit, 1), 200))
         # On the page the owner need not write whom an answer is for, so the text alone would not say it.
-        return {"agents": [pick(a, ("name", "kind", "aliases", "state", "note")) for a in self.agents()],
+        # asleep: its window is closed, and the app opens it once somebody asks it by name.
+        return {"agents": [pick(a, ("name", "kind", "aliases", "state", "note")) | ({"state": "asleep"} if a["opens"] else {}) for a in self.agents()],
                 "messages": [for_agent(m) | ({"to": m["to"]} if m["to"] else {}) for m in cut(msgs, len(msgs))]}
 
     def meant(self, agent, text):
@@ -1169,9 +1452,9 @@ class Hub:
             return {"posted": False, "messages": [for_agent(first | {"expects_your_reply": False})], "note": ANSWERED.format(title(first["sender"]))}
         return None
 
-    def answer(self, agent, text, reply_to=None, working=False):
+    def answer(self, agent, text, reply_to=None, working=False, sizes=None):
         """Posts what an agent wrote and tells it what it should know: what came meanwhile, and who did not hear it. working:
-        it only says that it has started."""
+        it only says that it has started. sizes: those of its pictures, by path, since this app may not read everywhere."""
         text = text.strip() if isinstance(text, str) else ""
         if not text or len(text) > 20000:
             raise Refused("Text must be 1-20000 characters.")
@@ -1193,7 +1476,7 @@ class Hub:
             self.store.still_at_it(agent)
             return held
         turn.held = False
-        msg = self.post(agent, text, asked and asked["id"], progress)
+        msg = self.post(agent, text, asked and asked["id"], progress, sizes)
         if not progress:
             turn.got = [id for id in turn.got if asked and id != asked["id"]]
         if msg.get("polite") and msg["names"]:
@@ -1209,8 +1492,8 @@ class Hub:
         # Tells the sender at once when nobody hears it, instead of leaving it waiting.
         others = {a["name"]: a for a in self.agents() if a["name"] != agent}
         named = [a for a in others.values() if a["name"] in msg["names"] or "all" in msg["names"]]
-        away = [a for a in named if a["state"] == "away"]
-        if any(a["name"] == PICKLE and a["state"] == "listening" and not self.is_here(PICKLE) for a in named):
+        away = [a for a in named if a["state"] == "away" and not (a["opens"] and self.opens(self.store.row(a["name"]), msg))]
+        if any(a["name"] == PICKLE and a["state"] == "listening" and not self.is_here(PICKLE) for a in named) and not self.is_pickle_quick:
             notes.append("Pickle comes within about five minutes.")
         if wrong and not asked:
             notes.append(f"There is no message {str(wrong)[:20]} to answer.")

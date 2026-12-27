@@ -8,7 +8,7 @@ from test_session import PNG
 from agent_chat import pictures
 from agent_chat.api import PAGE_LIMIT
 from agent_chat.hub import Hub
-from agent_chat.store import Store, ends_with_question
+from agent_chat.store import NICKNAMES, Store, ends_with_question
 
 
 @pytest.fixture
@@ -32,6 +32,47 @@ def test_older_messages_and_search(store, web):
     assert len(web.get("/api/search", params={"text": "nov"}).json()["messages"]) == 100
     web.post("/api/clear", json={})
     assert web.get("/api/search", params={"text": "장면"}).json()["messages"] == [] and not web.get("/api/chat").json()["more"]
+
+
+def test_the_search_knows_what_the_owner_calls_each(store, web, monkeypatch):
+    monkeypatch.setattr("agent_chat.codex.is_open", lambda *_: True)
+    store.add_agent("web")
+    store.add_agent("tests", "codex")
+    for name in ("muse", "pickle"):
+        store.add_agent(name)
+        store.set_aliases(name, NICKNAMES[name])
+    store.set_aliases("web", ["누리집"])
+    for sender in ("owner", "web", "tests", "muse", "pickle", "Agent Chat"):
+        store.add_message(sender, "표지 이야기")
+
+    def by(text):
+        return [m["sender"] for m in web.get("/api/search", params={"text": text}).json()["messages"]]
+    assert by("표지") == ["owner", "web", "tests", "muse", "pickle", "Agent Chat"]
+    assert by("피클") == by("Pickle") == by("피클 표지") == ["pickle"] and by("뮤즈") == ["muse"]
+    assert by("클로드") == by("claude") == ["web"] and by("코덱스") == ["tests"] and by("누리") == ["web"]
+    # One letter is too little for a name that is only begun, and what is written there is found as ever.
+    assert by("피") == []
+    store.add_message("web", "@muse 피클에게 물어볼게")
+    assert by("피클") == ["pickle", "web"]
+
+
+def test_a_page_that_has_the_chat_gets_only_what_is_new(store, web):
+    store.add_agent("novel")
+    ids = [store.add_message("novel", f"장면 {i}")["id"] for i in range(5)]
+
+    def after(id):
+        said = web.get("/api/chat", params={"after": id}).json()
+        return said["joins"], [m["id"] for m in said["messages"]]
+    assert after(ids[2]) == (True, ids[3:]) and after(ids[-1]) == (True, [])
+    # One that comes from another chat, one that has nothing yet, and one that was away for too long get all there is.
+    assert after(99) == after(0) == (False, ids)
+    more = [store.add_message("novel", "more")["id"] for _ in range(PAGE_LIMIT)]
+    assert after(ids[-1]) == (True, more) and after(ids[-2]) == (False, more)
+    # Cleared meanwhile: what the page has is no longer there.
+    web.post("/api/clear", json={})
+    assert after(more[-1]) == (False, [])
+    new = store.add_message("novel", "anew")["id"]
+    assert after(more[-1]) == (False, [new]) and after(new) == (True, [])
 
 
 def test_what_the_owner_wrote_is_found_among_ever_so_much_talk(store, web):
@@ -99,6 +140,36 @@ def test_what_the_page_sends_again_is_posted_once(store, web):
     assert post("a1") == 1 and len(store.read_messages(9)) == 4
 
 
+def test_it_is_posted_once_also_if_the_app_starts_anew_meanwhile(store, start_hub):
+    # An update ends the app, and a phone sends again at once what it has no answer to.
+    def post(port):
+        return httpx2.post(f"http://127.0.0.1:{port}/api/chat", json={"text": "go on", "once": "a1"}).json()["id"]
+    assert post(start_hub()) == post(start_hub()) == 1
+    assert len(store.read_messages(9)) == 1
+
+
+def test_an_answer_that_comes_late_and_by_itself_is_not_posted_to_a_settled_question(store, web):
+    def post(text, id, **more):
+        return web.post("/api/chat", json={"text": text, "reply_to": id, **more})
+    store.add_agent("web")
+    ids = [store.add_message("web", text)["id"] for text in ("The red one?", "Then the blue one?", "Done. It is live.")]
+    # Written on a phone without a connection, while the owner answered on the Mac.
+    late = post("Red", ids[0], once="b1", late=True)
+    assert late.status_code == 409 and "settled" in late.json()["error"]
+    assert post("Blue", ids[1], once="b2", late=True).status_code == 409
+    # What is no answer to a question comes, however late, and so does what the owner sends once more.
+    assert post("Good", ids[2], once="b3", late=True).status_code == 200
+    assert post("Red", ids[0], once="b1").status_code == 200
+    # One that is still open takes its answer, also if it has arrived already and only the phone does not know.
+    open = store.add_message("web", "And the green one?")["id"]
+    first = post("Green", open, once="b4", late=True).json()["id"]
+    assert post("Green", open, once="b4", late=True).json()["id"] == first
+    # One that went with the chat is settled too, also the newest, whose row stays.
+    last = store.add_message("muse", "@owner One more?")["id"]
+    assert web.post("/api/clear", json={}).status_code == 200
+    assert post("Yes", last, once="b5", late=True).status_code == 409
+
+
 @pytest.mark.parametrize("text, asks", [
     ("을지로로 예약할까요?", True), ("세 곳이 있어요.\n\n어디로 할까요? 답 주시면 바로 예약할게요.", True),
     ("왜 실패했을까요?\n\n포트가 이미 쓰이고 있었어요. 고쳤어요.", False), ("다 됐어요.", False),
@@ -130,6 +201,11 @@ def test_a_question_to_the_owner_is_open_until_it_is_answered(store, web):
     assert len(open_ones()) == 1
     web.post("/api/question/drop", json={"id": first + 2})
     assert open_ones() == []
+    # The owner thinks better of it.
+    web.post("/api/question/drop", json={"id": first + 2, "undo": True})
+    assert open_ones() == ["I took A. And the color, blue?"]
+    web.post("/api/question/drop", json={"id": first + 2, "undo": False})
+    assert open_ones() == []
     # An id that is none, or a line of the owner's own, is no message to answer.
     for wrong in (99, sent["id"], "1", True):
         assert web.post("/api/chat", json={"text": "hello", "reply_to": wrong}).json()["reply_to"] is None
@@ -145,7 +221,8 @@ def test_the_hub_copies_the_pictures_that_anybody_may_read(store, start_hub, tmp
         keeping, events = asyncio.create_task(hub.keep_pictures()), asyncio.Queue()
         hub.queues.add(events)
         msg = hub.post("web", f"the cat: {tmp_path}/cat.png, the dog: {tmp_path}/dog.png, far away: /Volumes/E/x.png")
-        assert [p["copy"] for p in (await events.get())["message"]["pictures"]] == [None, None, None]
+        # How large it is shows at once, so that its room is there before the copy.
+        assert [(p["copy"], p["width"], p["height"]) for p in (await events.get())["message"]["pictures"]] == [(None, 30, 20), (None, None, None), (None, None, None)]
         cat = (await asyncio.wait_for(events.get(), 5))["pictures"]["pictures"][0]
         assert (cat["width"], cat["height"]) == (30, 20) and (tmp_path / "pictures" / cat["copy"]).read_bytes() == PNG
         # Gone from its place, or replaced by the next version, the picture in this message stays.
@@ -189,7 +266,7 @@ def test_the_app_hears_only_of_changes(store, tmp_path):
     hub.post("owner", "@web hello?")
     hub.take_new("web")
     assert [sorted(events.get_nowait()) for _ in range(events.qsize())] == [
-        ["agents", "nicknames", "questions"], ["agents", "message", "nicknames", "questions"], ["agents", "nicknames", "questions"]]
+        ["agents", "nicknames", "questions"], ["agents", "message"], ["agents"]]
 
 
 def test_tidy_keeps_the_latest_copies(tmp_path):

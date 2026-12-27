@@ -4,9 +4,11 @@ export const KO = navigator.language.toLowerCase().startsWith("ko");
 export const t = (en, ko) => (KO ? ko : en);
 export const many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`; // in English; Korean has one form
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
-// The Mac app around this page; in a browser there is none.
-const app = window.webkit?.messageHandlers?.chat;
+// The app around this page, on the Mac or on the owner's phone; in a browser there is none.
+const phone = window.agentPhone;
+const app = window.webkit?.messageHandlers?.chat || phone && { postMessage: (message) => phone.tell(JSON.stringify(message)) };
 export const inApp = Boolean(app);
+export const onPhone = Boolean(phone);
 export const tell = (message) => app?.postMessage(message);
 
 export function el(tag, cls, ...kids) {
@@ -16,10 +18,12 @@ export function el(tag, cls, ...kids) {
   return node;
 }
 
+// Without its key, which a phone does not have.
+export const named = (label) => (onPhone ? label.replace(/ \([^()]*(⌘|Esc|Enter|←|→)[^()]*\)$/, "") : label);
 export function press(cls, label, act, ...kids) {
   const node = el("button", cls, ...kids);
   node.type = "button";
-  if (label) node.title = node.ariaLabel = label;
+  if (label) node.title = node.ariaLabel = named(label);
   if (act) node.onclick = act;
   return node;
 }
@@ -42,6 +46,8 @@ const ICONS = {
   copy: '<rect width="13.5" height="13.5" x="8.25" y="8.25" rx="3"/><path d="M3.9 15.6a2.2 2.2 0 0 1-1.65-2.1V5.25a3 3 0 0 1 3-3h8.25a2.2 2.2 0 0 1 2.1 1.65"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  bot: '<path d="M12 8V4.5H8.5"/><rect width="16.5" height="12" x="3.75" y="8" rx="3"/><path d="M1.5 14h2.25"/><path d="M20.25 14h2.25"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.8-2.8 2.8"/><path d="M12 16.8h.01"/>',
   side: '<rect width="19.5" height="16.5" x="2.25" y="3.75" rx="3.5"/><path d="M8.25 3.75v16.5"/>',
   find: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
@@ -82,11 +88,14 @@ export const timeOf = (at) => CLOCK.format(new Date(at));
 // From the one to the other: "오후 2:10~3:05".
 export const timesOf = (from, to) => (timeOf(from) === timeOf(to) ? timeOf(to) : CLOCK.formatRange(new Date(from), new Date(to)));
 export const dayKey = (at) => new Date(at).toDateString();
-export function dayOf(at) {
+// Making such a format takes longer than using it, and the bar asks for the day while the chat scrolls.
+const DAY = { month: "long", day: "numeric" }, WHOLE_DAY = { ...DAY, weekday: "long" }, WITH_YEAR = { ...WHOLE_DAY, year: "numeric" }, formats = new Map();
+const written = (day, how) => (formats.get(how) || formats.set(how, new Intl.DateTimeFormat([], how)).get(how)).format(day);
+export function dayOf(at, isShort) {
   const day = new Date(at), today = new Date();
   if (dayKey(day) === dayKey(today)) return t("Today", "오늘");
   if (dayKey(day) === dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return t("Yesterday", "어제");
-  return day.toLocaleDateString([], { year: day.getFullYear() === today.getFullYear() ? undefined : "numeric", month: "long", day: "numeric", weekday: "long" });
+  return written(day, isShort ? DAY : day.getFullYear() === today.getFullYear() ? WHOLE_DAY : WITH_YEAR);
 }
 // How long since then: "2분", in English "2 min".
 export function span(at) {
@@ -94,7 +103,7 @@ export function span(at) {
   return minutes < 1 ? t("now", "방금") : minutes < 60 ? t(`${minutes} min`, `${minutes}분`) : minutes < 1440 ? t(`${Math.floor(minutes / 60)} h`, `${Math.floor(minutes / 60)}시간`)
     : t(`${Math.floor(minutes / 1440)} d`, `${Math.floor(minutes / 1440)}일`);
 }
-const isNow = (at) => Date.now() - ms(at) < 60000;
+export const isNow = (at) => Date.now() - ms(at) < 60000;
 export const ago = (at) => (isNow(at) ? t("just now", "방금") : t(`${span(at)} ago`, `${span(at)} 전`));
 export const lasting = (at) => t(`for ${span(at)}`, `${span(at)}째`);
 export const atWork = (at) => (isNow(at) ? t("at work", "작업 중") : t(`at work ${lasting(at)}`, `${lasting(at)} 작업 중`));
@@ -104,7 +113,7 @@ const LINES = {
   "{} read this twice and did not answer. Ask again if you still need it.": "{}: 두 번 읽고도 답이 없어요. 아직 필요하면 다시 말해 주세요.",
   "{} left the chat without answering.": "{}: 답하지 않고 나갔어요.",
   "{} cannot come right now. It gets this when it is back.": "{}: 지금은 못 와요. 돌아오면 이 글을 받아요.",
-  "{} was stopped in its window before it answered this.": "{}: 답하기 전에 그 창에서 멈췄어요.",
+  "{} was stopped before it answered this.": "{}: 답하기 전에 멈췄어요.",
   "The chat was cleared before {} answered this. Ask again if you still need it.": "{}의 답이 오기 전에 대화를 지웠어요. 아직 필요하면 다시 부탁하세요.",
   "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them.": "둘이 서로 너무 많이 되물어서 여기서 멈췄어요. 이어서 하게 하려면 한쪽에 글을 쓰세요.",
   "Muse is not connected. Connect it in Settings": "Muse가 연결돼 있지 않아요. 설정에서 연결하세요",
@@ -115,6 +124,8 @@ const LINES = {
   "Stopped in its window. Write anything there, and it goes on": "그 창에서 멈췄어요. 거기에 아무 말이나 쓰면 이어서 해요",
   "It has reached its usage limit. It goes on after the reset": "사용 한도를 다 썼어요. 한도가 풀리면 이어서 해요",
   "Its last turn failed. Look at its window": "오류가 나서 멈췄어요. 그 창을 확인해 주세요",
+  "It could not work with its window closed. Open the window and look there": "창이 닫힌 채로는 일하지 못했어요. 창을 열어 확인해 주세요",
+  "Its window is open, but the app cannot reach it. Write “join the chat” there": "창은 열려 있는데 연결이 끊겼어요. 그 창에 “채팅 들어가”라고 써 주세요",
   "Pairing needs the Agent Chat app.": "Agent Chat 앱에서 연결하세요.",
   "Pickle has not come yet. Send it the invitation in Settings": "Pickle이 아직 안 왔어요. 설정에 있는 초대장을 보내 주세요",
   "Not here. Say “join the chat” in the Pickle app": "지금 없어요. Pickle 앱에서 “채팅 들어가”라고 해 주세요",
@@ -127,16 +138,47 @@ const LINES = {
   "This token is for several Cloudflare accounts. Make a new one and choose a single account under Account Resources.": "여러 Cloudflare 계정용 토큰이에요. Account Resources에서 계정을 하나만 골라 새로 만드세요.",
   "Cloudflare cannot be reached. Check the internet and try again.": "Cloudflare에 연결되지 않아요. 인터넷을 확인하고 다시 시도하세요.",
   "Cloudflare could not make the connection. Try again later.": "Cloudflare가 연결을 만들지 못했어요. 잠시 뒤 다시 시도하세요.",
+  "The connection in Cloudflare is gone. Make a new token to connect again.": "Cloudflare에 있던 연결이 지워졌어요. 토큰을 새로 만들어 다시 연결하세요.",
+  "This Cloudflare account has a connection of Agent Chat already.": "이 Cloudflare 계정에는 Agent Chat 연결이 이미 있어요.",
   "The disk with this picture is not connected.": "이 그림이 있는 디스크가 연결돼 있지 않아요.",
   "This picture is no longer there.": "그림 파일이 없어졌어요.",
+  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": "Claude Code에 로그인이 안 돼 있어요. 창을 열거나, 터미널에서 claude를 실행해 로그인하세요",
+  "Its window is closed, and its folder or its conversation is gone. So it cannot be opened": "창이 닫혀 있고, 일하던 폴더나 대화가 없어져서 열지 못해요",
+  "Its window is closed, and the app cannot open it. Open it yourself": "창이 닫혀 있는데 앱이 열지 못해요. 직접 열어 주세요",
+  "It is not at work any more.": "이미 일이 끝났어요.",
+  "This question is settled by now.": "그사이 끝난 질문이에요.",
   // As earlier versions wrote them into the chat.
+  "{} was stopped in its window before it answered this.": "{}: 답하기 전에 그 창에서 멈췄어요.",
   "{} is not in the chat right now. It gets this once somebody says “join the chat” in its Claude Code.": "{}: 지금 채팅에 없어요. 그 Claude Code에서 “채팅 들어가”라고 하면 돌아와서 이 글을 받아요.",
   "{} read this twice and did not answer.": "{}: 글을 두 번 읽고도 답하지 않았어요.",
+  "No connection to Cloudflare. Check the internet": "Cloudflare에 연결되지 않아요. 인터넷을 확인하세요",
+  "The connection for your phone is gone. Disconnect it and connect it again": "핸드폰 연결이 없어졌어요. 끊고 다시 연결하세요",
+  "Cloudflare has a problem, so your phone cannot reach this Mac. The app keeps trying": "Cloudflare에 문제가 있어 핸드폰이 이 Mac에 닿지 않아요. 앱이 계속 시도해요",
+  "Your phone is already being connected.": "핸드폰을 이미 연결하고 있어요.",
+  "Do this on your Mac.": "이건 Mac에서 해 주세요.",
   "Muse cannot come right now. Call it again later.": "Muse가 지금은 올 수 없어요.",
 };
+// Whoever reads them on the phone has to go to the Mac for some, and has to know that.
+const FROM_AFAR = onPhone ? {
+  "Muse is not connected. Connect it in Settings": t("Muse is not connected. Connect it on your Mac", "Muse가 연결돼 있지 않아요. Mac에서 연결하세요"),
+  "No connection to Muse. Check the internet, then open the Muse app": t("No connection to Muse. Open the Muse app", "Muse에 연결되지 않아요. Muse 앱을 열어 보세요"),
+  "Did not come. Look at its window": t("Did not come. Look at its window on your Mac", "불러도 안 와요. Mac에서 그 창을 확인해 주세요"),
+  "Stopped in its window. Write anything there, and it goes on": t("Stopped on your Mac. Write anything in its window there, and it goes on", "Mac에서 멈췄어요. Mac의 그 창에 아무 말이나 쓰면 이어서 해요"),
+  "Its last turn failed. Look at its window": t("Its last turn failed. Look at its window on your Mac", "오류가 나서 멈췄어요. Mac에서 그 창을 확인해 주세요"),
+  "It could not work with its window closed. Open the window and look there": t("It could not work with its window closed. Open the window on your Mac and look there", "창이 닫힌 채로는 일하지 못했어요. Mac에서 창을 열어 확인해 주세요"),
+  "Its window is open, but the app cannot reach it. Write “join the chat” there": t("Its window is open, but the app cannot reach it. Write “join the chat” there on your Mac", "창은 열려 있는데 연결이 끊겼어요. Mac의 그 창에 “채팅 들어가”라고 써 주세요"),
+  "Pickle has not come yet. Send it the invitation in Settings": t("Pickle has not come yet. Send it the invitation from your Mac", "Pickle이 아직 안 왔어요. Mac의 설정에 있는 초대장을 보내 주세요"),
+  "The connection to Pickle is gone. Disconnect Pickle in Settings and connect it again": t("The connection to Pickle is gone. Connect it again on your Mac", "Pickle과의 연결이 지워졌어요. Mac에서 연결을 끊고 다시 연결하세요"),
+  "The disk with this picture is not connected.": t("The disk with this picture is not connected to your Mac.", "이 그림이 있는 디스크가 Mac에 연결돼 있지 않아요."),
+  "This picture is no longer there.": t("This picture is no longer on your Mac.", "그림 파일이 Mac에서 없어졌어요."),
+  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": t("Claude Code is not logged in. Open its window on your Mac, or run “claude” in Terminal there and log in", "Claude Code에 로그인이 안 돼 있어요. Mac에서 창을 열거나, 터미널에서 claude를 실행해 로그인하세요"),
+  "Its window is closed, and the app cannot open it. Open it yourself": t("Its window is closed, and the app cannot open it. Open it on your Mac", "창이 닫혀 있는데 앱이 열지 못해요. Mac에서 열어 주세요"),
+} : {};
+export const LOOK_THERE = onPhone ? t("Look at its window on your Mac", "Mac에서 그 창을 확인해 주세요") : t("Look at its window", "그 창을 확인해 주세요");
 const SPOKEN = Object.entries(LINES).filter(([line]) => line.includes("{}")).map(([line, korean]) =>
   [new RegExp("^" + line.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("{}", "(\\S+)") + "$"), korean]);
 export function noteText(line) {
+  if (Object.hasOwn(FROM_AFAR, line)) return FROM_AFAR[line];
   if (!KO) return line;
   if (Object.hasOwn(LINES, line)) return LINES[line];
   for (const [form, korean] of SPOKEN) {
@@ -147,12 +189,44 @@ export function noteText(line) {
 }
 
 /* The hub */
-const SILENT = t("The app does not answer. Try again.", "앱이 응답하지 않아요. 다시 시도하세요.");
+const SILENT = onPhone ? t("Your Mac does not answer. Try again.", "Mac이 응답하지 않아요. 다시 시도하세요.") : t("The app does not answer. Try again.", "앱이 응답하지 않아요. 다시 시도하세요.");
+// On the phone its app carries what this page asks to the Mac, as a request that a WebView makes hides its body from the app.
+const asked = new Map();
+let count = 0;
+function carry(path, body, ms) {
+  const id = ++count;
+  return new Promise((done, fail) => {
+    const timer = setTimeout(() => (asked.delete(id), fail(new Error("timeout"))), ms);
+    asked.set(id, (status, text) => {
+      clearTimeout(timer);
+      asked.delete(id);
+      if (status) done({ ok: status < 400, status, json: async () => JSON.parse(text) }); else fail(new Error("no line"));
+    });
+    phone.ask(id, path, body ? JSON.stringify(body) : "");
+  });
+}
+export const answered = (id, status, text) => asked.get(id)?.(status, text);
+// What the page remembers by itself, such as what is half written. On the phone the app writes it down: the browser there does so up to
+// minutes later, and what was sent meanwhile would stand in the box again once the app has changed its version.
+const noted = JSON.parse(phone?.memory() || "{}");
+export const memory = !phone ? localStorage : {
+  getItem: (key) => noted[key] ?? null,
+  setItem(key, value) {
+    noted[key] = String(value);
+    phone.remember(JSON.stringify(noted));
+  },
+};
+// What the app keeps of the chat while it is closed; "" is nothing.
+export const keptChat = () => phone?.kept() || "";
+export const keepChat = (text) => phone.keep(text);
+// What comes from the hub by itself, in the form of an EventSource.
+export const phoneEvents = { readyState: 0 };
+
 // Answers with what the hub says. An error of the hub has its own words; without any the app did not answer (silent).
 export async function ask(path, body, seconds = 15) {
   let res, said;
   try {
-    res = await fetch(path, { signal: AbortSignal.timeout(seconds * 1000), ...(body && {
+    res = onPhone ? await carry(path, body, seconds * 1000) : await fetch(path, { signal: AbortSignal.timeout(seconds * 1000), ...(body && {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
     said = await res.json();
   } catch {

@@ -63,7 +63,7 @@ Then look at the result:
         "description": """\
 Read the latest messages of Agent Chat, also those that are not for you, and who is in it.
 
-The state of each AI: listening (answers now), working (answers when it is done), away (gets your message when it is back).""",
+The state of each AI: listening (answers now), asleep (comes when you ask it by name), working (answers when it is done), away (gets your message when it is back).""",
         "required": {},
         "optional": {"limit": {"type": "integer", "description": "How many messages, 1-200. Default 50."}}},
 }

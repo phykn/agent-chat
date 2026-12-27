@@ -15,11 +15,12 @@
 <link rel="modulepreload" href="page/box.js">
 <link rel="modulepreload" href="page/search.js">
 <link rel="modulepreload" href="page/sheets.js">
+<link rel="modulepreload" href="page/phone.js">
 <script type="module" src="page/main.js"></script>
 </head>
 <body>
 <div id="app">
-  <div class="side"><aside>
+  <div class="side" id="names"><aside>
     <ul id="agents"></ul>
     <p id="nobody" hidden></p>
     <button class="row" id="help" type="button"></button>
@@ -44,6 +45,7 @@
       </div>
       <div class="scroll over" id="wall" tabindex="-1" hidden><div id="wall-in"></div></div>
       <div class="scroll over" id="hits" tabindex="-1" hidden><div class="col" id="hits-in"></div></div>
+      <div class="scroll over" id="more" tabindex="-1" hidden><div class="col" id="more-in"></div></div>
       <div id="dock"><div class="col">
         <ul id="suggest" class="float" role="listbox" hidden></ul>
         <button id="jump" class="float" type="button" hidden></button>
@@ -62,6 +64,7 @@
       </div></div>
     </div>
   </main>
+  <nav id="tabs" hidden></nav>
 </div>
 <button class="round" id="fold" type="button"></button>
 <div id="viewer" role="dialog" aria-modal="true" tabindex="-1" hidden></div>

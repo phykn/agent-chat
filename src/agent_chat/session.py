@@ -9,7 +9,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from .process import alive, boot_id, host
+from .process import CALLED, alive, boot_id, host
 
 # How many seconds the hub gets to answer. It holds the call of a waiting session for less than that.
 PATIENCE = 45
@@ -45,7 +45,11 @@ def when(msg):
 
 
 def how_to_call(program):
-    """What the app has to know to call a Codex session: its program, and Codex's folder if that is not the usual one."""
+    """What the app has to know to call or open a session: its program, and Codex's folder if that is not the usual one."""
+    if program and not os.path.isabs(program):
+        # One that runs in node shows no more than its name, and the app does not know all places where the session looks.
+        import shutil
+        program = shutil.which(program) or program
     return json.dumps({"path": program, "home": os.environ.get("CODEX_HOME")})
 
 
@@ -165,10 +169,10 @@ class Session:
         self.hooks_path.touch()
 
     def is_deaf(self):
-        """Whether nothing listens for the app here. A Codex needs nothing; in a Claude Code the hook that comes after this
-        command does it."""
+        """Whether nothing listens for the app here. A Codex and a turn that the app began need nothing;
+        in a Claude Code the hook that comes after this command does it."""
         has_hooks = self.hooks_path.exists() and time.time() - self.hooks_path.stat().st_mtime < HOOKS_RUN
-        return self.kind == "claude" and not has_hooks and not is_waiting(self.key_path)
+        return self.kind == "claude" and not os.environ.get(CALLED) and not has_hooks and not is_waiting(self.key_path)
 
     def take_over(self):
         """After /clear the same Claude Code goes on under a new session id. The app still calls it, so it takes over what it
@@ -281,16 +285,17 @@ class Session:
         # The hub says the same, but one of many megabytes would not even get there.
         if len(text.strip()) > 20000:
             raise ValueError("Text must be 1-20000 characters.")
-        result = self.call("send", text=text, reply_to=reply_to, working=working)
+        from . import pictures
+        # Those where macOS would ask the owner whether this may look are left alone.
+        shown = pictures.find(text)
+        near = [path for path in shown if pictures.place(path) in ("", pictures.place(self.folder))]
+        sizes = {path: size for path in near if (size := pictures.size(path))}
+        result = self.call("send", text=text, reply_to=reply_to, working=working, sizes=sizes)
         if "messages" in result:
             self.show(result)
             raise ValueError(result["note"])
         print(f"Sent as message {result['id']}.")
-        from . import pictures
-        shown = pictures.find(text)
-        # Not where macOS would ask the owner whether this may look.
-        lost = [path for path in shown if pictures.place(path) in ("", pictures.place(self.folder)) and not os.path.exists(os.path.expanduser(path))]
-        if lost:
+        if lost := [path for path in near if not os.path.exists(os.path.expanduser(path))]:
             print(f"There is no picture at {', '.join(lost)}, so the owner sees none. Check the path and send it again.")
         elif shown:
             print("The owner sees the picture." if len(shown) == 1 else f"The owner sees the {len(shown)} pictures.")
@@ -325,6 +330,8 @@ class Session:
                                 if self.read_inbox()["messages"]:
                                     break
                     except ValueError:
+                        # Whoever leaves is out of the chat a moment before the key is gone.
+                        time.sleep(0.5)
                         if self.key_path.exists() and self.key() == key and not self.is_followed(pid):
                             raise
                         print("This no longer listens: the session has left the chat, or joined it anew.")
@@ -335,12 +342,19 @@ class Session:
             raise ValueError("This session is also open in another window, which gets its messages. Close it there, then run this again.")
         print("Another one already listens for this session. That one is enough.")
 
-    def listen_beside(self):
-        """The same for a hook, which waits beside the work of the session. Returns whether the app calls."""
+    def listen_beside(self, is_start=False):
+        """The same for a hook, which waits beside the work of the session. Returns whether the app calls. is_start: the
+        session has just been opened, so the one that still listens may be that of the process before, which ends within seconds."""
         pid = host()[1]
         try:
             key = self.key()
             with open(self.key_path) as lock:
+                for _ in range(40 if is_start else 0):
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        time.sleep(0.25)
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 self.pid_path.write_text(str(pid or 0))
                 return self.listen(key, pid, beside=True)

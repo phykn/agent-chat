@@ -1,8 +1,36 @@
+import os
+import struct
+
 import pytest
 from test_session import PNG
 
 from agent_chat import pictures
 from agent_chat.store import ago, wants
+
+
+def test_how_large_a_picture_is_by_its_first_bytes(tmp_path):
+    def size(data, name="a picture"):
+        (tmp_path / name).write_bytes(data)
+        return pictures.size(str(tmp_path / name))
+
+    def jpeg(turned, order="<"):
+        facts = (b"II*\0" if order == "<" else b"MM\0*") + struct.pack(order + "IHHHIHHI", 8, 1, 0x0112, 3, 1, turned, 0, 0)
+        exif = b"Exif\0\0" + facts
+        return (b"\xff\xd8\xff\xe0\0\x10" + b"JFIF" + bytes(10) + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif
+                + b"\xff\xc4\0\x03\0" + b"\xff\xc2\0\x11\x08" + struct.pack(">HH", 200, 300) + bytes(9))
+
+    def webp(kind, rest):
+        return b"RIFF" + bytes(4) + b"WEBP" + kind + bytes(4) + rest
+    assert size(PNG) == (30, 20) and size(b"GIF89a" + struct.pack("<HH", 300, 200)) == (300, 200)
+    # A photo that was taken upright lies on its side in the file.
+    assert [size(jpeg(turned, order)) for turned in (1, 3, 6, 8) for order in "<>"] == [(300, 200)] * 4 + [(200, 300)] * 4
+    assert size(webp(b"VP8 ", b"\0\0\0\x9d\x01\x2a" + struct.pack("<HH", 300, 200))) == (300, 200)
+    assert size(webp(b"VP8L", b"\x2f" + (299 | 199 << 14).to_bytes(4, "little") + bytes(8))) == (300, 200)
+    assert size(webp(b"VP8X", bytes(4) + (299).to_bytes(3, "little") + (199).to_bytes(3, "little"))) == (300, 200)
+    # Whatever else it is, it only has no size.
+    assert [size(data) for data in (b"", b"hello", PNG[:20], jpeg(6)[:60], b"\xff\xd8" + bytes(50), b"GIF89a" + bytes(4))] == [None] * 6
+    os.mkfifo(tmp_path / "pipe")
+    assert pictures.size(str(tmp_path / "pipe")) is None and pictures.size(str(tmp_path / "none")) is None and pictures.size(str(tmp_path)) is None
 
 
 def waits_for(msg, agent):

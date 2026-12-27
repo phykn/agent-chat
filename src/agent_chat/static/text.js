@@ -292,6 +292,18 @@ export function question(text) {
   return [text.slice(0, from).trim(), asked, text.slice(end).trim()];
 }
 
+// What there is to choose from, if it asks for a choice and a short list stands right after it; or right before it, if it asks which.
+export function picks(text) {
+  const [before, asked, after] = question(text), first = (lines) => {
+    const end = lines.findIndex((line) => line.trim() && !ITEM.test(line));
+    return lines.slice(0, end < 0 ? lines.length : end).filter((line) => line.trim());
+  };
+  if (!asked || asked.includes("\n") || isYesNo(asked)) return [];
+  let list = first(after.split("\n"));
+  if (!list.length && /어느|어떤|중에|골라|\bwhich\b/i.test(asked)) list = first(before.split("\n").reverse()).reverse();
+  const all = list.map((line) => plain({ text: line.match(ITEM)[3], to: ["-"] }));
+  return all.length > 1 && all.length < 6 && all.every((pick) => pick && wide(pick) <= 36) ? all : [];
+}
 // Whether "yes" answers it: it asks for a go-ahead, and for no choice.
 export const isYesNo = (asked) => !asked.includes("\n") && (/(까요|될까|할까|괜찮아요|괜찮을까요|되나요|돼요)\s*[?？]$/.test(asked) || /^(shall|should|may|can|could|do you want|is it ok|ok)\b/i.test(asked))
   && !/아니면|또는|혹은|어느|어떤|어떻게|무엇|무슨|뭐|뭘|언제|어디|누구|누가|몇|얼마|왜|까요.*까요|\b(or|which|what|when|where|who|how|why)\b/i.test(asked);

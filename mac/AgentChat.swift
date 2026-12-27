@@ -156,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var cookies: WKHTTPCookieStore? { webView?.configuration.websiteDataStore.httpCookieStore }
     var titleStrip: TitleStrip?
     let paper = Paper()
+    lazy var updates = Updates(app: self)
     /// The page has something over the whole window, also over its top row.
     var sheetOpen = false { didSet { titleStrip?.isHidden = sheetOpen || fullScreen } }
     // Full screen has no window buttons, so it needs no bar for them and nothing to drag.
@@ -177,12 +178,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             addMenus()
             addAnswerField()
             makeWindow()
-            // At login the app starts quietly in the menu bar; the chat keeps running for notifications.
-            if !atLogin { openChat() }
+            // At login the app starts quietly in the menu bar; the chat keeps running for notifications. After an update its
+            // window is as it was before.
+            switch CommandLine.arguments.last {
+            case "closed": break
+            case "behind": window?.orderBack(nil)
+            case "small": window?.miniaturize(nil)
+            default: if !atLogin { openChat() }
+            }
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(macWoke),
                                                               name: NSWorkspace.didWakeNotification, object: nil)
             Task { await watchHub() }
             if await installTool() { startServer() }
+            await updates.watch()
         }
     }
 
@@ -253,8 +261,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return true
     }
 
-    /// Runs the bundled uv. Gives what went wrong, in words for the owner, or nil.
-    func runSetup(_ resources: URL, first: Bool) async -> String? {
+    /// Runs the bundled uv. Gives what went wrong, in words for the owner, or nil. trial: a folder where a version that is not
+    /// used yet is set up.
+    func runSetup(_ resources: URL, first: Bool, in trial: URL? = nil) async -> String? {
         let files = FileManager.default
         // uv works on a copy on the Mac's own disk. The app may read its own files on an external disk, but for
         // uv macOS asks the owner, and again after every update, while the app waits without a word.
@@ -273,11 +282,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             // Compiled now, so that the first start after an update is as fast as the others.
             let install = ["tool", "install", "--force", "--managed-python", "--python", "3.14", "--compile-bytecode",
                            "--constraints", copy.appending(path: "constraints.txt").path, copy.appending(path: "agent-chat").path]
-            let status = try await run(copy.appending(path: "uv"), install)
+            let place = trial.map { ["UV_TOOL_DIR": $0.path, "UV_TOOL_BIN_DIR": $0.appending(path: "bin").path] } ?? [:]
+            let status = try await run(copy.appending(path: "uv"), install, place)
             if status == 0 { return nil }
             let said = newLogLines().suffix(6).joined(separator: "\n")
             // Without the internet the packages of the last version are often still in uv's cache.
-            if try await run(copy.appending(path: "uv"), install + ["--offline"]) == 0 { return nil }
+            if try await run(copy.appending(path: "uv"), install + ["--offline"], place) == 0 { return nil }
             return await explain(said.isEmpty ? "uv: \(status)" : said, first: first)
         } catch {
             return error.localizedDescription
@@ -285,12 +295,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     /// Runs a program to its end, its words go to the log, and gives its status.
-    func run(_ program: URL, _ arguments: [String]) async throws -> Int32 {
+    func run(_ program: URL, _ arguments: [String], _ environment: [String: String] = [:]) async throws -> Int32 {
         try await withCheckedThrowingContinuation { ended in
             let process = Process()
             process.executableURL = program
             process.currentDirectoryURL = program.deletingLastPathComponent()
             process.arguments = arguments
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
             process.standardOutput = log
             process.standardError = log
             process.terminationHandler = { ended.resume(returning: $0.terminationStatus) }
@@ -391,6 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard hub === server else { return }
             if answered {
                 hubReady = true
+                updates.works()
                 if pagePort == port { await cookies?.setCookie(key) } else { loadChat() }
                 return
             }
@@ -498,6 +510,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             lastStop = .now
             return startServer()
         }
+        askWhatNow(problem, answered: answered)
+    }
+
+    /// The chat does not come back by itself, so the owner says how it goes on.
+    func askWhatNow(_ problem: String?, answered: Bool = false) {
         let said = newLogLines()
         // From a hub that had the chat these are the words of another one, which did not get it.
         let runsTwice = problem == nil && !answered && said.contains { $0.contains("Agent Chat is already running") }
@@ -509,11 +526,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                problem,
                said.isEmpty ? nil : t("Last lines of ~/.agent-chat/server.log:\n", "~/.agent-chat/server.log 마지막 줄:\n")
                    + said.suffix(6).joined(separator: "\n")].compactMap { $0 }.joined(separator: "\n\n")
-        let restart = t("Restart", "다시 시작"), again = t("Reinstall", "다시 설치")
+        let restart = t("Restart", "다시 시작"), again = t("Reinstall", "다시 설치"), newer = t("Get the New Version", "새 버전 받기")
         Task {
-            switch await ask(title, text, [restart] + (runsTwice ? [] : [again]) + [t("Quit", "종료")]) {
+            _ = await updates.look()
+            let ways = runsTwice ? [] : updates.newest == nil ? [again] : [newer, again]
+            switch await ask(title, text, [restart] + ways + [t("Quit", "종료")]) {
             case restart: startServer()
             case again: await reinstall()
+            case newer:
+                showWaiting(t("Getting the new version", "새 버전을 받는 중"), after: 0)
+                if let problem = await updates.take() { askWhatNow(problem) }
             default: quit()
             }
         }
@@ -710,10 +732,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         sendState()
     }
 
-    // What the page's settings show of the Mac's: Open at Login, and whether macOS blocks the notifications.
+    // What the page's settings show of the Mac's: Open at Login, new versions, and whether macOS blocks the notifications.
     func sendState() {
         Task {
             await callPage("setLogin", SMAppService.mainApp.status == .enabled)
+            await callPage("setUpdates", updates.state)
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             await callPage("setBlocked", settings.authorizationStatus == .denied)
         }
@@ -760,6 +783,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             NSPasteboard.general.setString(text, forType: .string)
         }
         if let on = body["login"] as? Bool { setLogin(on) }
+        if body["update"] as? Bool == true {
+            Task {
+                guard let problem = await updates.take() else { return }
+                _ = await ask(t("The update did not work", "업데이트하지 못했어요"), problem, [t("OK", "확인")])
+            }
+        }
         if let holes = body["holes"] as? [Any] {
             titleStrip?.holes = holes.compactMap { $0 as? [Double] }.filter { $0.count == 4 }
                 .map { NSRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
@@ -966,8 +995,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 }
 
-MainActor.assumeIsolated {
-    let delegate = AppDelegate()
-    NSApplication.shared.delegate = delegate
-    NSApplication.shared.run()
+@main
+struct AgentChat {
+    @MainActor static func main() {
+        let delegate = AppDelegate()
+        NSApplication.shared.delegate = delegate
+        withExtendedLifetime(delegate) { NSApplication.shared.run() }
+    }
 }

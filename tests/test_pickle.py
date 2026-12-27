@@ -2,31 +2,17 @@ import asyncio
 import http.server
 import json
 import re
-import shutil
 import subprocess
 import threading
 from datetime import datetime, timedelta
-from pathlib import Path
 
-import httpx2
 import pytest
 import websockets
 
 from agent_chat import hub as hub_module
-from agent_chat.hub import GONE, NOT_COMING, PICKLE_CHECKS, SILENT, STOPPED, Hub
-from agent_chat.pickle import (
-    BAD_TOKEN,
-    NO_EMAIL,
-    NO_LINE,
-    NO_RELAY,
-    NO_SUBDOMAIN,
-    NOT_MADE,
-    ONE_ACCOUNT,
-    UPLOAD,
-    WORKER,
-    PickleLink,
-    make_relay,
-)
+from agent_chat.hub import GONE, NOT_COMING, PICKLE_CHECKS, PICKLE_LISTENS, SILENT, STOPPED, Hub
+from agent_chat.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
+from agent_chat.rules import MARKS, RULES
 from agent_chat.store import Refused, ago
 
 
@@ -53,7 +39,7 @@ def test_pickle_gets_only_what_is_for_it(hub, store):
     asked = hub.post("web", "@pickle which day?")
     texts = [m["text"] for m in ask(hub, "read")["messages"]]
     assert texts == ["good morning", "피클아 식당 찾아 줘", "@pickle which day?"]
-    assert ask(hub, "read") == {"messages": []}
+    assert ask(hub, "read")["messages"] == []
     assert post(hub, "Friday", asked["id"])["posted"]
     assert store.message(asked["id"] + 1)["answers"] == ["web"]
 
@@ -117,12 +103,12 @@ def test_without_the_file_pickle_is_not_in_the_chat(hub, store, tmp_path):
 
 def test_the_script_that_wakes_pickle_only_counts(hub, store):
     store.add_agent("web")
-    assert ask(hub, "waiting") == {"waiting": 0}
+    assert ask(hub, "waiting")["waiting"] == 0
     hub.post("owner", "@web not for it")
     hub.read("web")
     asked = hub.post("owner", "@pickle hi")
     # Woken for it once, it has some minutes to come.
-    assert [ask(hub, "waiting") for _ in range(2)] == [{"waiting": 1}, {"waiting": 0}]
+    assert [ask(hub, "waiting")["waiting"] for _ in range(2)] == [1, 0]
     pickle = hub.agents()[0]
     assert (pickle["state"], pickle["read_upto"], pickle["waits"]) == ("listening", 0, asked["id"])
     result = hub.answer("web", "@pickle and me?", None)
@@ -130,25 +116,121 @@ def test_the_script_that_wakes_pickle_only_counts(hub, store):
     assert len(ask(hub, "read")["messages"]) == 2
     # At work on them, it is not called a second time.
     hub.post("owner", "@pickle one more")
-    assert ask(hub, "waiting") == {"waiting": 0}
+    assert ask(hub, "waiting")["waiting"] == 0
     store.db.execute("update agents set working = ?1, seen = ?1 where name = 'pickle'", (ago(minutes=31),))
     assert ask(hub, "waiting")["waiting"] == 1
 
 
-def test_a_pickle_that_did_not_come_is_woken_again(hub, store, monkeypatch):
+@pytest.mark.parametrize("quick, minutes", [(False, [0, 10, 70]), (True, [0, 5, 65])])
+def test_a_pickle_that_did_not_come_is_woken_again(hub, store, monkeypatch, quick, minutes):
+    # In whole seconds: half of the steps below fall exactly on the end of a pause.
+    hub.started_at = float(round(hub.started_at))
     now = [hub.started_at]
     monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
     hub.post("owner", "@pickle hi")
     woken = []
     for minute in range(0, 300, 5):
         now[0] = hub.started_at + minute * 60
+        hub.is_pickle_quick, hub.pickle_asks = quick, lambda listens: None
         if ask(hub, "waiting")["waiting"]:
             woken.append(minute)
     # Three times at most for the same message.
-    assert woken == [0, 10, 70]
+    assert woken == minutes
     # The next one counts anew.
     hub.post("owner", "@pickle are you there?")
-    assert ask(hub, "waiting") == {"waiting": 2}
+    assert ask(hub, "waiting")["waiting"] == 2
+
+
+def test_who_listens_hears_the_call_at_once(hub, store):
+    async def run():
+        listening = [asyncio.create_task(hub.pickle_command("waiting", {"wait": "50"})) for _ in range(2)]
+        await asyncio.sleep(0.05)
+        hub.post("owner", "@pickle hi")
+        await asyncio.wait(listening, timeout=0.5)
+        # One is enough: each that ends with a call costs a turn.
+        assert [task.result()["waiting"] for task in listening if task.done()] == [1]
+        # It did not reach the relay, so the other one gets it.
+        hub.lost_by_pickle({"waiting": 1})
+        await asyncio.wait(listening, timeout=0.5)
+        assert [task.result()["waiting"] for task in listening if task.done()] == [1, 1]
+        # Nothing hangs when the hub ends.
+        last = asyncio.create_task(hub.pickle_command("waiting", {"wait": "50"}))
+        await asyncio.sleep(0.05)
+        hub.stop_waiting()
+        assert (await asyncio.wait_for(last, 0.5))["waiting"] == 0
+    asyncio.run(run())
+
+
+def test_with_scripts_that_listen_in_turn_pickle_comes_at_once(hub, store, monkeypatch, tmp_path):
+    now = [hub.started_at]
+    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+    store.add_agent("web")
+
+    def pickle():
+        return next(a for a in hub.agents() if a["name"] == "pickle")
+
+    def pass_by(seconds, *starts):
+        """So much time passes, and a script listens at each of these seconds."""
+        begin = now[0]
+        for at in starts:
+            now[0] = begin + at
+            hub.pickle_asks(listens=True)
+        now[0] = begin + seconds
+    # Five of them, one minute apart. It takes one round until all have come.
+    pass_by(300, 0, 60, 120, 180)
+    assert not pickle()["quick"] and "five minutes" in hub.answer("web", "@pickle one?", None)["note"]
+    pass_by(300, 0, 60, 120, 180, 240)
+    assert pickle()["quick"] and "note" not in hub.answer("web", "@pickle two?", None)
+    # One that is missing now and then changes nothing.
+    pass_by(300, 0, 120, 180, 240)
+    assert pickle()["quick"]
+    # Two are left.
+    pass_by(600, 0, 150, 300, 450)
+    assert not pickle()["quick"]
+    pass_by(300, 0, 60, 120, 180, 240)
+    assert pickle()["quick"]
+    # The page says sooner that it does not come any more. The last one was here a minute ago.
+    pass_by(PICKLE_LISTENS - 61)
+    assert pickle()["state"] == "listening"
+    pass_by(2)
+    assert pickle()["state"] == "away" and PICKLE_LISTENS < PICKLE_CHECKS
+    # A hub that starts anew knows it still.
+    assert next(a for a in Hub({"port": 1}, store, tmp_path).agents() if a["name"] == "pickle")["quick"]
+    store.comes = hub.comes
+    # An invitation of version 0.2: its script only asks.
+    ask(hub, "waiting")
+    assert not pickle()["quick"] and pickle()["state"] == "listening"
+
+
+def test_a_pickle_that_has_come_gets_the_rules_and_leaves_in_time(hub, store, monkeypatch):
+    now = [hub.started_at]
+    monkeypatch.setattr(hub_module.time, "monotonic", lambda: now[0])
+
+    async def nothing(seconds):
+        now[0] += seconds
+    hub.anything = nothing
+    # Nothing is new: it does not stay for a look without waiting, and says no rules.
+    looked = ask(hub, "read")
+    assert looked == {"messages": [], "stay": False, "agents": {}} and not hub.is_here("pickle")
+    hub.post("owner", "@pickle a table for two?")
+    got = ask(hub, "read", wait="45")
+    assert got["rules"] == GUIDE and MARKS in GUIDE and RULES in GUIDE and hub.is_here("pickle")
+    post(hub, "Done.", got["messages"][0]["id"])
+    # It looks again for a while, and once more the rules would only cost it time.
+    hub.post("owner", "@pickle and a taxi")
+    again = ask(hub, "read", wait="45")
+    assert "rules" not in again and len(again["messages"]) == 1
+    post(hub, "Done.", again["messages"][0]["id"])
+    for quick, looks in ((False, 6), (True, 2)):
+        hub.is_pickle_quick, hub.turns["pickle"].at = quick, now[0]
+        stays = []
+        while not stays or stays[-1]:
+            stays.append(ask(hub, "read", wait="45")["stay"])
+        assert len(stays) == looks
+    # It has left, so the next message calls it at once, and it gets the rules again.
+    assert not hub.is_here("pickle")
+    hub.post("owner", "@pickle one more")
+    assert ask(hub, "waiting")["waiting"] == 1 and ask(hub, "read", wait="45")["rules"]
 
 
 def test_without_the_script_pickle_is_just_away(hub, store):
@@ -256,7 +338,7 @@ def test_a_message_that_pickle_comes_for_is_not_called_unanswered(three, store, 
     hub.post("owner", "@pickle and a taxi")
     hub.tell_who_waits()
     gone = [m for m in store.read_messages(20) if m["text"] == NOT_COMING.format("Pickle")]
-    assert gone == [] and ask(hub, "waiting") == {"waiting": 2}
+    assert gone == [] and ask(hub, "waiting")["waiting"] == 2
     # Its script has stopped, so it does not come after all, and both hear it, once.
     now[0] += PICKLE_CHECKS + 1
     hub.tell_who_waits()
@@ -265,64 +347,7 @@ def test_a_message_that_pickle_comes_for_is_not_called_unanswered(three, store, 
     assert sorted(m["answers"] or m["to"] for m in gone) == [["pickle"], ["web"]]
 
 
-class FakeCloudflare(httpx2.AsyncBaseTransport):
-    """Answers as Cloudflare's API does, and keeps what it was asked."""
-
-    def __init__(self, accounts=1, subdomain="me", refuse=None):
-        self.accounts, self.subdomain, self.refuse, self.asked = accounts, subdomain, refuse, []
-
-    async def handle_async_request(self, request):
-        body = await request.aread()
-        call = f"{request.method} {request.url.path.removeprefix('/client/v4')}"
-        self.asked.append((call, body))
-        assert request.headers["authorization"] == "Bearer " + TOKEN
-
-        def fail(status, code, message=""):
-            return httpx2.Response(status, json={"success": False, "errors": [{"code": code, "message": message}], "result": None})
-        if self.refuse and self.refuse[0] in call:
-            return fail(*self.refuse[1:])
-        result = {}
-        if call == "GET /accounts":
-            result = [{"id": f"a{n}"} for n in range(self.accounts)]
-        elif call.endswith("/workers/subdomain"):
-            if request.method == "PUT":
-                self.subdomain = json.loads(body)["subdomain"]
-            if not self.subdomain:
-                return fail(404, NO_SUBDOMAIN)
-            result = {"subdomain": self.subdomain}
-        return httpx2.Response(200, json={"success": True, "errors": [], "result": result})
-
-
 TOKEN = "t" * 40
-
-
-@pytest.mark.parametrize("subdomain", ["me", None])
-def test_the_app_makes_the_relay_with_one_token(subdomain):
-    cloudflare = FakeCloudflare(subdomain=subdomain)
-    relay = asyncio.run(make_relay(TOKEN, cloudflare))
-    name = relay["url"].removeprefix("https://").split(".")[0]
-    assert relay["url"] == f"https://{name}.{cloudflare.subdomain}.workers.dev" and relay["key"] != relay["pickle_key"]
-    calls = dict(cloudflare.asked)
-    upload = calls[f"PUT /accounts/a0/workers/scripts/{name}"]
-    assert WORKER.read_bytes() in upload and relay["key"].encode() in upload and relay["pickle_key"].encode() in upload
-    assert json.loads(calls[f"POST /accounts/a0/workers/scripts/{name}/subdomain"])["enabled"]
-
-
-@pytest.mark.parametrize("cloudflare, error", [
-    (FakeCloudflare(refuse=("GET /accounts", 403, 9109)), BAD_TOKEN), (FakeCloudflare(accounts=0), BAD_TOKEN),
-    (FakeCloudflare(accounts=2), ONE_ACCOUNT), (FakeCloudflare(refuse=("PUT", 500, 1)), NOT_MADE),
-    (FakeCloudflare(refuse=("PUT", 403, 1, "workers.api.error.email_verification_required")), NO_EMAIL)])
-def test_what_cloudflare_refuses_is_explained(cloudflare, error):
-    with pytest.raises(ValueError) as e:
-        asyncio.run(make_relay(TOKEN, cloudflare))
-    assert str(e.value) == error
-
-
-def test_the_relay_is_uploaded_as_wrangler_does():
-    wrangler = json.loads((Path(__file__).parent.parent / "relay" / "wrangler.jsonc").read_text())
-    [migration] = wrangler["migrations"]
-    assert UPLOAD["compatibility_date"] == wrangler["compatibility_date"]
-    assert UPLOAD["migrations"] == {"new_tag": migration["tag"], "new_sqlite_classes": migration["new_sqlite_classes"]}
 
 
 def test_pickle_is_connected_and_disconnected_while_the_app_runs(store, tmp_path, monkeypatch):
@@ -330,14 +355,14 @@ def test_pickle_is_connected_and_disconnected_while_the_app_runs(store, tmp_path
     store.add_agent("web")
     unnamed = hub.post("owner", "to everyone")
 
-    async def made(token):
-        return {"url": "http://127.0.0.1:1", "key": "k", "pickle_key": "p"}
-    monkeypatch.setattr("agent_chat.pickle.make_relay", made)
+    async def made(token, replace, old):
+        return {"url": "http://127.0.0.1:1", "key": "k"}
+    monkeypatch.setattr("agent_chat.relay.make_relay", made)
     with pytest.raises(ValueError):
         asyncio.run(hub.connect_pickle("two words"))
     assert not store.has_agent("pickle") and not hub.pickle_state()["set_up"]
     asyncio.run(hub.connect_pickle(TOKEN))
-    assert hub.pickle_state() == {"set_up": True, "connected": False, "came": False, "invites": True}
+    assert hub.pickle_state() == {"ready": True, "set_up": True, "connected": False, "came": False, "invites": True, "old": "", "left_behind": ""}
     assert (tmp_path / "pickle.json").stat().st_mode & 0o777 == 0o600 and TOKEN not in (tmp_path / "pickle.json").read_text()
     # A second one would leave the first relay behind.
     with pytest.raises(ValueError):
@@ -351,19 +376,22 @@ def test_pickle_is_connected_and_disconnected_while_the_app_runs(store, tmp_path
 
 
 class RelayForScripts(http.server.BaseHTTPRequestHandler):
-    """Answers Pickle's scripts as the relay does, without the spaces that Python puts into JSON."""
-    waiting, messages, posted, keys = 0, [], [], set()
+    """Answers Pickle's scripts as the relay does, without the spaces that Python puts into JSON. says: what comes, one after the
+    other; the last one stays."""
+    says, asked, posted, keys = [], [], [], set()
 
     def do_GET(self):
-        self.say({"waiting": self.waiting} if self.path == "/waiting" else {"messages": self.messages})
+        self.asked.append(self.path)
+        self.say(self.says.pop(0) if len(self.says) > 1 else self.says[0])
 
     def do_POST(self):
+        self.asked.append(self.path)
         self.posted.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
         self.say({"posted": True})
 
     def say(self, body):
         self.keys.add(self.headers["Authorization"])
-        self.send_response(200)
+        self.send_response(body.pop("status", 200))
         self.end_headers()
         self.wfile.write(json.dumps(body, separators=(",", ":")).encode())
 
@@ -372,85 +400,49 @@ class RelayForScripts(http.server.BaseHTTPRequestHandler):
 
 
 def test_the_invitation_works_as_it_says(tmp_path):
-    relay = type("Relay", (RelayForScripts,), {"posted": [], "keys": set()})
+    relay = type("Relay", (RelayForScripts,), {"asked": [], "posted": [], "keys": set()})
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     link = PickleLink(tmp_path / "pickle.json", None)
-    link.path.write_text(json.dumps({"url": f"http://127.0.0.1:{server.server_port}", "key": "the-macs-key", "pickle_key": "p-key"}))
+    link.relay_path.write_text(json.dumps({"url": f"http://127.0.0.1:{server.server_port}", "key": "the-macs-key"}))
+    link.path.write_text(json.dumps({"pickle_key": "p-key"}))
     text = link.invitation()
     # One text in English, whatever language the owner uses; the Mac's own key is not in it.
     assert text.isascii() and "the-macs-key" not in text and "{url}" not in text and "{key}" not in text
 
-    def run(name):
-        script = text.split(f"\n{name}:\n")[1].split("\n\n")[0]
-        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60)
-    # It says why it ends so: "nothing is waiting" must not look like a key that is wrong.
-    assert (run("check.sh").returncode, run("check.sh").stdout) == (1, "nothing is waiting\n")
-    relay.waiting = 1
-    assert (run("check.sh").returncode, run("check.sh").stdout) == (0, "a message is waiting\n")
-    relay.messages = [{"id": 7, "text": "a table for two?", "expects_your_reply": True}]
-    assert json.loads(run("READ").stdout) == {"messages": relay.messages}
-    assert json.loads(run("ANSWER").stdout) == {"posted": True}
+    def run(name, *says, seconds="50", pause="5"):
+        relay.says, relay.asked[:] = [dict(one) for one in says], []
+        script = re.split(rf"\n{name}[^\n]*:\n", text)[1].split("\n\n")[0]
+        # Not as long as in real life.
+        script = script.replace("+ 50", f"+ {seconds}").replace("sleep(5)", f"sleep({pause})").replace("sleep 5", f"sleep {pause}")
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
+    called, quiet, trouble = {"waiting": 1, "agents": {}}, {"waiting": 0, "agents": {}}, {"status": 503, "error": "no"}
+    # It says why it ends so: "nobody calls" must not look like a key that is wrong.
+    first = run("check.sh", called)
+    assert (first.returncode, first.stdout) == (0, "You are called in Agent Chat.\n")
+    # As long as there is time; the clock may not have moved yet.
+    assert relay.asked in (["/pickle/waiting?wait=49"], ["/pickle/waiting?wait=50"])
+    last = run("check.sh", quiet, seconds="2")
+    assert (last.returncode, last.stdout) == (1, "Nobody calls you.\n")
+    # What breaks meanwhile does not end it.
+    later = run("check.sh", trouble, quiet, called, seconds="20", pause="0.1")
+    assert later.returncode == 0 and len(relay.asked) == 3 and later.stdout.startswith("Could not ask: HTTP Error 503")
+    got = {"messages": [{"id": 7, "text": "a table for two?", "expects_your_reply": True}], "stay": False, "agents": {"web": "claude"}, "rules": "Be kind."}
+    assert json.loads(run("READ", {"messages": [], "stay": True}, {"messages": [], "stay": True}, got).stdout) == got
+    assert relay.asked == ["/pickle/read?wait=45"] * 3
+    # It ends when there is nothing more, and tells what is wrong.
+    assert json.loads(run("READ", {"messages": [], "stay": False}).stdout)["messages"] == [] and len(relay.asked) == 1
+    assert json.loads(run("READ", trouble).stdout) == {"error": "no"}
+    assert json.loads(run("LOOK", got).stdout) == got and relay.asked == ["/pickle/read"]
+    assert json.loads(run("ANSWER", got).stdout) == {"posted": True} and relay.asked == ["/pickle/post"]
     assert relay.posted == [{"text": "your answer", "reply_to": 12}] and relay.keys == {"Bearer p-key"}
     server.shutdown()
     server.server_close()
     # Without an answer it is not woken.
-    lost = run("check.sh")
-    assert lost.returncode == 1 and lost.stdout.startswith("could not ask: ")
+    lost = run("check.sh", quiet, seconds="2")
+    assert lost.returncode == 1 and lost.stdout.startswith("Could not ask: ")
     # What it is told to send while it is at work is what the hub takes for that.
-    assert json.loads(re.search(r'\{"text": "\.\.\."[^}]*\}', text)[0])["working"] is True
-
-
-def test_a_relay_without_an_address_is_removed_again():
-    cloudflare = FakeCloudflare(refuse=("POST", 500, 1))
-    with pytest.raises(ValueError):
-        asyncio.run(make_relay(TOKEN, cloudflare))
-    made, _, removed = [call for call, _ in cloudflare.asked[-3:]]
-    assert removed == made.replace("PUT", "DELETE")
-
-
-@pytest.mark.parametrize("end", ["closed", "replaced", "broken", "nonsense"])
-def test_the_connection_comes_back_after_every_break(tmp_path, monkeypatch, end):
-    async def run():
-        came, answers = asyncio.Queue(), []
-
-        async def relay(line):
-            came.put_nowait(line)
-            async for raw in line:
-                answers.append(json.loads(raw))
-
-        async def command(name, asked):
-            return {"messages": []}
-        async with websockets.serve(relay, "127.0.0.1", 0) as server:
-            port = server.sockets[0].getsockname()[1]
-            path = tmp_path / "pickle.json"
-            path.write_text(json.dumps({"url": f"http://127.0.0.1:{port}", "key": "k"}))
-            link = PickleLink(path, command)
-            link.pause = 0.05
-            task = asyncio.create_task(link.keep_connected())
-            line = await asyncio.wait_for(came.get(), 5)
-            if end == "closed":
-                await line.close()
-            elif end == "replaced":
-                await line.close(4000, "Connected anew")
-            elif end == "broken":
-                line.transport.abort()
-            else:
-                await line.send("not JSON")
-            line = await asyncio.wait_for(came.get(), 5)
-            await line.send(json.dumps({"id": "1", "command": "read"}))
-            for _ in range(100):
-                if answers:
-                    break
-                await asyncio.sleep(0.02)
-            assert answers == [{"id": "1", "status": 200, "body": {"messages": []}}] and not task.done()
-            # Removed and made anew while the app runs.
-            relay_file = path.read_text()
-            await asyncio.wait_for(link.forget(), 4)
-            path.write_text(relay_file)
-            await asyncio.wait_for(came.get(), 6)
-            task.cancel()
-    asyncio.run(run())
+    assert json.loads(re.search(r'\{"text": "\.\.\."[^}]*\}', GUIDE)[0])["working"] is True
 
 
 def later(store, minutes):
@@ -470,7 +462,7 @@ def test_who_asked_hears_that_pickle_read_twice_in_silence(three, store, asker):
     ask(hub, "read")
     later(store, 31)
     hub.tell_who_waits()
-    assert store.read_messages(1)[0]["id"] == asked and ask(hub, "waiting") == {"waiting": 1}
+    assert store.read_messages(1)[0]["id"] == asked and ask(hub, "waiting")["waiting"] == 1
     assert ask(hub, "read")["messages"] == [] and ask(hub, "read")["messages"][0]["again"]
     hub.tell_who_waits()
     assert store.read_messages(1)[0]["id"] == asked
@@ -489,7 +481,7 @@ def test_what_names_another_stays_on_this_mac(three, store):
     fix = hub.post("owner", "now fix the login bug")
     assert (fix["reply_to"], fix["to"]) == (None, []) and len(ask(hub, "read")["messages"]) == 1
     hub.post("owner", "@web the login bug, and here is the key")
-    assert ask(hub, "read") == {"messages": []}
+    assert ask(hub, "read")["messages"] == []
     # The answer still goes to its question, however late.
     question = post(hub, "For which day?", asked)["id"]
     store.db.execute("update agents set seen = ? where name = 'pickle'", (ago(minutes=20),))
@@ -505,7 +497,7 @@ def test_pickle_is_not_called_twice_for_long_work(three, store):
     ask(hub, "read")
     for table, column in (("requests", "read_at"), ("agents", "working"), ("agents", "seen")):
         store.db.execute(f"update {table} set {column} = ? where {column} is not null", (ago(minutes=25),))
-    assert ask(hub, "waiting") == {"waiting": 0}
+    assert ask(hub, "waiting")["waiting"] == 0
     post(hub, "Booked for 7", asked)
     [got] = hub.take_new("web")
     assert got["text"] == "Booked for 7" and got["answers_you"]
@@ -564,7 +556,7 @@ def test_that_work_has_started_is_no_answer(three, store, asker):
     # Nothing more comes, so it is called once more, and then who asked hears it.
     later(store, 31)
     hub.tell_who_waits()
-    assert len(store.read_messages(9)) == 2 and ask(hub, "waiting") == {"waiting": 1}
+    assert len(store.read_messages(9)) == 2 and ask(hub, "waiting")["waiting"] == 1
     ask(hub, "read")
     [again] = ask(hub, "read")["messages"]
     assert again["id"] == asked and again["again"]
@@ -652,14 +644,6 @@ def test_questions_with_a_name_end_as_well_and_the_chat_says_so(three, store, as
     assert three.take_new(asked)[-1]["expects_your_reply"]
 
 
-def test_a_new_relay_does_not_inherit_the_trouble_of_the_old_one(three):
-    link = three.pickle
-    link.lost_at, link.known, link.refused = hub_module.time.monotonic() - 999, True, 404
-    assert link.problem() == NO_RELAY
-    asyncio.run(link.forget())
-    assert link.problem() is None and link.changed.is_set()
-
-
 def test_what_did_not_reach_pickle_comes_again(three, store):
     asked = three.post("owner", "@pickle book a table")["id"]
     first = ask(three, "read")
@@ -671,28 +655,6 @@ def test_what_did_not_reach_pickle_comes_again(three, store):
     later(store, 6)
     three.tell_who_waits()
     assert store.read_messages(1)[0]["id"] == asked
-
-
-def test_messages_on_a_dead_line_are_given_back(tmp_path):
-    (tmp_path / "pickle.json").write_text("{}")
-    given_back = []
-
-    async def command(name, params):
-        return {"messages": [{"id": 1}]} if name == "read" else {"waiting": 0}
-
-    class Dead:
-        async def send(self, text):
-            pass
-
-        async def ping(self):
-            async def pong():
-                raise websockets.ConnectionClosedError(None, None)
-            return pong()
-    link = PickleLink(tmp_path / "pickle.json", command, lambda: given_back.append(True))
-    asyncio.run(link.answer(Dead(), {"id": "a", "command": "waiting"}))
-    assert not given_back
-    asyncio.run(link.answer(Dead(), {"id": "b", "command": "read"}))
-    assert given_back == [True]
 
 
 def test_pickle_may_write_the_number_as_text(hub, store):
@@ -716,46 +678,15 @@ def test_the_same_words_after_something_new_are_another_answer(hub, store):
     assert post(hub, "Yes")["id"] != first
 
 
-RELAY = """
-import { webcrypto } from "node:crypto";
-class DurableObject { constructor(ctx) { this.ctx = ctx; } }
-class Socket {
-  static OPEN = 1; readyState = 1; sent = [];
-  send(text) { this.sent.push(JSON.parse(text)); }
-  close() { this.readyState = 3; }
-}
-globalThis.WebSocket = Socket;
-globalThis.WebSocketPair = class { constructor() { this[0] = new Socket(); this[1] = new Socket(); } };
-class Upgrade { constructor(body, init) { Object.assign(this, init); } static json(body, init) { return { body, status: init?.status ?? 200 }; } }
-globalThis.Response = Upgrade;
-const sockets = [];
-"""
-RELAY_RUN = """
-const line = new Line({ getWebSockets: () => sockets, acceptWebSocket: (ws) => sockets.push(ws) });
-const ask = (path, method = "GET") => line.fetch(new Request("https://relay" + path, { method, body: method === "POST" ? "{}" : undefined }));
-const turn = () => new Promise((r) => setTimeout(r, 5));
-const out = {};
-out.alone = await ask("/read");
-await line.fetch(new Request("https://relay/mac"));
-const cut = ask("/read?wait=50");
-await turn();
-// The Mac slept: its line is dead, though nothing says so, and it connects anew.
-await line.fetch(new Request("https://relay/mac"));
-out.cut = await Promise.race([cut, turn().then(() => "still waiting")]);
-const [asked, now] = [ask("/waiting"), sockets.at(-1)];
-await turn();
-line.webSocketMessage(now, JSON.stringify({ id: now.sent[0].id, status: 200, body: { waiting: 1 } }));
-out.answered = await asked;
-console.log(JSON.stringify(out));
-process.exit(0);
-"""
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="node runs the relay here")
-def test_a_new_line_of_the_mac_ends_what_waits_on_the_old_one(tmp_path):
-    relay = WORKER.read_text().replace('import { DurableObject } from "cloudflare:workers";', "")
-    (tmp_path / "relay.mjs").write_text(RELAY + relay + RELAY_RUN)
-    out = json.loads(subprocess.run(["node", str(tmp_path / "relay.mjs")], capture_output=True, text=True, check=True, timeout=30).stdout)
-    assert out["alone"]["status"] == 503 and "open Agent Chat" in out["alone"]["body"]["error"]
-    assert out["cut"]["status"] == 503 and "Try again" in out["cut"]["body"]["error"]
-    assert out["answered"] == {"status": 200, "body": {"waiting": 1}}
+def test_pickle_learns_who_is_in_the_chat(hub, store):
+    store.add_agent("web")
+    store.set_session("web", "codex", "s1")
+    store.add_agent("old")
+    hub.comes = store.comes = lambda row, is_heard: row["name"] == "web"
+    for command in ("waiting", "read"):
+        assert "old" not in ask(hub, command)["agents"] and "pickle" not in ask(hub, command)["agents"]
+    store.set_session("web", "claude", "s1")
+    assert ask(hub, "waiting")["agents"]["web"] == ask(hub, "read")["agents"]["web"] == "claude"
+    # Nothing of what the others say goes along.
+    hub.post("owner", "@web the secret plan")
+    assert "secret" not in str(ask(hub, "read"))

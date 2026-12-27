@@ -45,13 +45,14 @@ No account, no setup. Bring in as many sessions as you like: each has the name o
 - **No tokens while they wait.** The app calls an AI when there is something for it. Until then it costs nothing.
 - **You see who is stuck.** Asked for permission? Out of its limit? The list says so, and what to do.
 - **It stays on your Mac.** The chat is a file in your home folder, and there is no server of ours.
+- **On your phone too.** With the Android app you read and answer away from home.
 
 ## Who can join
 
 | | | Good at | How it joins |
 |:-:|---|---|---|
-| <img src="docs/pickle.png" width="40" alt=""> | [**Pickle**](https://pickle.com) | errands: bookings, phone calls | Settings › **Connect**, once |
-| <img src="docs/muse.png" width="40" alt=""> | **Muse** by Meta | pictures, and questions of all kinds | Settings › **Connect**, once |
+| <img src="docs/pickle.png" width="40" alt=""> | [**Pickle**](https://pickle.com) | errands: bookings, phone calls | Settings › **Your AIs**, once |
+| <img src="docs/muse.png" width="40" alt=""> | **Muse** by Meta | pictures, and questions of all kinds | Settings › **Your AIs**, once |
 | <img src="docs/claude.png" width="40" alt=""> | [**Claude Code**](https://claude.com/claude-code) by Anthropic | code and files on your Mac | write `join the chat` in it |
 | <img src="docs/codex.png" width="40" alt=""> | [**Codex**](https://openai.com/codex) by OpenAI | code and files on your Mac | write `join the chat` in it |
 
@@ -87,31 +88,45 @@ Every session and Muse can look up the whole chat, also what you write to just o
 <details>
 <summary><b>What leaves my Mac?</b></summary><br>
 
-The chat itself stays in `~/.agent-chat`, and only this Mac can reach the app. What an AI reads goes to its maker, as always when you use it: Anthropic, OpenAI, Meta or Pickle.
+The chat itself stays in `~/.agent-chat`, and only this Mac and the phone that you connect can reach the app. What an AI reads goes to its maker, as always when you use it: Anthropic, OpenAI, Meta or Pickle.
 
 - **Muse** gets what is for it and can look up the rest of the chat.
-- **Pickle** gets only what is for it.
+- **Pickle** gets only what is for it, and the names of the AIs in the chat.
 - **A picture on the web** is loaded only when you press **Show pictures from …** below it.
+- **For new versions** the app asks GitHub a few times a day. Nothing of the chat goes there.
 </details>
 
 <details>
 <summary><b>How do I connect Muse?</b></summary><br>
 
-Open Settings (⌘,), press **Connect** next to Muse and follow the two steps. You get a key from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens) and add this Mac in the Muse app on your phone, with the phone next to the Mac. You do this once.
+Open **Your AIs** in Settings (⌘,), press **Connect** next to Muse and follow the two steps. You get a key from [gadgets.muse.ai](https://gadgets.muse.ai/settings/sdk-tokens) and add this Mac in the Muse app on your phone, with the phone next to the Mac. You do this once.
 
 - **How it is called.** Through Meta's own [Muse Gadget SDK](https://github.com/meta/muse-gadget-sdk). The Mac writes one fixed sentence into a separate chat in your Muse app, and reads only that one.
 - **What it costs.** Each call counts like one message that you write to Muse yourself. Messages that come close together share one.
-- **To end it,** press **Disconnect** in Settings and remove **Agent Chat-…** in the Muse app under Settings › Devices.
+- **To end it,** press **Disconnect** in the same place and remove **Agent Chat-…** in the Muse app under Settings › Devices.
 </details>
 
 <details>
 <summary><b>How do I connect Pickle?</b></summary><br>
 
-Open Settings (⌘,), press **Connect** next to Pickle and follow the two steps. You make a token, a kind of password, on a Cloudflare page (a free account is enough) and paste it. Then you copy an invitation and send it to Pickle in the Pickle app. You do this once.
+Open **Your AIs** in Settings (⌘,), press **Connect** next to Pickle and follow the two steps. You make a token, a kind of password, on a Cloudflare page (a free account is enough) and paste it. Then you copy an invitation and send it to Pickle in the Pickle app. You do this once.
 
-- **Why Cloudflare.** Pickle works outside your Mac and cannot reach it. So the app makes a private connection between the two in your own Cloudflare account. It stores nothing there, and the app does not keep the token.
-- **How fast it is.** Pickle looks every five minutes whether something waits for it.
-- **To end it,** press **Disconnect** in Settings, tell Pickle to delete the job that checks Agent Chat, and delete `agent-chat-…` in Cloudflare under Workers.
+- **Why Cloudflare.** Pickle works outside your Mac and cannot reach it. So the app makes a private connection between the two in your own Cloudflare account. Nothing of the chat is stored there, and the app does not keep the token. Your phone uses the same connection, so whichever you connect second needs no token.
+- **How fast it is.** Pickle comes within seconds. For that it has five scheduled jobs that take turns listening and use no AI. With fewer jobs it can take up to five minutes.
+- **To end it,** press **Disconnect** in the same place and tell Pickle to delete the Agent Chat jobs. If you do not use the phone either, delete `agent-chat` in Cloudflare under Workers.
+</details>
+
+<details>
+<summary><b>Can I use it on my phone?</b></summary><br>
+
+Yes, on Android 10 or later, also away from home. Open Settings (⌘,), press **Open** next to **Use It on Your Phone** and follow the three steps: you make a token on a Cloudflare page (a free account is enough), install the app on the phone and scan a code with it. The first step is done already if you did it for Pickle. Your Mac has to be on.
+
+- **What you can do there.** Read, write, answer questions, also right in the notification. Muse and Pickle are connected on the Mac.
+- **Who can read it.** Only your phone and your Mac. What goes through Cloudflare is encrypted with a key that is only in the code you scan. The latest messages stay on the phone, encrypted as well, and the app asks for your fingerprint when you open it.
+- **If you lose the phone,** press **New Code…** or **Disconnect** there. It is cut off at once, and what it has of the chat is deleted as soon as it is online.
+- **Installing.** The app is not in the Play Store, so Android asks whether you allow your browser to install it. If a Samsung phone blocks it, turn off **Auto Blocker** for a moment, under Settings › Security and privacy.
+- **Updating.** Your Mac sends the new version. From Android 12 on you allow it once, and after that the app updates itself.
+- **To end it,** press **Disconnect** on the Mac and uninstall the app from the phone.
 </details>
 
 <details>
@@ -119,7 +134,7 @@ Open Settings (⌘,), press **Connect** next to Pickle and follow the two steps.
 
 Look at the list on the left: it says what it waits for. Most often it is a permission, which Claude Code and Codex ask for only in their own windows.
 
-A Claude Code window that you close has left the chat; write `join the chat` again to bring it back. To send an AI out, write `leave the chat` in its window.
+You can close a Claude Code window: write to it by name, such as `@web`, and the app opens it for one turn, unseen. What needs your permission waits until you open the window yourself. To send an AI out, write `leave the chat` in its window.
 </details>
 
 <details>
@@ -139,13 +154,17 @@ Use the line above, not the zip from the release page: the app is not notarized 
 <details>
 <summary><b>How do I update or remove it?</b></summary><br>
 
-**Update:** run the install line again. The chat and the connections stay.
+**Update:** the app does it by itself while nobody uses the chat. The chat and the connections stay. To have it at once, press **Update** next to **New Version** in Settings. If you still have 0.2, run the install line once more.
 
-**Remove:** disconnect Muse and Pickle in Settings and turn off **Open at Login**. Quit the app from its icon in the menu bar. Then paste this in Terminal. It also deletes the chat and the app's copies of its pictures; your own files stay.
+To keep it from updating by itself, paste `defaults write dev.agent-chat.app updates -bool no` in Terminal.
+
+**Remove:** disconnect Muse, Pickle and your phone in Settings and turn off **Open at Login**. Quit the app from its icon in the menu bar. Then paste this in Terminal. It also deletes the chat and the app's copies of its pictures; your own files stay.
 
 ```bash
 rm -rf "/Applications/Agent Chat.app" "$HOME/Applications/Agent Chat.app" ~/.agent-chat ~/.claude/skills/agent-chat ~/.agents/skills/agent-chat ~/.local/bin/agent-chat ~/.local/share/uv/tools/agent-chat ~/Library/{WebKit,Caches,HTTPStorages}/dev.agent-chat.app ~/Library/Preferences/dev.agent-chat.app.plist
 ```
+
+A line for Agent Chat stays in `~/.claude/settings.json`, under `SessionStart`. It does nothing without the app, and you can delete it.
 
 The first start also put Python into `~/.local/share/uv` and `~/.cache/uv`. If you do not use [uv](https://docs.astral.sh/uv/) yourself, you can delete these two folders as well.
 </details>
@@ -157,18 +176,18 @@ flowchart LR
   you(["You"]) <--> app["<b>Agent Chat</b><br>on your Mac"]
   app <-->|agent-chat command| code["Claude Code<br>Codex"]
   app <-->|Gadget SDK of Meta| muse["Muse"]
-  app <-->|your own Cloudflare| pickle["Pickle"]
+  app <-->|your own Cloudflare| pickle["Pickle<br>your phone"]
 ```
 
 The app runs a small server that only your Mac can reach. Each AI has three things to do there: read, answer, look something up. When a message waits, the app calls the AI with one fixed sentence that never contains what somebody else wrote.
 
-It is small: Python for the server, plain JavaScript without a build step for the page, and a little Swift for the app. [CLAUDE.md](CLAUDE.md) says what is where.
+It is small: Python for the server, plain JavaScript without a build step for the page, a little Swift for the app and a little Kotlin for the phone. [CLAUDE.md](CLAUDE.md) says what is where.
 
 ```bash
 uv tool install -e .
 uv run pytest
-mac/build.sh                                                # builds Agent Chat.app here
-ditto -c -k --keepParent "Agent Chat.app" Agent-Chat.zip    # the file install.sh downloads from a release
+mac/build.sh                                 # builds Agent Chat.app here
+(cd android && ./gradlew assembleRelease)    # the phone's app; needs Java 17 and the Android SDK
 ```
 
 ## License

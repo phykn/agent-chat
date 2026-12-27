@@ -7,7 +7,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from . import codex, pictures
-from .process import alive
+from .process import alive, started
 
 NAME = re.compile(r"[a-z0-9_-]{1,32}")
 RESERVED = {"owner", "all", "you"}
@@ -35,7 +35,7 @@ CALLING = r"[\uc57c\uc544\ub2d8]?(?![\w'\u2019-]|\.\w)"
 
 SCHEMA = """
 create table if not exists agents(name text primary key, key_hash text not null, cursor integer not null,
-    seen text, working text, aliases text, pid integer, began integer, folder text, task integer, kind text, session text, program text);
+    seen text, working text, aliases text, pid integer, began integer, folder text, task integer, kind text, session text, program text, born text);
 create table if not exists messages(id integer primary key, sender text not null, text text not null,
     at text not null, reply_to integer, route text);
 create index if not exists messages_by_sender on messages(sender);
@@ -48,7 +48,7 @@ create table if not exists meta(key text primary key, value text not null)
 """
 # Columns that a chat of an older version does not have yet.
 ADDED = {"agents": ("seen text", "working text", "aliases text", "pid integer", "began integer", "folder text", "task integer",
-                    "kind text", "session text", "program text"),
+                    "kind text", "session text", "program text", "born text"),
          "messages": ("reply_to integer", "route text")}
 # How many questions without a name may go back and forth about one request. After that they are politeness ("anything
 # else?"), and two agents would answer each other forever.
@@ -161,6 +161,8 @@ class Store:
     def __init__(self, path):
         # Whether an agent comes when it is called. The hub knows more than that it was heard from lately.
         self.comes = lambda agent, is_heard: is_heard
+        # Whether it is a closed session that the app opens for this message.
+        self.opens = lambda agent, msg: False
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         # Deleted messages (Clear Chat History) are overwritten on disk, not just unlinked.
@@ -230,6 +232,9 @@ class Store:
         self.db.execute("update agents set seen = ? where name = ? and key_hash != '' and (seen is null or seen < ?)",
                         (ago(), name, ago(seconds=30)))
 
+    def set_never_seen(self, name):
+        self.db.execute("update agents set seen = null where name = ?", (name,))
+
     def set_working(self, name, working):
         """Returns whether the state changed."""
         if not working:
@@ -291,6 +296,9 @@ class Store:
 
     def set_process(self, name, pid, program=None):
         """Notes in which process a session runs; program as above, if that may have changed."""
+        if pid != self.pid(name):
+            # Another program may get the number later, but not with the same beginning.
+            self.db.execute("update agents set born = ? where name = ?", (started(pid) if pid else None, name))
         self.db.execute("update agents set pid = ?, program = coalesce(?, program) where name = ? and (pid is not ? or ? is not null)",
                         (pid, program, name, pid, program))
 
@@ -301,6 +309,7 @@ class Store:
         """Once the Mac has started anew, no session of before runs, though another program may have its number by now."""
         if self.meta("boot") not in ("", boot):
             self.db.execute("update agents set pid = null, working = null where pid is not null")
+            self.set_meta("opened", "")
         self.set_meta("boot", boot)
 
     def slept(self, seconds):
@@ -336,9 +345,9 @@ class Store:
 
     # Messages
 
-    def add_message(self, sender, text, reply_to=None, progress=False):
+    def add_message(self, sender, text, reply_to=None, progress=False, sizes=None):
         """Posts a message. Whom it is for is worked out here, once, and kept with it. progress only says that the sender
-        is at work: it answers nothing and calls nobody."""
+        is at work: it answers nothing and calls nobody. sizes: how large its pictures are, by path, as far as the sender knows."""
         with self.db:
             self.db.execute("begin immediate")
             if sender == "owner":
@@ -360,7 +369,7 @@ class Store:
                     msg["covers"] = covered
                 self.expect(msg)
                 self.ask_owner(msg)
-            self.add_pictures(msg["id"], text)
+            self.add_pictures(msg["id"], text, sizes or {})
         return msg
 
     def read(self, row):
@@ -384,21 +393,44 @@ class Store:
                                    limit, (before or 2 ** 62) - since) if before else limit))
         return [self.read(r) for r in rows]
 
+    def read_after(self, id, limit):
+        """The messages after this one; None if it is not in the chat any more, or more than the limit came since."""
+        rows = self.db.execute("select * from messages where id > ? and id >= ? order by id limit ?", (self.number("cleared_after"), id, limit + 2)).fetchall()
+        return [self.read(r) for r in rows[1:]] if rows and rows[0]["id"] == id and len(rows) < limit + 2 else None
+
+    def newest(self):
+        """The id of the last message, 0 if there is none."""
+        row = self.db.execute("select max(id) as id from messages where id > ?", (self.number("cleared_after"),)).fetchone()
+        return row["id"] or 0
+
     def has_before(self, id):
         return self.db.execute("select 1 from messages where id > ? and id < ?", (self.number("cleared_after"), id)).fetchone() is not None
 
     def search(self, text, limit):
         """The messages that hold all these words, oldest first: the latest that the owner wrote or was told, and the latest
-        that the agents told each other, each up to the limit. An agent's name finds what it wrote, too."""
-        words = [re.sub(r"([\\%_])", r"\\\1", word) for word in text.split()[:8]]
+        that the agents told each other, each up to the limit. What an agent wrote is found by its name, too, and by all that the
+        owner calls it."""
+        words, wanted, values = text.split()[:8], "", []
+        for word in words:
+            like = re.sub(r"([\\%_])", r"\\\1", word)
+            wanted += f" and (text like ? escape '\\' or sender like ? escape '\\'{self.written_by(word)})"
+            values += [f"%{like}%", f"{like}%"]
         found = []
         for is_owners in (1, 0):
-            found += self.db.execute("select * from messages where id > ? and text != ''"
-                                     + " and (text like ? escape '\\' or sender like ? escape '\\')" * len(words)
-                                     + " and (sender = 'owner' or route like '%\"news\": true%' or route like '%\"to\": []%') = ?"
-                                     + " order by id desc limit ?",
-                                     (self.number("cleared_after"), *(like for word in words for like in (f"%{word}%", f"{word}%")), is_owners, limit))
+            found += self.db.execute(f"select * from messages where id > ? and text != ''{wanted}"
+                                     " and (sender = 'owner' or route like '%\"news\": true%' or route like '%\"to\": []%') = ?"
+                                     " order by id desc limit ?", (self.number("cleared_after"), *values, is_owners, limit))
         return sorted(map(self.read, found), key=lambda m: m["id"])
+
+    def written_by(self, word):
+        """SQL for the messages of those whom the owner calls so, in any language and also if it is only begun."""
+        def begins(names):
+            return any(name.lower() == word.lower() or len(word) > 1 and name.lower().startswith(word.lower()) for name in names)
+        codex_wrote = f"route like '%\"kind\": \"{CODEX}\"%'"
+        by = {CODEX: codex_wrote, CLAUDE: f"sender not in ('owner', '{HUB}', '{MUSE}', '{PICKLE}') and not {codex_wrote}"}
+        who = [by.get(kind, f"sender = '{kind}'") for kind, nicks in NICKNAMES.items() if begins(nicks)]
+        # Their names are plain letters (NAME).
+        return "".join(f" or {one}" for one in who + [f"sender = '{a['name']}'" for a in self.list_agents() if begins(a["aliases"])])
 
     def pictures_for(self, ids):
         """The messages that answer one of these with a picture, oldest first."""
@@ -526,9 +558,12 @@ class Store:
 
     # The pictures in them
 
-    def add_pictures(self, id, text):
-        self.db.executemany("insert or ignore into pictures(id, n, path, place) values (?, ?, ?, ?)", [
-            (id, n, os.path.expanduser(path), pictures.place(path)) for n, path in enumerate(pictures.find(text))])
+    def add_pictures(self, id, text, sizes={}):
+        for n, path in enumerate(pictures.find(text)):
+            place = pictures.place(path)
+            width, height = sizes.get(path) or (None if place else pictures.size(path)) or (None, None)
+            self.db.execute("insert or ignore into pictures(id, n, path, place, width, height) values (?, ?, ?, ?, ?, ?)",
+                            (id, n, os.path.expanduser(path), place, width, height))
 
     def pictures(self, first, last):
         """The pictures of the messages from one id to another, by message; without those that are known not to be there."""
@@ -783,9 +818,14 @@ class Store:
         return [r["id"] for r in self.db.execute("select id from requests where agent = 'owner' and told = 1 and read_at >= ? "
                                                  "order by id", (ago(days=OPEN_DAYS),))]
 
-    def drop_question(self, id):
-        """The owner does not want to answer it, so what they say next is no answer to it either."""
-        return self.db.execute("update requests set told = 2 where agent = 'owner' and id = ?", (id,)).rowcount > 0
+    def drop_question(self, id, undo=False):
+        """The owner does not want to answer it, so what they say next is no answer to it either. undo: they do after all."""
+        return self.db.execute("update requests set told = ? where agent = 'owner' and id = ?", (1 if undo else 2, id)).rowcount > 0
+
+    def is_settled(self, id):
+        """Whether it was a question to the owner that waits for no answer any more, or went with the chat that was cleared."""
+        msg = self.message(id)
+        return not msg or id <= self.number("cleared_after") or msg["news"] and ends_with_question(msg["text"]) and id not in self.open_questions()
 
     def is_dropped(self, id):
         return self.db.execute("select 1 from requests where agent = 'owner' and id = ? and told = 2", (id,)).fetchone() is not None
@@ -796,15 +836,17 @@ class Store:
         """Notes who has to answer msg, so that whoever waits for that hears if they leave instead. Of those that are away
         already it hears at once; but one that asked others for its work and left before they answered is noted too."""
         here = {a["name"] for a in self.list_agents() if a["state"] != "away"} - {msg["sender"]}
-        called = here & set(msg["names"]) | set(msg["answers"])
+        # A closed session that the app opens for this comes as well.
+        come = here | {r["name"] for r in self.rows() if self.opens(r, msg)} - {msg["sender"]}
+        called = come & set(msg["names"]) | set(msg["answers"])
         if msg["sender"] == "owner" and "all" in msg["names"]:
-            called = here
+            called = come
         elif msg["sender"] == "owner" and not msg["names"]:
             # The one that asked, or the only one there. Of several, any may answer.
-            called = here & set(msg["to"]) or (here if len(here) == 1 else set())
+            called = come & set(msg["to"]) or (here if len(here) == 1 else set())
         for name in called:
             waiting = {m["sender"] for m in self.owed(name, msg)}
-            if waiting - (set() if name in here else {msg["sender"]}):
+            if waiting - (set() if name in come else {msg["sender"]}):
                 self.db.execute("insert into requests values (?, ?, 0, ?, 0)", (name, msg["id"], msg["at"]))
 
     def hand_over(self, agent, ids):
@@ -911,9 +953,9 @@ class Store:
         self.set_working(agent, False)
         self.db.execute("update requests set read_at = min(read_at, ?) where agent = ?", (ago(minutes=5), agent))
 
-    def drop(self, agent):
-        """The owner stopped the agent or sent it away: what they asked of it is over."""
-        self.db.execute("delete from requests where agent = ? and id in (select id from messages where sender = 'owner')", (agent,))
+    def drop(self, agent, whoever=False):
+        """The owner stopped the agent or sent it away: what they asked of it is over. whoever: what the others asked as well."""
+        self.db.execute("delete from requests where agent = ? and (? or id in (select id from messages where sender = 'owner'))", (agent, whoever))
 
     def leave(self, agent):
         """The agent is away from now on, and its key opens nothing any more. Only what others asked of it is still open."""

@@ -1,66 +1,91 @@
 // The page as a whole: its window, the bar at the top, the keys, what it and the Mac app tell each other, and the start.
-import { $, dayOf, el, icon, inApp, KO, noteText, press, t, tell } from "./base.js";
-import { answer, drawBox, letGo, say, showDraft, size, turnTo } from "./box.js";
+import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./base.js";
+import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./box.js";
 import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./chat.js";
-import { drawList, face, faceState, forget, heardOf, isQuiet, stateOf } from "./list.js";
-import { arrived, dockGrew, draw, goTo, inView, isForOwner, isInView, latest, markNew, newSince, reset, resized, sent, sight, whenLooked } from "./log.js";
+import { allState, drawList, face, faceState, forget, halt, heardOf, isQuiet, stateOf } from "./list.js";
+import { arrived, draw, goTo, inView, isBegun, isForOwner, isInView, markNew, newOnes, newSince, onward, reset, resized, sent, sight, whenLooked } from "./log.js";
+import { drawTabs, goBack, isLeft, isSaid } from "./phone.js";
 import { drawWall, hang, hide, isLarge, step } from "./pictures.js";
-import { closeOver, isOver, openFind, openPictures } from "./search.js";
-import { drawNothing, drawSheets, openGuide, openSettings, setBlocked, setLogin } from "./sheets.js";
+import { closeOver, isOver, openFind, openPictures, page, turnPage } from "./search.js";
+import { drawNothing, drawSheets, openGuide, openSettings, setBlocked, setLogin, setUpdates } from "./sheets.js";
 import { inShort, plain } from "./text.js";
 
 document.documentElement.lang = KO ? "ko" : "en";
-const isWatched = () => document.hasFocus();
+// On a phone the page has the focus also while its app is closed, and may lack it while it is read.
+const isWatched = () => (onPhone ? !document.hidden && !isLeft : document.hasFocus());
 
 /* The bar: what is shown, and the way to what is new */
 let up = true, lineSeen = false;
 let problem = "";
+const TITLES = { wall: t("All Pictures", "모든 그림"), names: t("AIs in the Chat", "채팅에 있는 AI"), more: t("Settings", "설정") };
 function drawBar() {
   const now = sight(), a = chat.view && agent(chat.view), title = $("title");
   if (now.news === "here" && isWatched()) lineSeen = true;
   // Most are named after their folder; only another one says more.
   const folder = a?.folder?.split("/").findLast(Boolean), place = folder !== a?.name && folder;
-  const news = newSince() === null || lineSeen || isOver() || now.news !== "above" ? [] : chat.messages.filter((m) => m.news && m.id >= newSince() && inView(m));
-  const says = !up ? t("Connecting again…", "다시 연결하고 있어요…") : a ? problem || stateOf(a) : !now.atTop && now.at && dayOf(now.at);
-  const kids = isOver() ? [!$("wall").hidden && el("b", "", t("All Pictures", "모든 그림"))]
-    : a ? [face(a.name, faceState(a)), el("b", "", a.name), el("span", "state", says), place && el("span", "folder", place)] : [el("span", "slot"), el("span", "state", says)];
-  if (a && !isOver() && !isGuest(a.name) && a.state === "away" && !a.note) {
-    const remove = t("Remove from the List", "목록에서 지우기");
-    kids.push(press("btn remove", remove, async () => {
-      problem = await forget(a.name);
+  const news = lineSeen || isOver() || now.news !== "above" ? [] : newOnes();
+  // Without a line nobody knows what they are doing now. On the phone it says above why there is none.
+  const says = !up ? isSaid ? "" : t("Connecting again…", "다시 연결하고 있어요…") : a ? problem || stateOf(a) : onPhone && (now.atEnd || now.atTop) ? allState() : !now.atTop && now.at && dayOf(now.at);
+  // The phone shows neither the list nor the menu bar beside it.
+  const kids = isOver() ? [TITLES[page()] && el("b", "", TITLES[page()])]
+    : a ? [onPhone && press("round back", t("Back", "뒤로"), goBack, icon("left")), face(a.name, faceState(a)), el("b", "", a.name), says !== "" && el("span", "state", says), place && !onPhone && el("span", "folder", place)]
+    : [onPhone ? el("b", "", t("All Messages", "전체 대화")) : el("span", "slot"), says !== "" && el("span", "state", says)];
+  // What its bar offers: to stop one whose window is closed, or to take one off the list that has gone.
+  const [act, word] = !a || isOver() ? [] : a.unseen ? [halt, t("Stop", "멈추기")]
+    : !onPhone && !isGuest(a.name) && a.state === "away" && (a.closed || !a.note) ? [forget, t("Remove from the List", "목록에서 지우기")] : [];
+  if (act) {
+    kids.push(press("btn remove", word, async () => {
+      problem = await act(a.name);
       drawBar();
-    }, el("span", "", remove), icon("x")));
+    }, el("span", "", word), icon("x")));
   }
   if (news.length) kids.push(press("btn new-ones", "", () => goTo(news[0].id), icon("up"), t(`${news.length} new`, `새 글 ${news.length}개`)));
-  $("bar").classList.toggle("over", !now.atTop && !isOver());
+  $("bar").classList.toggle("over", isOver() ? $(page()).scrollTop > 0 : !now.atTop);
   $("bar").classList.toggle("wide", !$("wall").hidden);
-  const look = JSON.stringify([isOver() && $("wall").hidden + "", chat.view, a && [faceState(a), a.state, place], says, news[0]?.id, news.length]);
+  const look = JSON.stringify([page(), chat.view, a && [faceState(a), a.state, a.unseen, place], says, news[0]?.id, news.length, onPhone && [innerWidth, document.documentElement.style.fontSize]]);
   if (title.dataset.look !== look) {
     title.dataset.look = look;
     title.replaceChildren(...kids.filter(Boolean));
+    // Names without what they do say nothing, so without room for both it says how many.
+    const state = title.querySelector(".state");
+    if (onPhone && !a && state?.scrollHeight > state?.clientHeight + 2) state.textContent = allState(true);
     tellHoles();
   }
   // The way back down, with what came meanwhile.
   const more = String(unseen().filter(inView).length);
-  $("jump").hidden = now.atEnd;
+  // Not where it would lie on the bar.
+  $("jump").hidden = now.atEnd || onPhone && $("dock").getBoundingClientRect().top - $("bar").getBoundingClientRect().bottom < 56;
   if ($("jump").dataset.count !== more) {
     $("jump").dataset.count = more;
     $("jump").replaceChildren(icon("down"), more > 0 ? el("span", "", t(`${more} new`, `새 글 ${more}개`)) : "");
   }
+  drawTabs();
 }
 
-// Whoever looks at the end has seen all that this view shows.
+// Whoever looks at the end has seen all that this view shows; further up what begins in the window counts as seen.
 function looked() {
-  if (isWatched() && !isOver() && !isLarge() && sight().atEnd) {
-    const news = unseen().filter(inView);
-    saw(news);
-    if (news.length) drawList();
+  if (isWatched() && !isOver() && !isLarge() && !isLeading()) {
+    const { atEnd } = sight(), news = unseen().filter((m) => inView(m) && (atEnd || isBegun(m.id)));
+    if (news.length) {
+      saw(news);
+      drawList();
+    }
   }
   drawBar();
   drawBox();
+  makeRoom();
   tellApp();
 }
 whenLooked(() => chat.loaded && looked());
+// The chat ends above the box. What stands above the box of a phone gets smaller while the owner reads further up; its room at the
+// end stays then, or the chat would jump there.
+let room = 0;
+function makeRoom() {
+  const high = $("dock").offsetHeight;
+  if (!high || high === room || high < room && !sight().atEnd && ($("asks").firstChild || openHere().length)) return;
+  room = high;
+  resized(() => $("app").style.setProperty("--dock", high + "px"));
+}
 
 /* What the app around the page has to know */
 const told = {};
@@ -105,7 +130,7 @@ function tellQuiet() {
 
 /* What comes from the hub */
 let isNew = true; // until the chat is drawn for the first time
-on("message", (m, count, from) => {
+on("message", (m, count, from, isLate) => {
   if (m.sender === "owner") {
     // Answered in a notification, or in the middle of the chat with a click: whoever reads there stays there.
     if (!isWatched() || m.reply_to && !sight().atEnd && isInView(m.reply_to)) return;
@@ -116,7 +141,7 @@ on("message", (m, count, from) => {
   arrived(m.id);
   const { atEnd } = sight();
   // The line stands before the first one that came while nobody looked, until that one has been seen.
-  if (!(isWatched() && atEnd) && (newSince() === null || atEnd && (lineSeen || chat.seen >= newSince()))) {
+  if (!(isWatched() && atEnd && !isLate) && (newSince() === null || atEnd && (lineSeen || chat.seen >= newSince()))) {
     markNew(from.id);
     lineSeen = false;
   }
@@ -130,7 +155,8 @@ on("change", () => {
     // The switch of version 1.
     if (localStorage.getItem("notify") === "off") setting({ notify: false }).then(() => localStorage.removeItem("notify"), () => {});
     // What the page kept itself is gone when the chat gets another port; the hub has it.
-    for (const what of ["zoom", "folded"]) if (what in chat.settings) localStorage.setItem(what, chat.settings[what]);
+    // The phone keeps its own.
+    if (!onPhone) for (const what of ["zoom", "folded"]) if (what in chat.settings) localStorage.setItem(what, chat.settings[what]);
     resize();
     layout();
     const [first] = chat.seen ? unseen() : [];
@@ -139,15 +165,18 @@ on("change", () => {
     if (chat.view && !agent(chat.view)) chat.view = null;
     showDraft();
     reset();
-    if (wanted) showNews(wanted);
+    // Until now the app on the phone has its own cover over this page.
+    if (onPhone) $("log").focus();
+    tell({ loaded: true });
   } else draw();
+  if (wanted) showNews(wanted);
   drawList();
   drawSheets();
   looked();
   tellQuiet();
 });
 on("view", () => {
-  localStorage.setItem("view", chat.view || "");
+  memory.setItem("view", chat.view || "");
   problem = "";
   closeOver();
   reset();
@@ -155,7 +184,7 @@ on("view", () => {
   drawList();
   drawNothing();
   looked();
-  $("text").focus();
+  if (!onPhone) $("text").focus();
 });
 on("picture", (m) => {
   draw();
@@ -172,6 +201,7 @@ on("line", (isUp) => {
   const show = () => {
     up = isUp;
     drawBar();
+    if (onPhone) drawList();
   };
   if (isUp) show(); else if (up) broken = setTimeout(show, 1500);
 });
@@ -181,7 +211,7 @@ const isFolded = () => ["true", "yes"].includes(localStorage.getItem("folded"));
 function layout() {
   const folded = isFolded();
   // Not matchMedia: while the window changes, WebKit still says there what was.
-  document.body.classList.toggle("folded", folded || innerWidth <= 640);
+  document.body.classList.toggle("folded", !onPhone && (folded || innerWidth <= 640));
   $("fold").title = $("fold").ariaLabel = folded ? t("Show Names", "목록 펼치기") : t("Hide Names", "목록 접기");
   tellOnce("folded", { folded });
   tellHoles();
@@ -198,42 +228,49 @@ addEventListener("resize", () => {
   if (width !== innerWidth) drawWall();
   width = innerWidth;
 });
-new ResizeObserver(() => {
-  if ($("dock").offsetHeight) $("app").style.setProperty("--dock", $("dock").offsetHeight + "px");
-  dockGrew();
-}).observe($("dock"));
+new ResizeObserver(makeRoom).observe($("dock"));
 new ResizeObserver(tellHoles).observe($("tools"));
 
 // Only the size of the text; everything else stays as it is.
 const SIZES = [8.5, 9, 10, 11, 12, 13.5, 15];
-const zoomed = () => SIZES.find((size) => size === +localStorage.getItem("zoom")) || 10;
-const resize = () => (document.documentElement.style.fontSize = zoomed() + "px");
+const zoomed = () => SIZES.find((size) => size === +memory.getItem("zoom")) || 10;
+// The owner of a phone has set there already how large the text of all its apps is.
+const resize = () => {
+  document.documentElement.dataset.zoom = zoomed();
+  document.documentElement.style.fontSize = zoomed() * (window.agentPhone?.scale() || 1) + "px";
+};
+// by: so many steps larger or smaller, or as it was at first (0). Without it the owner has changed the size of all texts of the phone.
 function zoom(by) {
-  const next = by ? SIZES[SIZES.indexOf(zoomed()) + by] || zoomed() : 10;
-  localStorage.setItem("zoom", next);
+  const next = by ? SIZES[SIZES.indexOf(zoomed()) + by] || zoomed() : by === 0 ? 10 : zoomed();
+  memory.setItem("zoom", next);
   resized(resize);
   size();
+  drawSheets();
+  drawBar();
+  drawBox();
   tellHoles();
-  setting({ zoom: next }).catch(() => {});
+  if (!onPhone) setting({ zoom: next }).catch(() => {});
 }
 
 /* What a click and a key do */
-$("jump").onclick = () => latest(true);
+$("jump").onclick = onward;
 $("open-find").onclick = openFind;
 $("open-pictures").onclick = openPictures;
 $("open-settings").onclick = openSettings;
-$("find-close").onclick = closeOver;
 $("help").onclick = openGuide;
 // The cursor stays in the message box while the page around it is clicked.
 document.addEventListener("mousedown", (e) => {
   if (document.activeElement === $("text") && e.target.closest("#app, #fold") && !e.target.closest("textarea, input") && (e.target.closest("button") || !e.target.closest("#log"))) e.preventDefault();
 });
 $("log").addEventListener("click", (e) => {
-  if (getSelection().isCollapsed && !e.target.closest("a, button")) $("text").focus();
+  // On the phone that would bring up its keyboard.
+  if (!onPhone && getSelection().isCollapsed && !e.target.closest("a, button")) $("text").focus();
 });
 
-// In the app the menu of a right click has something only for a link, for marked text and where text is written.
+// In the app the menu of a right click has something only for a link, for marked text and where text is written. On the phone it is
+// a long press, which marks a word.
 document.addEventListener("contextmenu", (e) => {
+  if (onPhone) return;
   const marks = getSelection().isCollapsed ? [] : [...getSelection().getRangeAt(0).getClientRects()];
   const isMarked = marks.some((box) => e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom);
   if (inApp && !isMarked && !e.target.closest("a, textarea, input")) e.preventDefault();
@@ -259,23 +296,37 @@ document.addEventListener("keydown", (e) => {
     const m = chat.questions.find((q) => !chat.view || q.sender === chat.view) || chat.messages.findLast((m) => isForOwner(m) && m.sender !== HUB && (!chat.view || m.sender === chat.view));
     act(() => m && answer(m));
   } else if (cmd && inApp && /^[1-9]$/.test(e.key)) act(() => views()[e.key - 1] !== undefined && setView(views()[e.key - 1]));
-  // One step back at a time.
-  else if (e.key === "Escape") closeOver() || letGo() || chat.view && setView(null);
+  else if (e.key === "Escape") back();
 });
+// One step back at a time; whether there was one.
+const back = () => closeOver() || letGo() || Boolean(chat.view) && (setView(null), true);
 addEventListener("focus", looked);
+if (onPhone) document.addEventListener("visibilitychange", looked);
 
 /* What the Mac app calls */
-let wanted; // a click on a notification may start the app, long before the chat is there
+let wanted; // a click on a notification may start the app, long before the chat is there, or that message
+let leads = false;
+// On the way to it, what stands elsewhere has not been seen.
+const isLeading = () => leads || Boolean(wanted) && wanted <= chat.messages.at(-1)?.id;
 async function showNews(id) {
-  wanted = chat.loaded ? null : id;
+  wanted = chat.loaded && id <= chat.messages.at(-1)?.id ? null : id;
+  misses(Boolean(wanted) && chat.loaded);
   if (wanted) return;
+  leads = true;
   document.querySelectorAll("dialog[open]").forEach((node) => node.close());
   await hide();
+  turnPage("log");
   await goTo(id);
+  leads = false;
   turnTo(id);
+  looked();
 }
 window.agentChat = {
-  openSettings, setLogin, setBlocked, zoom,
+  openSettings, setLogin, setBlocked, setUpdates, zoom,
+  // Whether the app may close and open again now, for a new version, without anybody noticing.
+  // An open sheet is in the way only while a key is being entered there.
+  isCalm: async () => !document.querySelector("dialog[open] input:not([type=checkbox])") && !chat.agents.some((a) => a.state === "working")
+    && !(Date.now() - ms(chat.messages.at(-1)?.at) < 12e4) && !(await ask("/api/phone")).reads,
   setFullScreen: (on) => document.body.classList.toggle("full", on),
   find: openFind, showNews,
   reply: (id, text) => say(id, text),
@@ -285,7 +336,7 @@ window.agentChat = {
 for (const [id, name, label] of [["open-find", "find", t("Search (⌘F)", "찾기 (⌘F)")], ["open-pictures", "photo", t("All Pictures", "모든 그림")], ["open-settings", "gear", t("Settings (⌘,)", "설정 (⌘,)")],
   ["find-close", "x", t("Close (Esc)", "닫기 (Esc)")], ["send", "up", t("Send (Enter)", "보내기 (Enter)")], ["let-go", "x", t("Write something else (Esc)", "답 말고 다른 글 쓰기 (Esc)")], ["jump", "down", t("To the latest", "맨 아래로")]]) {
   $(id).append(icon(name));
-  $(id).title = $(id).ariaLabel = label;
+  $(id).title = $(id).ariaLabel = named(label);
 }
 $("fold").append(icon("side"));
 $("help").append(icon("help"), el("span", "label", el("b", "", t("How to Use", "사용법"))));
@@ -297,9 +348,12 @@ $("agents").ariaLabel = t("Who is in the chat", "채팅에 있는 AI");
 $("log").ariaLabel = t("Chat", "대화");
 $("text").ariaLabel = t("Message", "메시지");
 resize();
-chat.view = localStorage.getItem("view") || null;
+chat.view = onPhone && Date.now() - memory.getItem("left") > 6e5 ? null : memory.getItem("view") || null;
+// Who comes back to the phone after a while starts with the whole chat.
+if (onPhone) document.addEventListener("visibilitychange", () => memory.setItem("left", Date.now()));
 layout();
 showDraft();
 tell({ sheet: false });
-$("text").focus();
+if (!onPhone) $("text").focus();
 start();
+tell({ ready: true });

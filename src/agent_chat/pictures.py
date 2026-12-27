@@ -7,6 +7,8 @@ import contextlib
 import hashlib
 import os
 import re
+import stat
+import struct
 import time
 from pathlib import Path
 
@@ -39,6 +41,61 @@ def place(path):
     if path.startswith("/Volumes/"):
         return "/".join(path.split("/")[:3])
     return next((f"{home}/{name}" for name in PRIVATE if f"{path}/".startswith(f"{home}/{name}/")), "")
+
+
+def size(path):
+    """How wide and high a picture shows, by its first bytes, so that the page keeps its room before there is a copy. None if they
+    do not tell."""
+    path = os.path.expanduser(path)
+    try:
+        # Whoever opens a pipe waits for its other end.
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
+        with open(path, "rb") as file:
+            head = file.read(30)
+            if head.startswith(b"\x89PNG"):
+                found = struct.unpack(">II", head[16:24])
+            elif head.startswith(b"GIF8"):
+                found = struct.unpack("<HH", head[6:10])
+            elif head.startswith(b"\xff\xd8"):
+                found = jpeg_size(file)
+            elif head[8:15] == b"WEBPVP8":
+                found = webp_size(head)
+            else:
+                return None
+    except (OSError, ValueError, struct.error):
+        return None
+    return found if found and min(found) > 0 else None
+
+
+def jpeg_size(file):
+    """The size stands behind other parts, and one of those says whether the camera was held upright."""
+    file.seek(2)
+    is_turned = False
+    while True:
+        mark, kind, length = struct.unpack(">BBH", file.read(4))
+        if mark != 0xFF or length < 2:
+            return None
+        if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+            high, wide = struct.unpack(">xHH", file.read(5))
+            return (high, wide) if is_turned else (wide, high)
+        part = file.read(length - 2)
+        if kind == 0xE1 and part.startswith(b"Exif\0\0"):
+            facts, order = part[6:], "<" if part[6:8] == b"II" else ">"
+            with contextlib.suppress(struct.error):
+                [at] = struct.unpack_from(order + "I", facts, 4)
+                [many] = struct.unpack_from(order + "H", facts, at)
+                said = dict(struct.unpack_from(order + "H6xH", facts, at + 2 + 12 * i) for i in range(many))
+                is_turned |= said.get(0x0112, 1) > 4
+
+
+def webp_size(head):
+    if head[15:16] == b"X":
+        return int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1
+    if head[15:16] == b"L":
+        bits = int.from_bytes(head[21:25], "little")
+        return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+    return tuple(side & 0x3FFF for side in struct.unpack("<HH", head[26:30]))
 
 
 def sips(*args):
@@ -79,12 +136,15 @@ def keep(folder, path):
                     shutil.copyfile(source, made)
                 else:
                     # sips would enlarge a picture that is smaller.
-                    size = ("-Z", str(longest)) if max(width, height) > longest else ()
+                    fit = ("-Z", str(longest)) if max(width, height) > longest else ()
                     form = ("png",) if clear else ("jpeg", "-s", "formatOptions", "80")
-                    sips(*size, "-s", "format", *form, source, "--out", made)
+                    sips(*fit, "-s", "format", *form, source, "--out", made)
                 if not os.path.exists(made):
                     return None
                 os.replace(made, folder / target)
+    # A photo that was taken upright lies on its side in the file, and only the copy says how it shows.
+    if (shows := size(folder / large)) and (shows[0] > shows[1]) != (width > height):
+        width, height = height, width
     return {"copy": large, "small": small, "width": width, "height": height}
 
 
