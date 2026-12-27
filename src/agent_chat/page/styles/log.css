@@ -1,0 +1,100 @@
+/* The log */
+.scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; overscroll-behavior: contain; }
+.col { width: min(100% - 2 * var(--pad), var(--slot) + var(--gap) + var(--text)); margin: 0 auto; }
+#flow { padding: 0 0 calc(var(--dock) + 32px); min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; isolation: isolate; }
+.item { position: relative; display: grid; grid-template-columns: var(--slot) minmax(0, 1fr); column-gap: var(--gap); margin-top: 32px; }
+.item > .in { min-width: 0; }
+.item.flash::before, .script > li.flash::before { content: ""; position: absolute; inset: -10px -12px; border-radius: 16px; background: var(--hollow); z-index: -1; animation: flash 1.8s ease-out forwards; }
+@keyframes flash { 60% { opacity: 1; } to { opacity: 0; } }
+
+.day { margin-top: 40px; font-weight: 600; color: var(--ink-2); }
+.new > .in { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.new > .in::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .5; }
+.note { margin-top: 20px; color: var(--ink-2); }
+.note > .in { padding-top: 4px; }
+
+/* What the owner wrote */
+.own { margin-top: 40px; }
+.day + .own, .new + .own { margin-top: 20px; }
+.own > .me { margin-top: calc(1.3rem - 6px); }
+.said { font-size: 1.7rem; line-height: 2.6rem; font-weight: 600; letter-spacing: -.01em; white-space: pre-wrap; text-wrap: pretty; -webkit-user-select: text; user-select: text; cursor: text; }
+.said.long { font-size: 1.5rem; line-height: 2.4rem; letter-spacing: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); margin-top: 4px; }
+.meta .need { color: var(--ink); font-weight: 500; }
+.fresh > .in { animation: rise .32s var(--ease); }
+.fresh > :is(.me, .face) { animation: pop .32s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes pop { from { transform: scale(0); } }
+.own .pics { margin: 10px 0 8px; }
+
+/* What an agent wrote for the owner */
+.own + .news, .own + .talk, .own + .note, .day + .news { margin-top: 22px; }
+.day + .talk, .day + .note, .new + :is(.news, .talk, .note) { margin-top: 14px; }
+.news.on { margin-top: 12px; }
+/* The middle of the face lies on that of the name, whatever the size of the text. */
+.news > .face { margin-top: calc(1rem - 10px); }
+.who { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; }
+.who b { font-weight: 600; }
+.who time { flex: none; font-size: 1.2rem; white-space: nowrap; color: var(--ink-2); }
+.acts { position: absolute; right: 0; top: 0; display: flex; opacity: 0; transition: opacity .12s; background: var(--paper); border-radius: 14px; }
+.item:hover > .acts, .acts:focus-within { opacity: 1; }
+.acts .round, .code .round { width: 28px; height: 28px; color: var(--ink-2); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.quick .btn { display: grid; justify-items: center; max-width: 100%; white-space: normal; text-align: start; }
+/* The answer is on its way. */
+.quick .btn.chosen { background: var(--accent); color: var(--on-accent); }
+.quick[inert] .btn:not(.chosen) { opacity: .45; }
+/* What answers nothing looks like none of the answers. */
+.btn.quiet:not(:hover, :active) { background: none; }
+@media (hover: none) { .btn.quiet:not(:active) { background: none; } }
+.btn.quiet { color: var(--ink-2); }
+/* The box answers it already. */
+.aimed .to-answer { display: none; }
+
+.body { font-size: 1.5rem; line-height: 2.4rem; -webkit-user-select: text; user-select: text; cursor: text; }
+.body.lead { font-size: 1.8rem; line-height: 2.7rem; font-weight: 700; letter-spacing: -.012em; text-wrap: pretty; }
+.body + .body { margin-top: 8px; }
+/* What is asked, for as long as it waits for the owner. */
+.body.asked { position: relative; }
+.body.asked:not(.lead) { font-weight: 600; }
+.body.asked::before { content: ""; position: absolute; left: -11px; top: .4rem; bottom: .4rem; width: 3px; border-radius: 2px; background: var(--accent); opacity: .4; transition: opacity .2s; }
+.aimed .body.asked::before { opacity: 1; }
+.body > * + * { margin-top: 10px; }
+.body :is(h3, h4, h5) { font-size: 1.5rem; font-weight: 700; }
+.body h3 { font-size: 1.7rem; line-height: 2.6rem; }
+.body * + :is(h3, h4, h5) { margin-top: 20px; }
+.body strong { font-weight: 600; }
+.body.lead strong { font-weight: inherit; }
+.body :is(ul, ol) { padding-left: 20px; }
+.body ul { list-style: disc; }
+.body ol { list-style: decimal; }
+.body li + li { margin-top: 4px; }
+.body li > :is(ul, ol, p, .code) { margin-top: 4px; }
+.body li::marker { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.body li.task { list-style: none; margin-left: -20px; padding-left: 24px; position: relative; }
+.check { position: absolute; left: 0; top: .4rem; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.check.on { background: var(--ink); color: var(--paper); box-shadow: none; }
+.check .icon { width: 10px; height: 10px; margin: 3px; stroke-width: 3; }
+.body code { font: .87em/1.4 var(--mono); background: var(--hollow); padding: 2px 5px; border-radius: 5px; }
+.body blockquote { padding-left: 14px; border-left: 3px solid var(--line); color: var(--ink-2); }
+.body blockquote > * + * { margin-top: 6px; }
+.body hr { border: 0; height: 1px; background: var(--line); margin: 20px 0; }
+.code { position: relative; isolation: isolate; background: var(--hollow); border-radius: 12px; }
+.code pre { padding: 12px 48px 12px 16px; overflow-x: auto; }
+/* The first line ends before the button. */
+.code::after { content: ""; position: absolute; right: 0; top: 0; width: 56px; height: calc(12px + 2.1rem); border-radius: 0 12px 0 0; background: linear-gradient(to left, var(--hollow) 40px, transparent); pointer-events: none; }
+.body .code code { background: none; padding: 0; font-size: 1.3rem; line-height: 2.1rem; white-space: pre; }
+.code .round { position: absolute; z-index: 1; right: 6px; top: 6px; }
+@media (hover: hover) { .code .round:hover { background: var(--press-2); } }
+.body table { border-collapse: collapse; display: block; overflow-x: auto; font-variant-numeric: tabular-nums; }
+.body :is(th, td) { padding: 6px 0 6px 32px; white-space: nowrap; border-bottom: 1px solid var(--line); text-align: left; }
+.body :is(th, td):first-child { padding-left: 0; }
+.body th { font-size: 1.3rem; font-weight: 400; color: var(--ink-2); }
+.body tr:last-child td { border-bottom: 0; }
+.body td.text { white-space: normal; min-width: 200px; }
+.body a { overflow-wrap: anywhere; word-break: break-word; }
+.mention { font-weight: 600; }
+.file { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+@media (hover: hover) { .file:hover { color: var(--ink); } }
+.body.folded { max-height: 21.6rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.in > .more { margin-top: 6px; }

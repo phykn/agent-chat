@@ -10,10 +10,10 @@ import pytest
 from musegadget import muse_turn
 from musegadget.link_client import HttpStreamError, Outcome
 
-from agent_chat.agents import gadget, muse
-from agent_chat.agents.gadget import Commands
-from agent_chat.agents.muse import MuseLink
-from agent_chat.agents.process import alive
+from agent_chat.agents.guests import gadget, muse
+from agent_chat.agents.guests.gadget import Commands
+from agent_chat.agents.guests.muse import MuseLink
+from agent_chat.agents.sessions.process import alive
 from agent_chat.store import Refused
 
 TOKEN = "mgst_" + "A" * 43

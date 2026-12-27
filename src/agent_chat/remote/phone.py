@@ -15,6 +15,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .relay import Link, save
+from .sealed import DATA, HELLO, READY, Sealed
 
 log = logging.getLogger("agent_chat")
 
@@ -30,39 +31,10 @@ ALLOWED = re.compile(r"GET (/page\.zip|/app\.apk|/picture/[\w.-]+|/api/(chat|eve
                      r"|POST /api/(chat|seen|question/drop|picture|settings|agents/stop)")
 # Of these, which has parts that are for the Mac alone, such as opening a file there: what may be in a question.
 PARTS = {"/api/picture": lambda asked: asked.get("do") == "copy", "/api/settings": lambda asked: asked.keys() <= {"site"}}
-# The first byte of what goes over the line: who begins, who answers that, and what is sealed.
-HELLO, READY, DATA = 1, 2, 3
 # How many bytes of an answer go into one message, and how many one question may have: the longest message, escaped as JSON.
 PIECE, LONGEST = 64_000, 250_000
 # Text of more bytes than this goes packed: the owner may pay for what comes over a mobile network.
 WORTH = 400
-
-
-class Sealed:
-    """One conversation over the line. Each side brings 16 random bytes, so its keys are new each time and nothing of an earlier
-    one can be sent again. Every message counts on, so none can be left out, doubled or put elsewhere."""
-
-    def __init__(self, secret, phone_salt, mac_salt, is_mac=True):
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        from cryptography.hazmat.primitives.hashes import SHA256
-        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-        def cipher(side):
-            return AESGCM(HKDF(SHA256(), 32, phone_salt + mac_salt, b"agent-chat " + side).derive(secret))
-        mine, theirs = (b"mac", b"phone") if is_mac else (b"phone", b"mac")
-        self.out, self.into, self.sent, self.got = cipher(mine), cipher(theirs), 0, 0
-
-    def seal(self, head, body=b""):
-        plain = json.dumps(head).encode()
-        self.sent += 1
-        return bytes([DATA]) + self.out.encrypt(self.sent.to_bytes(12), struct.pack(">I", len(plain)) + plain + body, None)
-
-    def open(self, message):
-        """The head and the body; an error if anybody has touched it."""
-        plain = self.into.decrypt((self.got + 1).to_bytes(12), message[1:], None)
-        self.got += 1
-        [size] = struct.unpack(">I", plain[:4])
-        return json.loads(plain[4:4 + size]), plain[4 + size:]
 
 
 class PhoneLink(Link):

@@ -3,9 +3,11 @@
 import { $, ask, dayKey, dayOf, el, onPhone, press, t, timeOf, words } from "../shared/base.js";
 import { chat, on } from "../shared/chat.js";
 import { drawList, faceOf } from "./list.js";
-import { goTo, isForOwner, lookAgain } from "./log.js";
+import { isForOwner } from "./log/blocks.js";
+import { goTo, lookAgain } from "./log/log.js";
 import { isSaid } from "./phone.js";
-import { itemsOf, openWall, rows } from "./pictures.js";
+import { itemsOf } from "./pictures/tiles.js";
+import { openWall, rows } from "./pictures/wall.js";
 import { plain } from "../shared/text.js";
 
 let round = 0; // only the answer to the latest question counts

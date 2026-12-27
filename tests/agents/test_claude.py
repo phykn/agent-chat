@@ -11,13 +11,13 @@ import httpx2
 import pytest
 from helpers import until
 
-from agent_chat.agents import session
-from agent_chat.agents.claude import SENTENCE_FOR_NEW, is_plain
-from agent_chat.agents.process import SENTENCE
 from agent_chat.agents.rules import MARKS, RULES
-from agent_chat.hub import view
-from agent_chat.hub import waiting as line
+from agent_chat.agents.sessions import names, session
+from agent_chat.agents.sessions.hook import SENTENCE_FOR_NEW, is_plain
+from agent_chat.agents.sessions.process import SENTENCE
 from agent_chat.chat.lines import HALTED, USED_UP
+from agent_chat.hub import view
+from agent_chat.hub.calling import waiting as line
 
 
 @pytest.fixture
@@ -210,10 +210,10 @@ def test_a_hook_ends_with_its_session(store, join, hook, claude, tmp_path, monke
     me.join("coder")
     (tmp_path / "claude").symlink_to("/bin/sh")
     window = hook("PostToolUse", ends=False, before=[tmp_path / "claude", "-c", '"$@"; true', "sh"])
-    until(lambda: store.pid("coder") == window.pid and session.is_waiting(me.key_path))
+    until(lambda: store.pid("coder") == window.pid and names.is_waiting(me.key_path))
     window.kill()
     window.wait()
-    until(lambda: not session.is_waiting(me.key_path))
+    until(lambda: not names.is_waiting(me.key_path))
     assert store.list_agents()[0]["state"] == "away"
 
 

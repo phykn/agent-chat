@@ -10,13 +10,13 @@ from datetime import UTC, datetime
 import pytest
 from helpers import until
 
-from agent_chat.agents import codex, session
-from agent_chat.agents.process import SENTENCE
-from agent_chat.agents.session import Session
+from agent_chat.agents.sessions import codex, session
+from agent_chat.agents.sessions.process import SENTENCE
+from agent_chat.agents.sessions.session import Session
 from agent_chat.chat.clock import ago
-from agent_chat.hub import Hub
-from agent_chat.hub.calls import COMES_WITHIN
 from agent_chat.chat.lines import FAILED, HALTED, NOT_COMING, PAUSED, USED_UP
+from agent_chat.hub import Hub
+from agent_chat.hub.calling.calls import COMES_WITHIN
 
 THREAD = "01a2b3c4-d5e6-7123-8123-0123456789ab"
 HOLD = "import fcntl, sys, time; file = open(sys.argv[1], 'w'); fcntl.lockf(file, fcntl.LOCK_EX); print('held', flush=True); time.sleep(60)"

@@ -1,0 +1,67 @@
+/* The message box */
+#dock { position: absolute; inset: auto 0 0; z-index: 12; padding-bottom: 14px; pointer-events: none; }
+#dock::before { content: ""; position: absolute; inset: -28px 14px 0 0; background: linear-gradient(var(--paper-0), var(--paper) 40px); }
+#dock > .col { position: relative; }
+#dock > .col > * { pointer-events: auto; }
+#box { position: relative; margin: 0 -10px; border-radius: 23px; box-shadow: var(--lift); }
+#form { display: grid; grid-template-columns: var(--slot) minmax(0, 1fr) auto; column-gap: var(--gap); padding: 9px 10px; align-items: end; }
+/* All of it stands on the first line of the text, whatever its size. */
+#form { --row: calc((2.4rem + 4px - 28px) / 2); }
+#form .me { align-self: start; margin-top: calc(8px + var(--row)); transition: background .2s; }
+#form.asked .me { background: var(--accent); }
+#form.sending { opacity: .6; }
+.write { display: flex; align-items: flex-start; gap: 8px; }
+#aim { flex: none; max-width: 45%; margin: 0 -6px; padding: 2px 6px; border-radius: 8px; font-size: 1.5rem; line-height: 2.4rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) { #aim:hover { background: var(--press); } }
+#let-go { margin: var(--row) -4px 0 -6px; }
+#text { flex: 1; min-width: 0; min-height: 28px; max-height: calc(16.8rem + 4px); padding: 2px 0; font-size: 1.5rem; line-height: 2.4rem; border: 0; background: none; resize: none; overflow-y: auto; display: block; -webkit-user-select: text; user-select: text; }
+#send { width: 28px; height: 28px; margin-bottom: var(--row); border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; transition: transform .2s var(--ease), opacity .15s; }
+#send .icon { stroke-width: 2.4; }
+#send:disabled { transform: scale(.4); opacity: 0; }
+.ask { display: grid; grid-template-columns: var(--slot) minmax(0, 1fr); column-gap: var(--gap); padding: 14px 10px 4px; align-items: start; animation: ask .24s var(--ease); }
+.ask.same { animation: none; }
+@keyframes ask { from { opacity: 0; transform: translateY(8px); } }
+.ask .words { cursor: pointer; }
+.ask .pics { margin-top: 8px; }
+.ask .quick { margin: 10px 0 6px; }
+.ask .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding-top: 4px; }
+.ask .title b { font-weight: 600; }
+.ask .title span { font-size: 1.2rem; color: var(--ink-2); }
+.ask .words p { font-size: 1.5rem; line-height: 2.3rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; -webkit-user-select: text; user-select: text; }
+/* What is asked rests on it. */
+.ask:not(.quote) .words > p { -webkit-line-clamp: 4; }
+.ask .q { max-height: 30vh; overflow-y: auto; }
+.ask .words .q p { font-size: 1.7rem; line-height: 2.6rem; font-weight: 600; display: block; }
+.ask .q p + p { margin-top: 2px; }
+/* As much of it as is needed while the answer is written. */
+.ask.short:not(.quote) :is(.quick, .pics, .more, .words > p) { display: none; }
+.ask.line-to { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 9px 10px 3px; }
+.ask.line-to > span:not(.face) { flex: 1; min-width: 0; font-size: 1.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask.line-to b { display: inline-block; max-width: 60%; margin-right: 3px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.ask.line-to > .icon { color: var(--ink-2); }
+.ask.quote .words p { font-size: 1.3rem; line-height: 2rem; color: var(--ink-2); }
+.ask:is(.bad, .done) { display: flex; flex-wrap: wrap; gap: 6px var(--gap); align-items: center; }
+/* With large text the buttons go below. */
+.ask:is(.bad, .done) > p { flex: 1 1 min(14rem, 100% - var(--slot) - var(--gap)); min-width: 0; }
+.ask:is(.bad, .done) > .icon { flex: none; width: 20px; height: 20px; margin: 4px; color: var(--red); }
+.ask.done > .icon { color: var(--ink-2); }
+.ask .side { position: static; overflow: visible; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+/* The way down lies beside the text where there is room for it, else above the box, where the text fades out. */
+#jump { position: absolute; left: 50%; translate: -50%; bottom: calc(100% + 10px); height: 32px; min-width: 32px; padding: 0 8px; border-radius: 16px; box-shadow: var(--lift-low); display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }
+#jump span { padding-right: 4px; white-space: nowrap; }
+#dock:has(#jump:not([hidden]))::before { top: -72px; background: linear-gradient(var(--paper-0), var(--paper) 36px); }
+@container main (min-width: 862px) {
+  #jump { left: calc(100% + 22px); translate: none; bottom: 7px; }
+  #dock:has(#jump:not([hidden]))::before { top: -28px; background: linear-gradient(var(--paper-0), var(--paper) 40px); }
+}
+/* Where only a number fits. */
+@container main (min-width: 862px) and (max-width: 941px) {
+  #jump span { display: none; }
+  #jump:not([data-count="0"])::after { content: attr(data-count); padding-right: 4px; }
+}
+#suggest { position: absolute; left: -10px; bottom: calc(100% + 8px); z-index: 2; width: 320px; max-height: min(392px, 100vh - 150px); overflow-y: auto; border-radius: 16px; box-shadow: var(--lift); padding: 6px; }
+#suggest li { display: grid; grid-template-columns: 28px auto minmax(0, 1fr); gap: 10px; align-items: center; min-height: 38px; padding: 0 10px 0 6px; border-radius: 10px; }
+#suggest b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#suggest li > span:last-child { font-size: 1.2rem; color: var(--ink-2); text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suggest li[aria-selected="true"] { background: var(--press-2); }
+#suggest li[aria-selected="true"] > span:last-child { color: var(--ink); }

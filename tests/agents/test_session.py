@@ -20,8 +20,9 @@ import httpx2
 import pytest
 from helpers import PNG, until
 
-from agent_chat.agents import session
-from agent_chat.agents.session import Session, pick_name
+from agent_chat.agents.sessions import names, session
+from agent_chat.agents.sessions.names import pick_name
+from agent_chat.agents.sessions.session import Session
 
 
 def wait_aside(me):
@@ -148,7 +149,7 @@ def test_a_name_stays_with_its_project(store, join, tmp_path, monkeypatch):
 
 
 def test_a_folder_named_in_hangul(store, join, tmp_path, monkeypatch):
-    assert session.in_latin("값진 소설") == session.in_latin(unicodedata.normalize("NFD", "값진 소설")) == "gapjin soseol"
+    assert names.in_latin("값진 소설") == names.in_latin(unicodedata.normalize("NFD", "값진 소설")) == "gapjin soseol"
     (tmp_path / "가계부 2026").mkdir()
     monkeypatch.chdir(tmp_path / "가계부 2026")
     join("s1")
@@ -332,8 +333,8 @@ def test_what_a_session_is_told(store, join, capsys):
 
 
 def test_an_answer_waits_until_the_session_has_read_what_came_since(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.waiting.WAIT", 0.1)
-    monkeypatch.setattr("agent_chat.hub.waiting.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.WAIT", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.LOOK", 0.1)
     me = join("s1", "coder")
     me.note_hooks()
     store.add_agent("web")
@@ -470,7 +471,7 @@ def test_a_waiting_session_hears_a_message_at_once(store, start_hub, tmp_path, m
 
 
 def test_a_wait_ends_when_its_name_is_gone_or_its_claude_code_quits(store, join, claude, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.waiting.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.LOOK", 0.1)
     old = wait_aside(join("old", "coder", pid=claude.pid))
     # After /clear the same Claude Code joins as a new session, which has nothing more to do about the wait from before.
     new = wait_aside(join("new", "coder", pid=claude.pid))
@@ -506,7 +507,7 @@ def test_what_comes_after_claude_code_quit_is_left_for_its_next_start(start_hub,
 
 
 def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.waiting.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.LOOK", 0.1)
     first = wait_aside(join("s1", "coder", pid=claude.pid))
     second = join("s1", pid=os.getpid())
     with pytest.raises(ValueError, match="also open in another window"):
@@ -525,7 +526,7 @@ def test_a_session_open_in_two_windows(store, join, claude, short_naps, monkeypa
 
 
 def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, join, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.waiting.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.LOOK", 0.1)
     me = join("s1", "coder")
     before = wait_aside(me)
     me.leave()
@@ -538,7 +539,7 @@ def test_a_session_that_waits_can_leave_and_come_back_under_another_name(store, 
 
 
 def test_leaving_after_clear_takes_out_what_the_session_was_before(store, join, claude, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr("agent_chat.hub.waiting.LOOK", 0.1)
+    monkeypatch.setattr("agent_chat.hub.calling.waiting.LOOK", 0.1)
     join("other", "web", pid=os.getpid())
     before = wait_aside(join("before", "coder", pid=claude.pid))
     capsys.readouterr()
@@ -605,7 +606,7 @@ def test_a_wait_goes_on_while_the_app_is_updated(store, start, tmp_path):
     env = {"HOME": str(tmp_path), "PWD": str(work), "PYTHONPATH": str(installed.parent)}
 
     def install():
-        shutil.copytree(Path(session.__file__).parents[1], installed, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(Path(session.__file__).parents[2], installed, ignore=shutil.ignore_patterns("__pycache__"))
 
     def start_hub(**more):
         hub = start("serve", env=env | more)
@@ -665,7 +666,7 @@ def test_a_session_brings_the_pictures_of_the_place_it_works_in(store, start_hub
     cat, dog = shown()
     assert cat and dog is None and web.get(f"/picture/{cat}").content == PNG
     # It looks for the dog once more, a while later; then the picture counts as not there.
-    monkeypatch.setattr("agent_chat.hub.pictures.SECOND_LOOK", 0)
+    monkeypatch.setattr("agent_chat.hub.messages.pictures.SECOND_LOOK", 0)
     artist.show_inbox()
     assert shown() == [cat]
     # Nobody can pass off another file as a copy.

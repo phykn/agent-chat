@@ -8,18 +8,11 @@ import sys
 import pytest
 from helpers import until
 
-from agent_chat.agents import claude as calls
-from agent_chat.agents.claude import (
-    SENTENCE_FOR_CLOSED,
-    SENTENCE_FOR_NEW,
-    START,
-    add_start_hook,
-    how_it_ended,
-)
-from agent_chat.agents.session import how_to_call
+from agent_chat.agents.sessions import claude as calls
+from agent_chat.agents.sessions.claude import SENTENCE_FOR_CLOSED, how_it_ended
+from agent_chat.agents.sessions.hook import SENTENCE_FOR_NEW, START, add_start_hook
+from agent_chat.agents.sessions.session import how_to_call
 from agent_chat.chat.clock import ago
-from agent_chat.hub import Hub, view, waiting
-from agent_chat.hub.calls import MOST_CALLS
 from agent_chat.chat.lines import (
     FAILED,
     HALTED,
@@ -32,6 +25,9 @@ from agent_chat.chat.lines import (
     SILENT,
     USED_UP,
 )
+from agent_chat.hub import Hub, view
+from agent_chat.hub.calling import waiting
+from agent_chat.hub.calling.calls import MOST_CALLS
 
 real_command = calls.command
 

@@ -214,7 +214,7 @@ def test_a_long_task_keeps_its_name_while_claude_code_runs(store, tmp_path):
     import os
     from datetime import UTC, datetime, timedelta
 
-    from agent_chat.agents.session import busy_names
+    from agent_chat.agents.sessions.names import busy_names
 
     store.add_agent("web")
     store.set_process("web", os.getpid())

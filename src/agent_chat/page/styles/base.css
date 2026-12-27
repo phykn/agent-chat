@@ -1,0 +1,87 @@
+/* Text is sized in rem, where 1rem is 10px at the usual text size; everything else in px, so that only the text grows. */
+:root {
+  color-scheme: light dark;
+  font-size: 10px;
+  --paper: #fff;
+  --paper-0: rgb(255 255 255 / 0);
+  --ink: #1d1d1f;
+  --ink-2: #67676d;
+  --hollow: #f3f3f5;
+  --press: rgb(0 0 0 / .06);
+  --press-2: rgb(0 0 0 / .1);
+  --line: rgb(0 0 0 / .1);
+  /* The thinnest line that the screen shows on all sides. */
+  --hair: 1px;
+  --float: #fff;
+  --sheet: #fff;
+  --lift: 0 0 0 var(--hair) rgb(0 0 0 / .14), 0 1px 2px rgb(0 0 0 / .05), 0 10px 32px rgb(0 0 0 / .13);
+  --lift-low: 0 0 0 var(--hair) rgb(0 0 0 / .12), 0 2px 10px rgb(0 0 0 / .07);
+  --edge: inset 0 0 0 var(--hair) rgb(0 0 0 / .14);
+  /* The arcs of the app icon. */
+  --green: #4fb286;
+  --orange: #e07a55;
+  --blue: #5b8def;
+  --accent: #007aff;
+  --on-accent: #fff;
+  --red: #c40013;
+  --claude: #d97757;
+  --muse: #0064e0;
+  --mark: #ffcc00;
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
+  /* Faces stand in the slot, all text starts right of it. */
+  --slot: 28px;
+  --gap: 16px;
+  --text: 640px;
+  --pad: 32px;
+  --side: 248px;
+  --bar: 52px;
+  --dock: 60px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+@media (min-resolution: 2dppx) { :root { --hair: .5px; } }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1e1e20;
+    --paper-0: rgb(30 30 32 / 0);
+    --ink: #f3f3f5;
+    --ink-2: #a5a5ac;
+    --hollow: #29292c;
+    --press: rgb(255 255 255 / .08);
+    --press-2: rgb(255 255 255 / .13);
+    --line: rgb(255 255 255 / .12);
+    --float: #333337;
+    --sheet: #2a2a2d;
+    --lift: 0 0 0 var(--hair) rgb(0 0 0 / .6), inset 0 0 0 var(--hair) rgb(255 255 255 / .16), 0 12px 36px rgb(0 0 0 / .4);
+    --lift-low: 0 0 0 var(--hair) rgb(0 0 0 / .5), inset 0 0 0 var(--hair) rgb(255 255 255 / .14), 0 2px 10px rgb(0 0 0 / .25);
+    --edge: inset 0 0 0 var(--hair) rgb(255 255 255 / .16);
+    --accent: #0a84ff;
+    --red: #ff9a94;
+    --muse: #4b9bff;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font: 1.3rem/2rem var(--font);
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; text-align: start; }
+ul, ol { list-style: none; padding: 0; }
+a { text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 3px; color: inherit; }
+svg { display: block; }
+time { font-variant-numeric: tabular-nums; }
+:focus { outline: none; }
+:focus-visible:not(textarea, #query, .scroll, dialog, #viewer) { outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.whole { white-space: nowrap; }

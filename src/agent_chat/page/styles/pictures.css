@@ -1,0 +1,19 @@
+/* Pictures: one row has one height, each picture its own shape; nothing is measured by a script */
+.pics { display: flex; gap: 6px; align-items: flex-start; width: min(100%, var(--sum) * var(--h)); }
+.pic { position: relative; flex: var(--a) 1 0; min-width: 0; aspect-ratio: var(--a); border-radius: 10px; overflow: hidden; background: var(--hollow); }
+.pic:enabled { cursor: zoom-in; }
+.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--edge); }
+.pic .plus { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: rgb(0 0 0 / .48); color: #fff; font-size: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pic.closed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 1.2rem; line-height: 1.6rem; color: var(--ink-2); text-align: center; }
+.pic.closed span { max-width: calc(100% - 20px); max-height: 4.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pic.failed span { white-space: normal; }
+.pic.soon > * { animation: appear .3s 3s backwards; }
+@keyframes appear { from { opacity: 0; } }
+.pic.closed:enabled { cursor: pointer; }
+.pic.frame { display: grid; place-content: center; }
+.pic.frame::after { box-shadow: none; }
+.pic.frame .ring { width: 40px; height: 40px; }
+.news .pics, .remote { margin-top: 14px; }
+.remote { display: flex; flex-wrap: wrap; gap: 8px; }
+.remote img { display: block; max-width: 100%; max-height: 400px; border-radius: 10px; }

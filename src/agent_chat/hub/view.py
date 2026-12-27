@@ -2,7 +2,7 @@ import contextlib
 import time
 from datetime import UTC, datetime
 
-from ..agents.claude import LOGS
+from ..agents.sessions.claude import LOGS
 from ..chat.clock import ago
 from ..chat.lines import (
     DOES_NOT_COME,
@@ -16,7 +16,7 @@ from ..chat.lines import (
 )
 from ..chat.messages import CODEX, GUESTS, MUSE, PICKLE, wants
 from ..store.agents import runs
-from .inbox import pick
+from .messages.inbox import pick
 
 # What the app gets of a message, and what the agents get.
 FOR_APP = ("id", "sender", "text", "at", "reply_to", "to", "news", "kind")

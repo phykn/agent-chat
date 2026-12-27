@@ -1,0 +1,65 @@
+/* The window. The page is painted around the list and not behind it: there the Mac's own material shows. */
+#app { position: fixed; inset: 0; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
+.side { position: relative; overflow: hidden; }
+aside { position: absolute; inset: 8px; border-radius: 18px; padding: 44px 8px 8px; display: flex; flex-direction: column; box-shadow: inset 0 0 0 var(--hair) var(--line), 0 1px 6px rgb(0 0 0 / .07), 0 0 0 400px var(--paper); }
+main { position: relative; container: main / inline-size; min-width: 0; background: var(--paper); display: grid; grid-template-rows: var(--bar) minmax(0, 1fr); }
+.pages { position: relative; min-height: 0; }
+
+/* The list */
+#agents { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 4px 8px; }
+.row { width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; min-height: calc(3.4rem + 10px); padding: 5px 10px 5px 8px; border-radius: 10px; }
+@media (hover: hover) { .row:hover { background: var(--press); } }
+.row[aria-pressed="true"] { background: var(--press-2); }
+.row b, .row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row b { font-weight: 500; line-height: 1.8rem; }
+.row small { font-size: 1.2rem; line-height: 1.6rem; color: var(--ink-2); }
+.row .when { font-size: 1.2rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.row small.need { color: var(--ink); font-weight: 600; }
+.row small:is(.need, .long) { white-space: normal; }
+.row[aria-pressed="true"] :is(small, .when) { color: var(--ink); }
+.row > .icon { margin: 0 6px; color: var(--ink-2); transition: transform .24s var(--ease); }
+.row[aria-expanded="true"] > .icon { transform: rotate(180deg); }
+/* Something for the owner; with a mark if an AI is stuck without them. */
+.you { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); display: block; }
+.you.stuck { width: 16px; height: 16px; color: var(--on-accent); margin-right: -3px; }
+.you .icon { width: 12px; height: 12px; margin: 2px; stroke-width: 3.4; }
+#nobody { padding: 8px 10px 14px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); }
+#help, #help b { color: var(--ink-2); font-weight: 400; }
+#fold { position: fixed; z-index: 20; left: 200px; top: 10px; }
+
+/* The bar */
+#bar { position: relative; z-index: 10; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 max(var(--pad), (100% - var(--slot) - var(--gap) - var(--text)) / 2); min-width: 0; }
+#bar::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--line); opacity: 0; transition: opacity .15s; }
+#bar.over::after { opacity: 1; }
+#bar.wide { padding-left: 24px; }
+#title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 1.3rem; font-weight: 400; white-space: nowrap; }
+#title .slot { width: var(--slot); flex: none; }
+#title > :first-child { margin-right: calc(var(--gap) - 8px); }
+#title b { font-size: 1.5rem; font-weight: 600; }
+#title b { flex: 0 1 auto; min-width: 4em; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+/* What it is doing is never cut: it takes two lines before that. */
+#title .state { color: var(--ink-2); white-space: normal; line-height: 1.6rem; max-height: 3.2rem; overflow: hidden; text-wrap: balance; }
+#title .folder { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; flex: 0 9 auto; }
+#title .btn { flex: none; }
+#title .remove .icon { display: none; }
+#title .new-ones { display: inline-flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; background: var(--accent); color: var(--on-accent); }
+.float { background: var(--float); }
+#tools { display: flex; border-radius: 18px; box-shadow: var(--lift-low); padding: 2px; flex: none; }
+.round { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; flex: none; }
+@media (hover: hover) { .round:hover { background: var(--press); } }
+.round[aria-pressed="true"] { background: var(--press-2); }
+.round.small { width: 28px; height: 28px; color: var(--ink-2); }
+#find { display: flex; align-items: center; width: min(300px, 46vw); padding: 0 2px 0 14px; }
+#query { flex: 1; min-width: 0; height: 32px; border: 0; background: none; -webkit-user-select: text; user-select: text; }
+::placeholder { color: var(--ink-2); opacity: 1; }
+
+.btn { min-height: 30px; min-width: 76px; padding: 4px 14px; border-radius: 15px; background: var(--press-2); font-weight: 500; text-align: center; white-space: nowrap; line-height: 2.2rem; }
+@media (hover: hover) { .btn:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); } }
+.btn.go { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+@media (hover: hover) { .btn.go:hover, #title .new-ones:hover { filter: brightness(1.08); } }
+.btn.bad { color: var(--red); }
+.btn:disabled { opacity: .5; }
+:is(.btn, .round, .row, .line, .hit, #aim):active { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+:is(.btn.go, #title .new-ones):active { background: var(--accent); filter: brightness(.9); }
+.more { font-weight: 600; color: var(--ink-2); border-radius: 6px; }
+@media (hover: hover) { .more:hover { color: var(--ink); } }

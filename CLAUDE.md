@@ -8,12 +8,20 @@ One chat room on a Mac for the owner and their AIs: Pickle, Muse, Claude Code an
 
 - `cli.py`: the command `agent-chat`. `serve` runs the hub, `hook` is what Claude Code runs, the rest is for the sessions.
 - `chat/`: what all parts share: `messages.py` (for whom a message is), `lines.py` (what the hub says by itself), `pictures.py`, `clock.py`.
-- `hub/`: class `Hub`, made of a class for each file: `inbox.py` (what an agent gets), `answers.py` (what it posts and hears back), `calls.py` (when it is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (a turn is over, or no answer comes), `guests.py` (Muse and Pickle), `pictures.py`, `view.py` (what the page gets). `turn.py` is how it stands with one AI.
+- `hub/`: class `Hub`, made of a class for each file.
+  - `messages/`: `inbox.py` (what an agent gets), `answers.py` (what it posts and hears back), `pictures.py`.
+  - `calling/`: `calls.py` (when an agent is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (a turn is over, or no answer comes), `guests.py` (Muse and Pickle).
+  - `turn.py` is how it stands with one AI, `view.py` what the page gets.
 - `store/`: class `Store` over SQLite, in the same way: `agents.py`, `messages.py`, `pictures.py`, `routes.py` (whom a message is for), `requests.py` (what still has to be answered). A method name exists only once in all of `Hub`, and of `Store`; a constant stands in the file that uses it.
-- `server/`: `run.py` starts the hub, `api.py` and `over_mcp.py` are the ways in, `config.py`.
-- `agents/`: how each AI is called and what it is told. `claude.py` and `codex.py` with `session.py`, `process.py`, `apart.py`; `muse.py` with `gadget.py`; `pickle.py`; `rules.py` for all.
-- `remote/`: what goes over the internet: `relay.py`, `relay.js`, `phone.py`, and in the built app `phone.apk`.
-- `page/`: what the owner sees, on the Mac and on the phone: `main.js`, `style.css`, `shared/`, `views/` (a file for each part of the window), `images/`.
+- `server/`: `run.py` starts the hub. The ways in are `page.py` (the page and what it asks), `sessions.py` (the command `agent-chat`) and `over_mcp.py`; `app.py` puts together what goes over HTTP.
+- `agents/`: how each AI is called and what it is told; `rules.py` is for all.
+  - `sessions/`: `codex.py`; `hook.py` for a Claude Code that is open, `claude.py` for one that is closed, started through `apart.py`. `session.py` is what the command does, `names.py` how a session gets its name, `process.py` which program it is.
+  - `guests/`: `muse.py` with `gadget.py`, `pickle.py`.
+- `remote/`: what goes over the internet: `relay.py` (the line), `relay.js` (the relay itself), `cloudflare.py` (makes it), `phone.py`, `sealed.py` (encryption), and in the built app `phone.apk`.
+- `page/`: what the owner sees, on the Mac and on the phone. `main.js` puts it together.
+  - `shared/`: what all parts use: `base.js`, `chat.js` (what the page knows of the chat), `text.js`.
+  - `views/`: a file or folder for each part of the window: `log/`, `box/`, `pictures/`, `sheets/`, `list.js`, `search.js`, `phone.js`.
+  - `styles/`: loaded in the order of `index.html`, where a later file may change what an earlier one says.
 
 Beside it:
 
@@ -75,7 +83,7 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 ## The phone
 
 - The app shows the Mac's own page; `views/phone.js` adds what only a phone has. The app of 0.3.0 finds a file of the page by its name alone, so no two may have the same name.
-- All is sealed with a secret that only the QR code holds. `phone.py` and `Sealed.kt` do the same, and their tests share the values. `ALLOWED` and `PARTS` say what the phone may ask: no connections, nothing that cannot be undone.
+- All is sealed with a secret that only the QR code holds. `sealed.py` and `Sealed.kt` do the same, and their tests share the values. `ALLOWED` and `PARTS` say what the phone may ask: no connections, nothing that cannot be undone.
 - It must not drain the battery: the hub tells what has changed, nothing asks by the clock, and no animation goes on for ever. A closed app follows only `/api/news`. `LineTest.kt` plays whole days of a sleeping phone.
 - What the page notes goes through the app (`memory` in `base.js`): a WebView writes its own storage down only minutes later.
 - What is written without a connection goes out later, and only once: each text has a number (`once`). If its question is settled by then, the owner is asked first.

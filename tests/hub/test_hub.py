@@ -13,17 +13,18 @@ import pytest
 from helpers import FakeLink, command, leave
 from version1 import call_tool
 
-import agent_chat.agents.pickle
-import agent_chat.server.api
-import agent_chat.hub
+import agent_chat.agents.guests.pickle
 import agent_chat.chat.lines
-import agent_chat.server.run
+import agent_chat.hub
+import agent_chat.remote.cloudflare
 import agent_chat.remote.phone
 import agent_chat.remote.relay
+import agent_chat.server.page
+import agent_chat.server.run
 from agent_chat.chat.clock import ago
-from agent_chat.server.config import read_config
-from agent_chat.hub import Hub
 from agent_chat.chat.lines import GONE, SILENT
+from agent_chat.hub import Hub
+from agent_chat.server.config import read_config
 from agent_chat.server.run import free_port, lock_home
 from agent_chat.store import Store
 
@@ -354,7 +355,7 @@ def test_the_wall_says_what_each_picture_is(store, tmp_path):
 
 
 def test_the_page_and_its_parts(store, start_hub):
-    folder = agent_chat.server.api.PAGE
+    folder = agent_chat.server.page.PAGE
     files = [file for file in folder.rglob("*.*") if file.name not in ("index.html", ".DS_Store")]
     parts = {f"page/{file.relative_to(folder)}" for file in files}
     # The phone's app finds a file by its name alone.
@@ -365,8 +366,8 @@ def test_the_page_and_its_parts(store, start_hub):
             assert got.status_code == 200 and "script-src 'self'" in got.headers["content-security-policy"], path
             kinds = {"js": "text/javascript", "css": "text/css", "webp": "image/webp"}
             assert got.headers["content-type"].split(";")[0] == kinds.get(path.rpartition(".")[2], "text/html")
-        assert (folder.parent / "server/api.py").exists()
-        for file in ("none.js", "..%2Fserver%2Fapi.py", "../server/api.py", "shared/..%2F..%2Fserver/api.py", "%2Fetc%2Fhosts", "shared", "base.js", ""):
+        assert (folder.parent / "server/page.py").exists()
+        for file in ("none.js", "..%2Fserver%2Fpage.py", "../server/page.py", "shared/..%2F..%2Fserver/page.py", "%2Fetc%2Fhosts", "shared", "base.js", ""):
             assert web.get(f"/page/{file}").status_code == 404, file
     # The policy allows nothing inline, and every part that is asked for is there.
     page = (folder / "index.html").read_text()
@@ -374,7 +375,7 @@ def test_the_page_and_its_parts(store, start_hub):
     wanted = set(re.findall(r'(?:src|href)="(page/[^"]+)"', page))
     for file in folder.rglob("*.js"):
         wanted |= {f"page/{(file.parent / name).resolve().relative_to(folder.resolve())}" for name in re.findall(r'(?:from|import)\(? ?"(\.[^"]+)"', file.read_text())}
-    wanted |= {f"page/{name}" for name in re.findall(r'url\("?([\w/-]+\.\w+)', (folder / "style.css").read_text())}
+    wanted |= {f"page/{name}" for name in re.findall(r'url\(\.\./([\w/-]+\.\w+)', "".join(file.read_text() for file in folder.glob("styles/*.css")))}
     assert wanted == parts
 
 
@@ -390,10 +391,10 @@ def test_the_page_has_the_lines_of_the_hub_in_korean(store, muse_hub):
     assert len(lines) == 3
     lines |= set(agent_chat.chat.lines.DOES_NOT_COME.values())
     # Every sentence that one of these modules has as a constant; "Not posted" is for the AIs alone, who read English.
-    for module in (agent_chat.hub, agent_chat.chat.lines, agent_chat.server.api, agent_chat.agents.pickle, agent_chat.remote.phone, agent_chat.remote.relay):
+    for module in (agent_chat.hub, agent_chat.chat.lines, agent_chat.server.page, agent_chat.agents.guests.pickle, agent_chat.remote.phone, agent_chat.remote.relay, agent_chat.remote.cloudflare):
         lines |= {text for name, text in vars(module).items()
                   if name.isupper() and isinstance(text, str) and re.fullmatch(r"(?!Not posted)(?:\{\}|[A-Z]\S*)(?: \S+){3,}", text)}
-    assert {SILENT, GONE, agent_chat.remote.relay.NOT_MADE, agent_chat.server.api.NO_DISK} <= lines
+    assert {SILENT, GONE, agent_chat.remote.cloudflare.NOT_MADE, agent_chat.server.page.NO_DISK} <= lines
     page = (Path(__file__).parents[2] / "src/agent_chat/page/shared/base.js").read_text()
     korean = dict(re.findall(r'^  "([^"]+)": "([^"]+)",$', page, re.M))
     assert not lines - korean.keys()
@@ -477,7 +478,7 @@ def test_an_old_chat_gets_all_its_pictures_at_once(store, tmp_path, monkeypatch)
     monkeypatch.setattr("agent_chat.chat.pictures.place", lambda path: "")
     copied = []
     monkeypatch.setattr("agent_chat.chat.pictures.keep", lambda folder, path: copied.append(path))
-    for n in range(3 * agent_chat.hub.pictures.BATCH):
+    for n in range(3 * agent_chat.hub.messages.pictures.BATCH):
         store.add_message("owner", f"/Users/none/{n}.png")
 
     async def run():
@@ -486,4 +487,4 @@ def test_an_old_chat_gets_all_its_pictures_at_once(store, tmp_path, monkeypatch)
         keeping.cancel()
     asyncio.run(run())
     # The latest first, each once.
-    assert copied == [f"/Users/none/{n}.png" for n in reversed(range(3 * agent_chat.hub.pictures.BATCH))]
+    assert copied == [f"/Users/none/{n}.png" for n in reversed(range(3 * agent_chat.hub.messages.pictures.BATCH))]

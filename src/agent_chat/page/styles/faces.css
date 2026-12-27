@@ -1,0 +1,32 @@
+/* The ring of the app icon, and the faces */
+.ring { overflow: visible; }
+.ring circle { fill: none; stroke-linecap: round; }
+.ring .g { stroke: var(--green); }
+.ring .o { stroke: var(--orange); }
+.ring .b { stroke: var(--blue); }
+.ring .dot { fill: var(--ink); }
+.ring.turn { animation: turn 2.4s linear infinite; }
+.phone .ring.turn { animation: none; }
+.phone.beat .ring.turn { animation: turn 1.2s var(--ease); }
+.ring.still { opacity: .45; }
+.ring.hub { width: 28px; height: 28px; }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+.face { position: relative; display: block; width: 28px; height: 28px; flex: none; }
+.face .disc { position: absolute; inset: 1px; border-radius: 50%; display: grid; place-items: center; background: var(--claude); color: #fff; transition: transform .3s var(--ease); }
+.face .disc svg { width: 68%; height: 68%; }
+.face.muse .disc { background: color-mix(in srgb, var(--muse) 14%, var(--paper)); color: var(--muse); }
+/* Pickle's own character, from pickle.com, and the flower of Codex. */
+.face:is(.pickle, .codex) .disc { inset: 0; border-radius: 0; background: url(../images/pickle.webp) center / contain; }
+.face.codex .disc { background-image: url(../images/codex.webp); }
+.face:is(.working, .waiting, .stuck, .asks) .disc { transform: scale(.77); }
+.face:is(.pickle, .codex):is(.working, .waiting, .stuck, .asks) .disc { transform: scale(.7); }
+.face > .ring { position: absolute; inset: -2px; width: 32px; height: 32px; }
+.face.all > .ring { inset: 1px; width: 26px; height: 26px; }
+/* Waits for the owner: a whole ring in the accent color. */
+.face.asks::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid var(--accent); }
+/* Away: without its color. */
+.face.away .disc { background-color: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--line); }
+.face:is(.pickle, .codex).away .disc { box-shadow: none; filter: grayscale(1); opacity: .5; }
+/* The owner is the dot of the ring. */
+.me { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); margin: 8px; display: block; flex: none; }

@@ -1,4 +1,4 @@
-"""The page as the phone's app shows it (page.py)."""
+"""The page as the phone's app shows it (webkit.py)."""
 import json
 import re
 import time
@@ -6,8 +6,8 @@ import time
 import httpx2
 from helpers import PNG
 
-from agent_chat.agents import codex
-from agent_chat.agents.codex import CodexSessions
+from agent_chat.agents.sessions import codex
+from agent_chat.agents.sessions.codex import CodexSessions
 from agent_chat.chat.clock import ago
 
 

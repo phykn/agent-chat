@@ -19,17 +19,17 @@ from helpers import (
 )
 from version1 import call_tool
 
-import agent_chat.agents.pickle
-import agent_chat.server.api
-import agent_chat.hub
+import agent_chat.agents.guests.pickle
 import agent_chat.chat.lines
-import agent_chat.server.run
+import agent_chat.hub
 import agent_chat.remote.phone
 import agent_chat.remote.relay
-from agent_chat.agents.muse import TURN_SECONDS
+import agent_chat.server.page
+import agent_chat.server.run
+from agent_chat.agents.guests.muse import TURN_SECONDS
 from agent_chat.chat.clock import ago
-from agent_chat.hub import Hub
 from agent_chat.chat.lines import CLEARED, GONE, NOT_COMING, SILENT
+from agent_chat.hub import Hub
 
 
 def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
@@ -295,7 +295,7 @@ def test_a_wake_that_fails_is_tried_again_and_none_goes_out_without_a_connection
         return results.pop(0)
 
     clock, passes = [1000.0], []
-    monkeypatch.setattr("agent_chat.hub.calls.time", type("Clock", (), {
+    monkeypatch.setattr("agent_chat.hub.calling.calls.time", type("Clock", (), {
         "monotonic": staticmethod(lambda: clock[0]), "time": staticmethod(lambda: clock[0])}))
 
     async def nap(seconds):
@@ -751,8 +751,8 @@ def test_a_remark_that_calls_nobody_is_pointed_out(store, muse_hub):
 
 def test_sessions_get_a_moment_to_call_again_before_they_count_as_gone(store, muse_hub, monkeypatch):
     hub, hub.link, clock = muse_hub, FakeLink(), [1000.0]
-    monkeypatch.setattr("agent_chat.hub.calls.SETTLING", 15)
-    monkeypatch.setattr("agent_chat.hub.calls.time", type("Clock", (), {
+    monkeypatch.setattr("agent_chat.hub.calling.calls.SETTLING", 15)
+    monkeypatch.setattr("agent_chat.hub.calling.calls.time", type("Clock", (), {
         "monotonic": staticmethod(time.monotonic), "time": staticmethod(lambda: clock[0])}))
     told = []
     monkeypatch.setattr(hub, "tell_who_waits", lambda: told.append(clock[0]))
@@ -864,7 +864,7 @@ def test_a_sleep_of_the_mac_does_not_send_a_working_session_away(store, muse_hub
             store.db.execute("update requests set read_at = ?", (ago(hours=9),))
         hub.stopping = len(looks) == 4
     monkeypatch.setattr(hub, "anything", nap)
-    monkeypatch.setattr(agent_chat.hub.calls, "SETTLING", 0)
+    monkeypatch.setattr(agent_chat.hub.calling.calls, "SETTLING", 0)
     asyncio.run(hub.keep_calling())
     assert last(store)["id"] == asked and store.list_agents()[0]["state"] == "working"
 

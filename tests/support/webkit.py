@@ -227,7 +227,7 @@ class Chat:
 @pytest.fixture
 def chat(program, store, start_hub, tmp_path, monkeypatch):
     # The hub says at once who has left, not only after its first seconds.
-    monkeypatch.setattr("agent_chat.hub.calls.SETTLING", 0)
+    monkeypatch.setattr("agent_chat.hub.calling.calls.SETTLING", 0)
     chat = Chat(program, f"http://127.0.0.1:{start_hub()}", tmp_path, {name: store.add_agent(name) for name in ("web", "novel")})
     for name in chat.keys:
         chat.ask(name, "read")

@@ -1,0 +1,62 @@
+/* The list is narrow: the names stand below the faces */
+.folded { --side: 84px; }
+.folded aside { inset: 52px 8px 8px; padding: 6px 4px; }
+.folded #agents { margin: 0 -4px; padding: 0 4px; scrollbar-width: none; }
+.folded .row { grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 3px; padding: 7px 2px 5px; position: relative; }
+.folded .row :is(small, .when), .folded #nobody { display: none; }
+.folded .row b { font-size: 1rem; line-height: 1.2rem; text-align: center; white-space: normal; word-break: normal; overflow-wrap: anywhere; max-height: 2.4rem; }
+.folded .row .you { position: absolute; right: calc(50% - 17px); top: 5px; box-shadow: 0 0 0 2px var(--paper); }
+.folded .row .you.stuck { right: calc(50% - 21px); top: 2px; margin: 0; }
+.folded #fold { left: 88px; }
+.folded #bar:not(.wide) { padding-left: max(52px, (100% - var(--slot) - var(--gap) - var(--text)) / 2); }
+.folded #bar.wide { padding-left: 52px; }
+/* No window buttons stand there. */
+.full.folded aside { top: 8px; }
+
+@media (max-width: 760px) {
+  :root { --pad: 20px; --gap: 12px; }
+  #wall-in { padding-inline: 16px; }
+  #bar.wide { padding-left: 16px; }
+  .stage { padding: 0 56px; }
+  #viewer .foot { flex-wrap: wrap; gap: 10px; }
+  #viewer .cap { flex: 1 0 100%; }
+  #title .folder, #title .remove span { display: none; }
+  #title .remove { min-width: 0; padding: 0 7px; }
+  #title .remove .icon { display: block; }
+  /* The line of a talk takes two rows. */
+  .line { flex-wrap: wrap; row-gap: 0; }
+  .line .what { order: 1; flex: 0 0 calc(100% - 22px); }
+  .line b { flex: 1 1 0; max-width: none; }
+}
+@media (max-width: 640px) {
+  #fold { display: none; }
+  .folded #bar:not(.wide) { padding-left: var(--pad); }
+  .folded #bar.wide { padding-left: 16px; }
+}
+@media (max-width: 500px) {
+  :root { --pad: 18px; }
+  .write { flex-wrap: wrap; gap: 0 4px; }
+  #form { --row: 0px; }
+  #aim { max-width: calc(100% - 34px); padding-block: 0; font-size: 1.3rem; line-height: 2rem; }
+  #let-go { width: 20px; height: 20px; margin: calc(1rem - 10px) 0 0; }
+  #form .me { margin-top: calc(1rem - 2px); }
+  #text { flex: 1 0 100%; }
+  .ask.quote .words > p { -webkit-line-clamp: 1; }
+  dialog { padding: 20px; }
+  .set .btn { min-width: 72px; }
+}
+@media (max-height: 520px) {
+  .film, .start > .ring { display: none; }
+  /* In a low window, too, a picture can be seen whole. */
+  #flow .pics { width: min(100%, var(--sum) * min(var(--h), 50vh)); }
+  #viewer .foot { padding-bottom: 14px; }
+  /* Half of the last line, so that one sees that it goes on. */
+  .ask .q { max-height: 9.1rem; }
+}
+@media (max-height: 300px) { .ask .q { max-height: 5.2rem; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media (prefers-contrast: more) {
+  :root { --ink-2: var(--ink); --line: currentColor; }
+}

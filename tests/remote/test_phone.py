@@ -13,20 +13,13 @@ import pytest
 import websockets
 from cryptography.exceptions import InvalidTag
 
-from agent_chat.server import api
 from agent_chat.hub import Hub
-from agent_chat.server.run import HubServer
 from agent_chat.remote import phone
-from agent_chat.remote.phone import (
-    DATA,
-    HELLO,
-    NOT_HERE,
-    READY,
-    PhoneLink,
-    Sealed,
-    squares,
-)
+from agent_chat.remote.phone import NOT_HERE, PhoneLink, squares
 from agent_chat.remote.relay import save
+from agent_chat.remote.sealed import DATA, HELLO, READY, Sealed
+from agent_chat.server import page as api
+from agent_chat.server.run import HubServer
 
 SECRET = bytes(range(32))
 TEXT = base64.urlsafe_b64encode(SECRET).decode().rstrip("=")

@@ -10,12 +10,12 @@ from datetime import datetime, timedelta
 import pytest
 import websockets
 
-from agent_chat.agents.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
+from agent_chat.agents.guests.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
 from agent_chat.agents.rules import MARKS, RULES
 from agent_chat.chat.clock import ago
-from agent_chat.hub import Hub
-from agent_chat.hub.guests import PICKLE_CHECKS, PICKLE_LISTENS
 from agent_chat.chat.lines import GONE, NOT_COMING, SILENT, STOPPED
+from agent_chat.hub import Hub
+from agent_chat.hub.calling.guests import PICKLE_CHECKS, PICKLE_LISTENS
 from agent_chat.store import Refused
 
 

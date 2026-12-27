@@ -1,0 +1,35 @@
+/* All pictures, and what was found */
+.over { background: var(--paper); z-index: 5; }
+#wall-in { padding: 8px 24px 40px; }
+#hits-in { padding: 8px 0 40px; }
+:is(#wall-in, #hits-in) h2 { font-size: 1.3rem; line-height: 2rem; font-weight: 600; color: var(--ink-2); margin: 28px 0 10px; }
+:is(#wall-in, #hits-in) h2:first-child { margin-top: 4px; }
+:is(#wall-in, #hits-in) .pics + .pics { margin-top: 6px; }
+#hits-in > :is(.more, .rest) { margin: 6px 0 0 calc(var(--slot) + var(--gap)); }
+#hits-in > .rest { color: var(--ink-2); }
+.hit { display: grid; grid-template-columns: var(--slot) minmax(0, 1fr) auto; column-gap: var(--gap); width: calc(100% + 24px); margin: 0 -12px; padding: 10px 12px; border-radius: 14px; }
+@media (hover: hover) { .hit:hover { background: var(--hollow); } }
+.hit.on { background: var(--hollow); }
+.hit .who { margin: 0; }
+.hit .who b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hit .who time { flex: none; }
+.hit .words { color: var(--ink-2); line-height: 2.1rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hit img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+mark { background: none; color: var(--ink); font-weight: 700; box-shadow: inset 0 -.45em color-mix(in srgb, var(--mark) 55%, transparent); }
+.none { color: var(--ink-2); padding: 20vh 24px 0; text-align: center; font-size: 1.5rem; line-height: 2.4rem; }
+.none .btn { display: block; margin: 16px auto 0; color: var(--ink); font-size: 1.3rem; }
+
+/* The first start */
+#nothing { min-height: 100%; display: flex; }
+#flow:empty { display: none; }
+#nothing:not([hidden]) { padding-bottom: calc(var(--dock) + 24px); }
+#nothing > .none { margin: auto; padding: 0 24px; }
+.start { width: min(100% - 48px, 540px); margin: auto; }
+.start > .ring { width: 76px; height: 76px; margin: 8px auto 18px; }
+.start > h1 { font-size: 2.6rem; line-height: 3.4rem; font-weight: 700; letter-spacing: -.015em; text-align: center; }
+.start > .lead span { display: inline-block; }
+.start > .lead { max-width: 480px; margin: 8px auto 0; text-align: center; font-size: 1.5rem; line-height: 2.4rem; color: var(--ink-2); text-wrap: balance; }
+.ring.gather circle:not(.dot) { animation: gather .9s var(--ease) backwards; transform-origin: 50% 50%; }
+.ring.gather .o { animation-delay: .12s; }
+.ring.gather .b { animation-delay: .24s; }
+@keyframes gather { from { opacity: 0; transform: scale(1.7) rotate(-60deg); } }

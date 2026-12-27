@@ -1,4 +1,4 @@
-"""The page in the window on the Mac (page.py)."""
+"""The page in the window on the Mac (webkit.py)."""
 import json
 import re
 from pathlib import Path
@@ -7,12 +7,12 @@ import httpx2
 import pytest
 from helpers import PNG
 
-from agent_chat.agents import codex
-from agent_chat.agents.claude import ClaudeSessions
-from agent_chat.agents.codex import CodexSessions
+from agent_chat.agents.sessions import codex
+from agent_chat.agents.sessions.claude import ClaudeSessions
+from agent_chat.agents.sessions.codex import CodexSessions
 from agent_chat.chat.clock import ago
-from agent_chat.hub import Hub
 from agent_chat.chat.lines import NO_FOLDER
+from agent_chat.hub import Hub
 
 # A hub that has just started takes its time.
 SLOW = """
@@ -403,7 +403,7 @@ def test_scrolling_up_in_the_moment_that_older_messages_come(chat, store):
           if (said) answer.json = async () => (log.scrollTop -= 300, window.before = at.tops(), setTimeout(window.draw), said);
           return answer;
         };""")
-    page.js("window.draw = (await import('/page/views/log.js')).draw")
+    page.js("window.draw = (await import('/page/views/log/log.js')).draw")
     page.click("#agents .row", "novel")
     page.until("return Boolean(window.before && document.querySelector('[data-id=\"2\"]'))")
     assert page.js("""

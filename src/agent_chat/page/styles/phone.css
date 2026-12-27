@@ -1,0 +1,201 @@
+/* On the phone: one page at a time, the menu at the bottom where the thumb is, and fingers instead of a pointer. */
+#tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px 4px 4px; background: var(--paper); }
+#tabs button { display: grid; justify-items: center; gap: 1px; padding: 4px 0 2px; border-radius: 14px; font-size: min(1.1rem, 15px); line-height: min(1.5rem, 20px); color: var(--ink-2); white-space: nowrap; }
+#tabs .pill { position: relative; display: grid; place-items: center; width: 58px; height: 30px; border-radius: 15px; transition: background .18s; }
+#tabs .icon { width: 22px; height: 22px; stroke-width: 1.8; }
+#tabs [aria-current] { color: var(--ink); font-weight: 600; }
+#tabs [aria-current] .pill { background: var(--press-2); }
+#tabs button:active .pill { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+#tabs .you { position: absolute; left: 34px; top: 3px; box-shadow: 0 0 0 2px var(--paper); }
+#tabs .you.stuck { left: 33px; top: 0; margin: 0; }
+#tabs .you .icon { width: 12px; height: 12px; stroke-width: 3.4; }
+.keyed #tabs { display: none; }
+@media (max-width: 500px) { .typing .start > .ring { display: block; } }
+/* The chat goes up and down with the keyboard, behind the bar. */
+.pages.moving { overflow: clip; }
+.phone.phone .marking :is(.body, .said, .words p, #text):not(.marked *) { -webkit-user-select: none; user-select: none; }
+/* "Select all" would color what is half written as well, though it is not copied. */
+.phone .marking #text::selection { background: none; color: inherit; }
+/* Chrome makes a full color see-through, and then a marked word can hardly be read in the dark. */
+@media (prefers-color-scheme: dark) { .phone ::selection { background: rgb(47 111 181 / .99); color: #fff; } }
+
+.phone { --slot: 28px; --gap: 10px; --pad: 14px; --bar: calc(3.9rem + 15px); -webkit-tap-highlight-color: transparent; }
+.phone #app { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.phone main { grid-template-rows: auto minmax(var(--bar), auto) minmax(0, 1fr); }
+.phone :is(#fold, #tools > button) { display: none; }
+.phone .round:not(.small) { width: 40px; height: 40px; border-radius: 20px; }
+.phone .btn { min-height: 38px; border-radius: 19px; padding: 7px 16px; }
+.phone .round.small, .phone .more, .phone #aim { position: relative; }
+.phone :is(.round.small, .more, #aim)::after { content: ""; position: absolute; inset: -9px; }
+
+/* Why nothing comes at the moment. */
+#strip { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s var(--ease); }
+#strip.on { grid-template-rows: 1fr; }
+#strip > div { min-height: 0; overflow: hidden; }
+#strip .says { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 10px; margin: 4px 8px 2px; padding: 9px 10px 9px 16px; border-radius: 18px; background: #8a4b00; color: #fff; }
+#strip p { flex: 1 1 14rem; min-width: 0; font-size: 1.3rem; line-height: 1.8rem; text-wrap: pretty; }
+#strip b { display: block; font-size: 1.4rem; line-height: 2rem; font-weight: 600; }
+#strip .btn { flex: none; background: rgb(255 255 255 / .2); color: #fff; }
+@media (max-height: 520px) { #strip b { display: inline; } }
+
+/* The name of the page, and below it how things stand. */
+.phone #bar { padding-block: 6px; padding-right: var(--pad); }
+.phone #bar.wide { padding-left: var(--pad); }
+.phone #title { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 0; align-content: center; white-space: normal; }
+.phone #title > :first-child { margin-right: 0; }
+.phone #title b { grid-area: 1 / 3; max-width: none; min-width: 0; font-size: 1.7rem; line-height: 2.2rem; white-space: nowrap; }
+.phone #title .state { grid-area: 2 / 3; font-size: 1.25rem; line-height: 1.7rem; max-height: none; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.phone #title:not(:has(.face)) .state { -webkit-line-clamp: 1; }
+.phone #title > :is(.back, .face, .btn) { grid-row: 1 / 3; align-self: center; }
+.phone #title .back { margin: -4px 2px -4px -10px; }
+.phone #title .back .icon { width: 22px; height: 22px; }
+.phone #title .face { margin-right: 10px; }
+.phone #title .btn { grid-column: 4; margin-left: 10px; }
+.phone #title .new-ones { grid-column: 5; }
+.phone #title .remove { padding: 7px 14px; }
+.phone #title .remove span { display: inline; }
+.phone #title .remove .icon { display: none; }
+.phone #title:empty { display: none; }
+/* Alone it stands in the middle. */
+.phone #title:not(:has(.state)) b { grid-row: 1 / 3; align-self: center; }
+.phone #tools { box-shadow: none; padding: 0; background: none; border-radius: 20px; }
+.phone #title:empty + #tools { flex: 1; min-width: 0; }
+.phone #find { width: 100%; height: max(40px, 2.6rem); padding: 0 6px 0 16px; border-radius: 20px; background: var(--hollow); }
+.phone #query { height: 100%; font-size: max(16px, 1.6rem); }
+.phone #query:placeholder-shown + #find-close { visibility: hidden; }
+
+/* The list of the AIs, each with what it does or said last. */
+.phone #names { overflow: hidden auto; }
+.phone aside { position: static; padding: 0 0 24px; border-radius: 0; box-shadow: none; width: min(100% - 2 * var(--pad), var(--slot) + var(--gap) + var(--text)); margin: 0 auto; }
+.phone #agents { flex: none; overflow: visible; margin: 0 -6px; padding: 0; }
+.phone .row { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; min-height: calc(4.1rem + 24px); padding: 10px 6px; border-radius: 14px; }
+.phone .row > .face { zoom: 1.43; }
+.phone .row > .icon { width: 22px; height: 22px; margin: 0 9px; }
+.phone .row b { font-size: 1.5rem; line-height: 2.1rem; font-weight: 600; }
+.phone .row small { font-size: 1.3rem; line-height: 1.9rem; }
+.phone .row small:is(.need, .long) { white-space: normal; }
+/* The time stands in the line of the name, and the line below it is as long as there is room. */
+.phone .row .when { grid-area: 1 / 3; transform: translateY(-.95rem); }
+.phone .row:has(.when) .label { grid-area: 1 / 2 / 2 / 4; }
+.phone .row:has(.when) .label b { padding-right: 7rem; }
+.phone #nobody { padding: 12px 0; font-size: 1.4rem; line-height: 2.1rem; }
+.phone #help { width: auto; margin: 8px -6px 0; }
+.phone #help b { font-weight: 500; }
+
+.phone #wall-in { padding: 0 var(--pad) 24px; }
+.phone #hits-in { padding: 0 0 24px; }
+.phone #more-in { padding: 0 0 24px; }
+.phone #more .set { margin-top: 0; }
+.phone #more .version { margin: 20px 0 0; font-size: 1.3rem; line-height: 1.9rem; }
+.phone .set li { min-height: 64px; }
+.phone .set b { font-size: 1.5rem; line-height: 2.1rem; }
+.phone .set small { font-size: 1.3rem; line-height: 1.9rem; }
+.phone .set.ais li { grid-template-columns: 40px minmax(0, 1fr); }
+.phone .set.ais .btn { grid-column: 2; justify-self: start; margin-top: 10px; }
+.phone .switch { width: 52px; height: 32px; }
+.phone .switch i { border-radius: 16px; }
+.phone .switch i::after { width: 26px; height: 26px; left: 3px; top: 3px; }
+.phone .switch input:checked + i::after { transform: translateX(20px); }
+.phone .switch::after { content: ""; position: absolute; inset: -8px; }
+
+/* The messages. A tap on one brings out its two buttons, which stay in sight as long as it is read. They come a moment late, or
+   the same tap would press them. */
+.phone .item > :is(.in, .acts) { grid-area: 1 / 2; }
+.phone .acts { position: sticky; z-index: 1; top: 8px; align-self: start; justify-self: end; visibility: hidden; border-radius: 20px; background: var(--float); box-shadow: var(--lift-low); }
+.phone .item:hover > .acts { visibility: visible; transition: opacity .12s, visibility 0s .2s; }
+/* Nor do they make a short message higher. */
+.phone .acts { margin-bottom: -16px; }
+.phone .talk.open .pair { position: sticky; top: 4px; z-index: 2; align-self: start; }
+.phone .ask.line-to:active { background: var(--press-2); }
+.phone :is(#send, #jump, .pic:enabled):active { filter: brightness(.85); }
+.phone .body a:active { background: var(--press-2); border-radius: 4px; }
+/* Whoever presses a picture, a link or an answer wants that, and not them as well. */
+.phone .item:has(> .in :is(a, button):hover) > .acts { visibility: hidden; }
+.phone .aimed .to-answer:first-child { display: grid; }
+.phone .script > li { grid-template-columns: 20px minmax(0, 1fr); }
+.phone .script > li > time { position: absolute; right: 0; top: 14px; line-height: 2.1rem; }
+.phone .script > li:first-child > time { top: 0; }
+.phone .script > li.same > time { display: none; }
+.phone .script b { padding-right: 7rem; }
+.phone .body :is(th, td) { padding-left: 14px; }
+.phone .body :is(th, td):first-child { padding-left: 0; }
+/* What goes on to the right fades out there for as long as it does. */
+@property --more { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more { from { --more: 40px; } to { --more: 0px; } }
+.phone .body :is(table, pre) { mask-image: linear-gradient(to left, transparent, #000 var(--more)); animation: more linear both; animation-timeline: scroll(self inline); }
+
+/* The box never grows out of the window: what stands above it can be scrolled then, and so can a long text. */
+.phone #dock { padding-bottom: 8px; }
+/* No scroll bar beside it needs room. */
+.phone #dock::before { right: 0; }
+.phone #box { margin: 0 -6px; display: flex; flex-direction: column; max-height: calc(100vh - 12px); }
+.phone #asks { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 23px 23px 0 0; }
+.phone #form { flex: none; }
+.phone #aim { padding-block: 9px 6px; margin-block: -7px -4px; }
+@media (max-width: 500px) {
+  .phone #aim { margin-block: -9px -6px; }
+  /* The name goes on above the button that sends. */
+  .phone .write { margin-right: -46px; }
+  .phone #text { padding-right: 46px; }
+}
+.phone #aim:has(+ #let-go[hidden]) { max-width: 100%; }
+.phone #send { width: 38px; height: 38px; border-radius: 19px; }
+.phone #text { font-size: max(16px, 1.6rem); line-height: 1.5; max-height: max(1.5em + 4px, min(10.5em + 4px, 40vh)); max-height: calc(max(1.5em, min(10.5em, round(down, 40vh, 1.5em))) + 4px); }
+/* While nobody types, more of the room is for the chat. */
+.phone body:not(.typing) #text { max-height: min(4.5em + 4px, 40vh); }
+.phone #suggest { bottom: var(--over); max-height: min(392px, var(--free)); }
+.phone #suggest li { min-height: 46px; }
+.phone #jump { height: 40px; min-width: 40px; border-radius: 20px; }
+/* The room of a bar that nobody sees there would take no finger. */
+.phone :is(.code pre, .body table) { scrollbar-width: none; }
+
+.phone #viewer .top { padding-left: 12px; }
+/* Large text leaves the picture its room. */
+.phone #viewer .cap p { font-size: min(1.5rem, 20px); line-height: min(2.3rem, 30px); }
+.phone #viewer .foot :is(.meta, .btn) { font-size: min(1.3rem, 17px); line-height: min(2rem, 25px); }
+.phone .stage { padding: 0; touch-action: none; }
+/* Those beside it wait at the edges of the screen, and all go along with the finger. */
+.phone .stage img { translate: calc(var(--at) * (100vw + 16px) + var(--x, 0px)) var(--y, 0px); transition: translate .22s var(--ease), transform .22s var(--ease); }
+.phone #viewer.held .stage img { transition: none; }
+.phone #viewer.going .stage img:not(.now) { visibility: hidden; }
+.phone #viewer .top { position: relative; z-index: 1; }
+.phone #viewer.near .close { background: rgb(22 22 24 / .6); }
+.phone .stage .round { display: none; }
+.phone #viewer .do { flex: 0 1 auto; flex-wrap: wrap; }
+/* On its side all the height is for the picture. */
+@media (max-height: 520px) {
+  .phone #viewer { grid-template-rows: 0 minmax(0, 1fr) auto auto; }
+  .phone #viewer .top { z-index: 1; align-self: start; justify-self: end; padding: 12px; }
+  .phone #viewer .foot { flex-wrap: nowrap; padding: 8px 16px; }
+  .phone #viewer .cap { flex: 1 1 0; }
+  .phone #viewer .cap p { -webkit-line-clamp: 1; }
+  .phone #viewer .do { flex: none; flex-wrap: nowrap; }
+}
+
+@media (min-width: 501px) {
+  .phone #form { --line: max(24px, 2.4rem); --row: calc((var(--line) + 14px - 38px) / 2); }
+  .phone #form .me { margin-top: calc(1px + var(--line) / 2); }
+  .phone .write { padding-block: 5px; }
+}
+/* In a wide window, as on a phone that lies on its side, the menu stands at the left. There it takes nothing of the height, so it
+   stays while the owner types. */
+@media (min-width: 641px), (min-width: 500px) and (max-height: 500px) {
+  .keyed #tabs { display: grid; }
+  .phone #app { grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); }
+  .phone main { grid-area: 1 / 2; }
+  /* From the top, so that it stays where it is when the keyboard takes its half; in the middle if there is hardly room for it. */
+  .phone #tabs { grid-area: 1 / 1; grid-auto-flow: row; grid-auto-rows: auto; grid-auto-columns: auto; align-content: start; gap: 2px; padding: min(var(--bar) + 8px, max(4px, (100vh - 300px) / 2)) 8px 4px; }
+}
+/* Little is left there above the keyboard. The bar goes, unless what is written stands in it. */
+@media (max-height: 300px) {
+  #strip { display: none; }
+  .keyed #tabs { visibility: hidden; }
+  .phone main { grid-template-rows: minmax(var(--bar), auto) minmax(0, 1fr); }
+  .phone main:not(:has(#find:not([hidden]))) { grid-template-rows: 0 minmax(0, 1fr); }
+  .phone main:not(:has(#find:not([hidden]))) #bar { visibility: hidden; }
+  .phone #suggest { position: fixed; inset: 4px 8px; width: auto; max-height: none; }
+}
+@media (max-height: 200px) {
+  .phone #asks { display: none; }
+  .phone #text { max-height: calc(100vh - 60px); }
+}

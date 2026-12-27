@@ -1,0 +1,24 @@
+/* One picture, large: always dark, so that only the picture shines */
+#viewer { position: fixed; inset: 0; z-index: 40; color-scheme: dark; background: #161618; color: #f3f3f5; --ink: #f3f3f5; --ink-2: #a5a5ac; --press: rgb(255 255 255 / .1); --press-2: rgb(255 255 255 / .16); --line: rgb(255 255 255 / .14); display: grid; grid-template: var(--bar) minmax(0, 1fr) auto auto / minmax(0, 1fr); overflow: hidden; }
+#viewer .top { display: flex; align-items: center; padding: 0 12px 0 88px; justify-content: flex-end; }
+.stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 72px; }
+/* As large as it fits, never larger than it is. */
+.stage img { grid-area: 1 / 1; max-width: min(100%, var(--w)); max-height: 100%; min-height: 0; width: auto; height: auto; aspect-ratio: var(--a); border-radius: 2px; background: center / 100% 100% no-repeat; }
+#viewer :is(.top, .foot, .film) { transition: opacity .15s; }
+#viewer:is(.near, .going) :is(.foot, .film), #viewer.going .top { opacity: 0; pointer-events: none; }
+.stage .round { position: absolute; top: calc(50% - 18px); width: 36px; height: 36px; border-radius: 18px; background: var(--press); }
+@media (hover: hover) { .stage .round:hover { background: var(--press-2); } }
+.stage .round:disabled { opacity: .25; }
+.stage .prev { left: 18px; }
+.stage .next { right: 18px; }
+#viewer .foot { display: flex; align-items: center; gap: 24px; padding: 14px 24px 0; }
+#viewer .cap { flex: 1; min-width: 0; }
+#viewer .cap p { font-size: 1.5rem; line-height: 2.3rem; font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#viewer .meta { margin-top: 2px; }
+#viewer .do { display: flex; gap: 6px; flex: none; }
+#viewer .problem { display: inline; margin: 0; }
+.film { display: flex; gap: 4px; width: max-content; justify-self: center; padding: 14px 0 16px; }
+.film button { flex: none; height: 44px; aspect-ratio: var(--a); border-radius: 5px; overflow: hidden; opacity: .6; transition: opacity .15s; }
+@media (hover: hover) { .film button:hover { opacity: 1; } }
+.film button[aria-current] { margin: 0 4px; opacity: 1; box-shadow: 0 0 0 2px #161618, 0 0 0 4px #f3f3f5; }
+.film img { width: 100%; height: 100%; object-fit: cover; display: block; }

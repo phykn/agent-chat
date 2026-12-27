@@ -1,0 +1,42 @@
+/* What agents tell each other: the quietest, one line for each pair, and what came of it */
+.talk { margin-top: 24px; }
+.talk + .talk { margin-top: 12px; }
+.pair { position: relative; width: 28px; height: 28px; display: block; margin-top: calc(1rem - 8px); }
+.pair .face { position: absolute; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 2px var(--paper); }
+.pair .face .disc, .script .face .disc { inset: 0; }
+.pair .face > .ring { inset: -1px; width: 22px; height: 22px; }
+.pair .face:first-child { left: -1px; top: 0; z-index: 1; }
+.pair .face:last-child { left: 10px; top: 9px; }
+.line { display: flex; align-items: center; gap: 8px; width: calc(100% + 20px); margin: 0 -10px; padding: 6px 10px; border-radius: 10px; color: var(--ink-2); }
+@media (hover: hover) { .line:hover { background: var(--hollow); } }
+.line b { font-weight: 600; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line .what.need { color: var(--ink); }
+.line .count, .line time { flex: none; font-variant-numeric: tabular-nums; }
+.line .icon { width: 14px; height: 14px; transition: transform .24s var(--ease); }
+.talk .pics { margin-top: 6px; }
+.talk .pic { border-radius: 8px; }
+.talk.open .line { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+@media (hover: hover) { .talk.open .line:hover { background: var(--hollow); } }
+.talk.open .line .icon { transform: rotate(180deg); }
+.script { padding: 8px 0 4px; }
+.script > li { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 12px; padding-top: 14px; }
+.script > li:first-child { padding-top: 0; }
+.script > li.same > .face { visibility: hidden; }
+.script > li.same { padding-top: 6px; }
+.script .face, .script .ring.hub { width: 20px; height: 20px; }
+.script b, .script .body { font-size: 1.3rem; line-height: 2.1rem; }
+.script b { display: block; }
+.script .body > * + * { margin-top: 6px; }
+.script .body :is(h3, h4, h5) { font-size: 1.3rem; line-height: 2.1rem; }
+.script .body.folded { max-height: 14.7rem; }
+/* What is asked is quieter than what came of it. */
+.script .asks > div > .body { color: var(--ink-2); }
+.script time { font-size: 1.2rem; color: var(--ink-2); }
+.script .edge { display: block; padding-left: 32px; }
+.quoted { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-bottom: 2px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); border-radius: 6px; }
+.quoted span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own .quoted + .said { margin-top: 0; }
+.own:has(.quoted) .me { margin-top: calc(1.8rem + 2px + 1.3rem - 6px); }
+.quoted .icon { width: 12px; height: 12px; }
+@media (hover: hover) { .quoted:hover { color: var(--ink); } }

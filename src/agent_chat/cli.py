@@ -123,9 +123,9 @@ def run_command(args):
         from .server.run import serve
         return serve(home, args.stop_on_eof)
     if args.command == "hook":
-        from .agents.claude import run_hook
+        from .agents.sessions.hook import run_hook
         return run_hook(home)
-    from .agents.session import Session
+    from .agents.sessions.session import Session
     if args.command == "join":
         Session(home).join(args.name)
     elif args.command == "inbox":

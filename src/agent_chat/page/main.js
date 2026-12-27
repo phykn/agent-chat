@@ -1,13 +1,17 @@
 // The page as a whole: its window, the bar at the top, the keys, what it and the Mac app tell each other, and the start.
 import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./shared/base.js";
-import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./views/box.js";
+import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./views/box/box.js";
 import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./shared/chat.js";
 import { allState, drawList, face, faceState, forget, halt, heardOf, isQuiet, stateOf } from "./views/list.js";
-import { arrived, draw, goTo, inView, isBegun, isForOwner, isInView, markNew, newOnes, newSince, onward, reset, resized, sent, sight, whenLooked } from "./views/log.js";
+import { inView, isForOwner, markNew, newOnes, newSince } from "./views/log/blocks.js";
+import { arrived, draw, goTo, onward, reset, resized, sent, whenLooked } from "./views/log/log.js";
+import { isBegun, isInView, sight } from "./views/log/sight.js";
 import { drawTabs, goBack, isLeft, isSaid } from "./views/phone.js";
-import { drawWall, hang, hide, isLarge, step } from "./views/pictures.js";
+import { hide, isLarge, step } from "./views/pictures/viewer.js";
+import { drawWall, hang } from "./views/pictures/wall.js";
 import { closeOver, isOver, openFind, openPictures, page, turnPage } from "./views/search.js";
-import { drawNothing, drawSheets, openGuide, openSettings, setBlocked, setLogin, setUpdates } from "./views/sheets.js";
+import { drawNothing, openGuide } from "./views/sheets/guide.js";
+import { drawSheets, openSettings, setBlocked, setLogin, setUpdates } from "./views/sheets/settings.js";
 import { inShort, plain } from "./shared/text.js";
 
 document.documentElement.lang = KO ? "ko" : "en";

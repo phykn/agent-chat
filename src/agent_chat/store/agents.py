@@ -2,8 +2,8 @@ import hashlib
 import re
 import secrets
 
-from ..agents import codex
-from ..agents.process import alive, started
+from ..agents.sessions import codex
+from ..agents.sessions.process import alive, started
 from ..chat.clock import ago, later
 from ..chat.messages import CLAUDE, CODEX, GUESTS, NICKNAMES
 

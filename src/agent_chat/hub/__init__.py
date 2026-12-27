@@ -6,26 +6,26 @@ import shutil
 import time
 from pathlib import Path
 
-from ..agents.claude import ClaudeSessions
-from ..agents.codex import CodexSessions
-from ..agents.muse import MuseLink
-from ..agents.pickle import PickleLink
-from ..agents.process import boot_id
-from ..remote.phone import PhoneLink
+from ..agents.guests.muse import MuseLink
+from ..agents.guests.pickle import PickleLink
+from ..agents.sessions.claude import ClaudeSessions
+from ..agents.sessions.codex import CodexSessions
+from ..agents.sessions.process import boot_id
 from ..chat.clock import ago
 from ..chat.lines import CLEARED, title
 from ..chat.messages import CLAUDE, HUB, MUSE, NICKNAMES
+from ..remote.phone import PhoneLink
 from ..store import Refused
-from .answers import Answers
-from .calls import Calls
-from .closed import ClosedSessions
-from .ends import Ends
-from .guests import Guests
-from .inbox import Inbox
-from .pictures import Pictures
+from .calling.calls import Calls
+from .calling.closed import ClosedSessions
+from .calling.ends import Ends
+from .calling.guests import Guests
+from .calling.waiting import Waiting
+from .messages.answers import Answers
+from .messages.inbox import Inbox
+from .messages.pictures import Pictures
 from .turn import Turn
 from .view import View
-from .waiting import Waiting
 
 
 class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, Pictures, View):

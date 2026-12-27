@@ -13,25 +13,13 @@ import pytest
 import websockets
 from starlette.testclient import TestClient
 
-from agent_chat.agents.pickle import NO_RELAY, PickleLink
-from agent_chat.server.api import TAKEN
+from agent_chat.agents.guests.pickle import NO_RELAY, PickleLink
 from agent_chat.hub import Hub
-from agent_chat.server.run import HubServer
 from agent_chat.remote import relay as relay_module
-from agent_chat.remote.relay import (
-    BAD_TOKEN,
-    NO_CLOUDFLARE,
-    NO_EMAIL,
-    NO_SUBDOMAIN,
-    NOT_MADE,
-    ONE_ACCOUNT,
-    RELAY_GONE,
-    TAG,
-    UPLOAD,
-    WORKER,
-    Taken,
-    make_relay,
-)
+from agent_chat.remote.cloudflare import BAD_TOKEN, LINES, NO_CLOUDFLARE, NO_EMAIL, NO_SUBDOMAIN, NOT_MADE, ONE_ACCOUNT, TAG, UPLOAD, WORKER, Taken, make_relay
+from agent_chat.remote.relay import RELAY_GONE
+from agent_chat.server.page import TAKEN
+from agent_chat.server.run import HubServer
 
 TOKEN = "t" * 40
 NOT_THERE = 10090
@@ -135,7 +123,7 @@ def test_the_relay_is_uploaded_as_wrangler_does():
     [migration] = wrangler["migrations"]
     assert UPLOAD["compatibility_date"] == wrangler["compatibility_date"]
     assert UPLOAD["migrations"] == {"new_tag": migration["tag"], "new_sqlite_classes": migration["new_sqlite_classes"]}
-    assert [(b["name"], b["class_name"]) for b in relay_module.LINES] == [(b["name"], b["class_name"]) for b in wrangler["durable_objects"]["bindings"]]
+    assert [(b["name"], b["class_name"]) for b in LINES] == [(b["name"], b["class_name"]) for b in wrangler["durable_objects"]["bindings"]]
 
 
 @pytest.fixture

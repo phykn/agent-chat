@@ -1,13 +1,15 @@
 // What only the phone has: the menu at the bottom, its settings, and what its app and this page tell each other. The Mac shows the
 // list, the chat and the tools side by side; a phone has room for one of them at a time.
 import { $, answered, calm, el, icon, keepChat, onPhone, phoneEvents, press, t, tell, words } from "../shared/base.js";
-import { isAimed, letGo, takeOver, waiting } from "./box.js";
+import { isAimed, letGo, takeOver, waiting } from "./box/box.js";
 import { chat, on, setView, toKeep, unseen } from "../shared/chat.js";
 import { isStuck } from "./list.js";
-import { areFound, lookAgain, onward, whenSized } from "./log.js";
-import { hide, isLarge } from "./pictures.js";
+import { areFound } from "./log/found.js";
+import { lookAgain, onward, whenSized } from "./log/log.js";
+import { hide, isLarge } from "./pictures/viewer.js";
 import { backTo, closeOver, openFind, openPictures, page, turnPage } from "./search.js";
-import { drawSheets, sure, toggle } from "./sheets.js";
+import { drawSheets, toggle } from "./sheets/settings.js";
+import { sure } from "./sheets/sheet.js";
 
 // As the app said last: notify, allowed (by Android), saves (the battery, so that notifications come late), lock, canLock, own (its
 // version), newest (the one that the Mac has for it) and update: how far that is, or nothing.
