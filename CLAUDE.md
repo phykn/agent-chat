@@ -107,7 +107,7 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 - Every text is `t("English", "한국어")`. A message is only ever set as text, never as HTML.
 - An answer to a request may be older than what the hub has told since; `chat.js` drops such an answer (`told`).
 - Only what is near the window is drawn, and what is being read never moves (`resized`, `hold`, `leadTo`).
-- Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
+- All that somebody wrote has one size, whatever it is; `base.css` lists the few others. Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
 - Faces are the official icons without letters, so the name always stands beside them.
 - What it says about "this Mac" is said otherwise on the phone (`FROM_AFAR` in `base.js`).
 - The page raises the Mac's notifications, so it must go on while its window is closed (`inactiveSchedulingPolicy`).

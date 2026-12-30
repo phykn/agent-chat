@@ -296,7 +296,7 @@ def test_a_question_waits_until_it_is_answered_or_put_away(chat):
     page.shows("#aim", "^web에게$")
     page.count("#agents .asks", 1)
     # How the AIs call the owner is not the owner's business.
-    page.shows(".news .lead", "^결제 화면을 고쳤어요.$")
+    page.shows(".news .body", "^결제 화면을 고쳤어요.$")
     page.click(".news .acts button:last-child")
     assert page.told("copy") == "결제 화면을 고쳤어요. 지금 올릴까요?"
     # Something else comes first; the question stays, and one click answers it.

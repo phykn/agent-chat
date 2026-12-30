@@ -16,9 +16,8 @@
 /* What the owner wrote */
 .own { margin-top: 40px; }
 .day + .own, .new + .own { margin-top: 20px; }
-.own > .me { margin-top: calc(1.3rem - 6px); }
-.said { font-size: 1.7rem; line-height: 2.6rem; font-weight: 600; letter-spacing: -.01em; white-space: pre-wrap; text-wrap: pretty; -webkit-user-select: text; user-select: text; cursor: text; }
-.said.long { font-size: 1.5rem; line-height: 2.4rem; letter-spacing: 0; }
+.own > .me { margin-top: calc(1.2rem - 6px); }
+.said { font-size: 1.5rem; line-height: 2.4rem; font-weight: 600; white-space: pre-wrap; text-wrap: pretty; -webkit-user-select: text; user-select: text; cursor: text; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); margin-top: 4px; }
 .meta .need { color: var(--ink); font-weight: 500; }
 .fresh > .in { animation: rise .32s var(--ease); }
@@ -52,16 +51,15 @@
 .aimed .to-answer { display: none; }
 
 .body { font-size: 1.5rem; line-height: 2.4rem; -webkit-user-select: text; user-select: text; cursor: text; }
-.body.lead { font-size: 1.8rem; line-height: 2.7rem; font-weight: 700; letter-spacing: -.012em; text-wrap: pretty; }
+.body.lead { font-weight: 600; text-wrap: pretty; }
 .body + .body { margin-top: 8px; }
 /* What is asked, for as long as it waits for the owner. */
 .body.asked { position: relative; }
-.body.asked:not(.lead) { font-weight: 600; }
+.body.asked { font-weight: 600; }
 .body.asked::before { content: ""; position: absolute; left: -11px; top: .4rem; bottom: .4rem; width: 3px; border-radius: 2px; background: var(--accent); opacity: .4; transition: opacity .2s; }
 .aimed .body.asked::before { opacity: 1; }
 .body > * + * { margin-top: 10px; }
 .body :is(h3, h4, h5) { font-size: 1.5rem; font-weight: 700; }
-.body h3 { font-size: 1.7rem; line-height: 2.6rem; }
 .body * + :is(h3, h4, h5) { margin-top: 20px; }
 .body strong { font-weight: 600; }
 .body.lead strong { font-weight: inherit; }

@@ -31,12 +31,12 @@
 /* What is asked rests on it. */
 .ask:not(.quote) .words > p { -webkit-line-clamp: 4; }
 .ask .q { max-height: 30vh; overflow-y: auto; }
-.ask .words .q p { font-size: 1.7rem; line-height: 2.6rem; font-weight: 600; display: block; }
+.ask .words .q p { font-weight: 600; display: block; }
 .ask .q p + p { margin-top: 2px; }
 /* As much of it as is needed while the answer is written. */
 .ask.short:not(.quote) :is(.quick, .pics, .more, .words > p) { display: none; }
 .ask.line-to { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 9px 10px 3px; }
-.ask.line-to > span:not(.face) { flex: 1; min-width: 0; font-size: 1.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask.line-to > span:not(.face) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ask.line-to b { display: inline-block; max-width: 60%; margin-right: 3px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .ask.line-to > .icon { color: var(--ink-2); }
 .ask.quote .words p { font-size: 1.3rem; line-height: 2rem; color: var(--ink-2); }

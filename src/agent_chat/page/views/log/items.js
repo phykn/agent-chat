@@ -30,7 +30,7 @@ export const KINDS = {
     sig: (b) => JSON.stringify([b.stands, b.about?.id, looks(b.m)]),
     build(b) {
       const { m } = b, text = named(shown(m), m) || (m.pictures?.length ? "" : m.text);
-      return this.update(article(item("own", faceOf(m), el("div", "said" + (text.length > 280 ? " long" : ""), ...mentions(text)), el("div", "meta")), m, t("You", "나")), b);
+      return this.update(article(item("own", faceOf(m), el("div", "said", ...mentions(text)), el("div", "meta")), m, t("You", "나")), b);
     },
     update(node, { m, stands, about }) {
       const text = node.querySelector(".said"), pictures = strip(itemsOf([m]), { high: 200 });
@@ -123,7 +123,7 @@ function folding(text, with_, id, letters, lines) {
 function letter(m, asks) {
   const text = shown(m), with_ = { pictures: m.pictures, onPicture: (p) => open(m, p), images: [] };
   if (!text) return [];
-  // What it opens with is bold, before and after the owner has answered. Only what is asked has a mark until then.
+  // What a report opens with is bold, before and after the owner has answered. Only what is asked has a mark until then.
   const parts = asks && question(text), [before, asked, after] = parts?.[1] ? parts : [text, "", ""];
   const [first] = m.news ? lead(text) : [""], opens = first && before.startsWith(first);
   const strong = (text, cls) => (text ? [el("div", "body " + cls, ...markdown(text, with_))] : []);

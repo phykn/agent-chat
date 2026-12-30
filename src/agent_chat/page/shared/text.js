@@ -263,12 +263,13 @@ const PLAIN_LINE = (line) => line.trim() && ![FENCE, HEAD, QUOTE, ITEM, RULE].so
 // Not "네 번째" (the fourth), "예쁜" or "응답".
 const NODS = /^(?:알겠|확인|좋아요|감사|고마|안녕|(?:네(?!\s?(?:번|개|장|명|가지|시|달|곳|줄))|예|넵|응|ok|okay|yes|yep|sure|got it|thanks|thank you|hello|hi|understood)(?![a-z가-힣]))/i;
 
-// What a result opens with, if that is a short sentence and more comes after it: [sentence, rest].
+// What a report opens with, if that is a short sentence and more than one paragraph comes after it: [sentence, rest]. What is only
+// said, in a line or two, has no such headline: some would have one and others not, for no reason that one can see.
 export function lead(text) {
   const line = text.split("\n")[0], first = firstSentence(line);
   const rest = text.slice(text.indexOf(first) + first.length).trim();
   const ends = new RegExp(END.source + "$").test(first) || first === line.trim() && /^\s*\n\s*\n/.test(text.slice(line.length));
-  return first && rest && ends && wide(first) <= 60 && PLAIN_LINE(line) && isWhole(first) && !NODS.test(first) ? [first, rest] : ["", text];
+  return first && rest.includes("\n") && ends && wide(first) <= 60 && PLAIN_LINE(line) && isWhole(first) && !NODS.test(first) ? [first, rest] : ["", text];
 }
 
 // The question in a text, with what stands before and after it: its last sentence that asks, or the whole list that asks.

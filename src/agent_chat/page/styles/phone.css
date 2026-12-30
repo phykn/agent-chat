@@ -34,7 +34,7 @@
 #strip > div { min-height: 0; overflow: hidden; }
 #strip .says { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 10px; margin: 4px 8px 2px; padding: 9px 10px 9px 16px; border-radius: 18px; background: #8a4b00; color: #fff; }
 #strip p { flex: 1 1 14rem; min-width: 0; font-size: 1.3rem; line-height: 1.8rem; text-wrap: pretty; }
-#strip b { display: block; font-size: 1.4rem; line-height: 2rem; font-weight: 600; }
+#strip b { display: block; font-size: 1.5rem; line-height: 2rem; font-weight: 600; }
 #strip .btn { flex: none; background: rgb(255 255 255 / .2); color: #fff; }
 @media (max-height: 520px) { #strip b { display: inline; } }
 
@@ -44,7 +44,7 @@
 .phone #title { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; gap: 0; align-content: center; white-space: normal; }
 .phone #title > :first-child { margin-right: 0; }
 .phone #title b { grid-area: 1 / 3; max-width: none; min-width: 0; font-size: 1.7rem; line-height: 2.2rem; white-space: nowrap; }
-.phone #title .state { grid-area: 2 / 3; font-size: 1.25rem; line-height: 1.7rem; max-height: none; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.phone #title .state { grid-area: 2 / 3; font-size: 1.3rem; line-height: 1.7rem; max-height: none; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .phone #title:not(:has(.face)) .state { -webkit-line-clamp: 1; }
 .phone #title > :is(.back, .face, .btn) { grid-row: 1 / 3; align-self: center; }
 .phone #title .back { margin: -4px 2px -4px -10px; }
@@ -63,7 +63,7 @@
 .phone #tools { box-shadow: none; padding: 0; background: none; border-radius: 20px; }
 .phone #title:empty + #tools { flex: 1; min-width: 0; }
 .phone #find { width: 100%; height: max(40px, 2.6rem); padding: 0 6px 0 16px; border-radius: 20px; background: var(--hollow); }
-.phone #query { height: 100%; font-size: max(16px, 1.6rem); }
+.phone #query { height: 100%; font-size: 1.5rem; }
 .phone #query:placeholder-shown + #find-close { visibility: hidden; }
 
 /* The list of the AIs, each with what it does or said last. */
@@ -73,14 +73,14 @@
 .phone .row { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; min-height: calc(4.1rem + 24px); padding: 10px 6px; border-radius: 14px; }
 .phone .row > .face { zoom: 1.43; }
 .phone .row > .icon { width: 22px; height: 22px; margin: 0 9px; }
-.phone .row b { font-size: 1.5rem; line-height: 2.1rem; font-weight: 600; }
+.phone .row b { font-size: 1.5rem; line-height: 2.1rem; }
 .phone .row small { font-size: 1.3rem; line-height: 1.9rem; }
 .phone .row small:is(.need, .long) { white-space: normal; }
 /* The time stands in the line of the name, and the line below it is as long as there is room. */
 .phone .row .when { grid-area: 1 / 3; transform: translateY(-.95rem); }
 .phone .row:has(.when) .label { grid-area: 1 / 2 / 2 / 4; }
 .phone .row:has(.when) .label b { padding-right: 7rem; }
-.phone #nobody { padding: 12px 0; font-size: 1.4rem; line-height: 2.1rem; }
+.phone #nobody { padding: 12px 0; font-size: 1.3rem; line-height: 1.9rem; }
 .phone #help { width: auto; margin: 8px -6px 0; }
 .phone #help b { font-weight: 500; }
 
@@ -142,9 +142,9 @@
 }
 .phone #aim:has(+ #let-go[hidden]) { max-width: 100%; }
 .phone #send { width: 38px; height: 38px; border-radius: 19px; }
-.phone #text { font-size: max(16px, 1.6rem); line-height: 1.5; max-height: max(1.5em + 4px, min(10.5em + 4px, 40vh)); max-height: calc(max(1.5em, min(10.5em, round(down, 40vh, 1.5em))) + 4px); }
+.phone #text { font-size: 1.5rem; line-height: 1.6; max-height: max(1.6em + 4px, min(11.2em + 4px, 40vh)); max-height: calc(max(1.6em, min(11.2em, round(down, 40vh, 1.6em))) + 4px); }
 /* While nobody types, more of the room is for the chat. */
-.phone body:not(.typing) #text { max-height: min(4.5em + 4px, 40vh); }
+.phone body:not(.typing) #text { max-height: min(4.8em + 4px, 40vh); }
 .phone #suggest { bottom: var(--over); max-height: min(392px, var(--free)); }
 .phone #suggest li { min-height: 46px; }
 .phone #jump { height: 40px; min-width: 40px; border-radius: 20px; }
