@@ -25,8 +25,8 @@ One chat room on a Mac for the owner and their AIs: Pickle, Muse, Claude Code an
 
 Beside it:
 
-- `mac/`: the menu bar app. In `app/`, `AgentChat.swift` has the state and the other files extend it. `MusePairing.swift` is the Bluetooth helper (adapted, see `THIRD-PARTY.txt`), `resources/` the icons and `Info.plist`.
-- `android/`: the phone's app, in `app/src/main/kotlin/`: `MainActivity.kt`, `App.kt`, `Updates.kt`; `window/` (what stands over the page, its files, the keyboard, pictures), `line/` (the connection, and what waits to be sent), `kept/` (what stays on the phone), `news/` (notifications). All is one package: Android knows a class by its full name, also in notifications that an older version left.
+- `mac/`: the menu bar app. In `app/`, `AgentChat.swift` has the state and the other files extend it (`Listening.swift`: the microphone). `MusePairing.swift` is the Bluetooth helper (adapted, see `THIRD-PARTY.txt`), `resources/` the icons and `Info.plist`.
+- `android/`: the phone's app, in `app/src/main/kotlin/`: `MainActivity.kt`, `App.kt`, `Updates.kt`; `window/` (what stands over the page, its files, the keyboard, pictures, the microphone), `line/` (the connection, and what waits to be sent), `kept/` (what stays on the phone), `news/` (notifications). All is one package: Android knows a class by its full name, also in notifications that an older version left.
 - `skills/agent-chat/SKILL.md`: the skill for Claude Code and Codex. The app installs it.
 - `tests/`: in folders as in `src`. `page/` uses the page in this Mac's WebKit (`support/webkit.py`). `support/` has what several tests need, and `wrangler.jsonc`, with which `npx wrangler dev -c tests/support/wrangler.jsonc` runs `relay.js` on this Mac.
 
@@ -106,6 +106,7 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 - Plain ES modules without a build step, for the WebKit of macOS 14.0 and later. No inline script or style is allowed.
 - Every text is `t("English", "한국어")`. A message is only ever set as text, never as HTML.
 - An answer to a request may be older than what the hub has told since; `chat.js` drops such an answer (`told`).
+- The microphone (`voice.js`): the app listens and tells all that it has heard so far (`agentChat.hears`), and the page writes it where the cursor stood. Whatever the owner does meanwhile ends it. The sound never leaves the Mac or the phone, so only recognizers that work there are used, and nothing is sent by itself. An older app of the phone has no `canListen`, and then there is no button.
 - Only what is near the window is drawn, and what is being read never moves (`resized`, `hold`, `leadTo`).
 - A message looks as it was written: one size, no bold of the app's own, and nothing that depends on what it says or how long it is; `base.css` lists the few sizes. In the whole chat the box goes to everyone until the owner chooses otherwise. Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
 - Faces are the official icons without letters, so the name always stands beside them.

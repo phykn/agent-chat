@@ -630,7 +630,7 @@ def test_the_box_is_as_high_as_its_text_however_wide_it_is(chat):
     page.until("return innerWidth", 260)
     page.until(fits)
     # Its place alone gets narrower.
-    page.js("window.was = text.clientHeight; form.style.width = '180px'")
+    page.js("window.was = text.clientHeight; form.style.width = '228px'")
     page.until("return text.clientHeight > was")
     page.until(fits)
     page.js("form.style.width = ''")
