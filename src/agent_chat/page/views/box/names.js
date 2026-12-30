@@ -11,10 +11,10 @@ let isChoosing = false; // whether the list came with that button
 function offers() {
   const nicksOf = (who) => Object.keys(chat.nicknames).filter((nick) => who.every((name) => chat.nicknames[nick].who.includes(name)));
   const several = KINDS.filter((kind) => chat.nicknames[kind]?.who.length > 1);
-  return [...(isChoosing && !chat.view ? [{ name: "", nicks: [], title: t("Everyone", "모두"), face: () => face("all"), say: t("One answer is enough", "한 명이 답하면 돼요") }] : []),
+  return [...(isChoosing && !chat.view ? [{ name: "", nicks: [], title: t("Everyone", "모두"), face: () => face("all"), say: t("All answer, one does the work", "다 같이 답하고, 일은 한\u00a0명이 맡아요") }] : []),
     ...here().map((a) => ({ name: a.name, nicks: [...a.aliases, ...nicksOf([a.name])], face: () => face(a.name, faceState(a)), say: stateOf(a).split(/[,.]/)[0] })),
     ...several.map((kind) => ({ name: kind, isMany: true, nicks: nicksOf(chat.nicknames[kind].who), face: () => face(kind, "", kind), say: t(`All ${chat.nicknames[kind].who.length} of ${PROGRAMS[kind]}`, `${PROGRAMS[kind]} ${chat.nicknames[kind].who.length}명 모두`) })),
-    { name: "all", isMany: true, nicks: [t("everyone", "모두")], face: () => face("all"), say: t("Each of them answers", "모두가 각자 답해요") }];
+    { name: "all", isMany: true, nicks: [t("everyone", "모두")], face: () => face("all"), say: t("Each of them has to answer", "한\u00a0명도 빠짐없이 답해요") }];
 }
 let picked = 0;
 const wordAt = () => box.value.slice(0, box.selectionStart).match(/(?:^|\s)@([\p{L}\p{N}_-]*)$/u)?.[1];

@@ -35,8 +35,9 @@ export const KINDS = Object.keys(PROGRAMS);
 export const isGuest = (name) => name === "pickle" || name === "muse";
 // m: its message, which says so if it is from Codex. One that has left the list is known by its last message.
 export const kindOf = (name, m = agent(name) || chat.byId.get(chat.posted.get(name))) => (isGuest(name) ? name : m?.kind || "claude");
-// Not there for a day: folded up in the list, and @all does not open its window either.
-export const isGone = (a) => !isGuest(a.name) && a.state === "away" && Date.now() - ms(a.seen || 0) > 864e5;
+// Folded up in the list: those that the owner has sent out (out: since when), and those that were not there for a day. @all does not
+// open their windows either.
+export const isGone = (a) => Boolean(a.out) || !isGuest(a.name) && a.state === "away" && Date.now() - ms(a.seen || 0) > 864e5;
 export const here = () => chat.agents.filter((a) => !isGone(a));
 export const gone = () => chat.agents.filter(isGone);
 export const isOpen = (id) => chat.questions.some((q) => q.id === id);

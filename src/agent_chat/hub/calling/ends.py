@@ -22,7 +22,7 @@ class Ends:
         the turn; else what it said may be for the owner in its own window. busy: something of its own goes on in the
         background, and it comes back by itself. stopped: the owner stopped it there. trouble: why the turn failed."""
         turn = self.turns[name]
-        if name == MUSE and not turn.woken:
+        if not self.store.has_agent(name) or name == MUSE and not turn.woken:
             return
         turn.asked_at = None
         if busy and self.open(name):
@@ -81,8 +81,9 @@ class Ends:
         """What the owner said to everyone, and each has read and left to the others or answered only in its own window, goes to
         one of them once more. If that one says nothing either, the owner hears it as always."""
         for msg in self.store.left_lying():
-            has = {name for name in agents if self.store.cursor(name) >= msg["id"] > (agents[name]["began"] or 0)}
-            here = {name for name, a in agents.items() if a["state"] != "away"}
+            there = {name: a for name, a in agents.items() if a["began"] < msg["id"]}
+            has = {name for name in there if self.store.cursor(name) >= msg["id"]}
+            here = {name for name, a in there.items() if a["state"] != "away"}
             # One that does not come to read it keeps the others waiting only so long.
             if has & here - idle or here - has and msg["at"] > ago(minutes=10):
                 continue

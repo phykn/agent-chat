@@ -28,7 +28,7 @@ APP = "https://github.com/phykn/agent-chat/releases/latest/download/Agent-Chat.a
 APK = Path(__file__).with_name("phone.apk")
 NOT_HERE = "Do this on your Mac."
 ALLOWED = re.compile(r"GET (/page\.zip|/app\.apk|/picture/[\w.-]+|/api/(chat|events|news|search|agents|pictures))"
-                     r"|POST /api/(chat|seen|question/drop|picture|settings|agents/stop)")
+                     r"|POST /api/(chat|seen|question/drop|picture|settings|agents/(stop|out|back))")
 # Of these, which has parts that are for the Mac alone, such as opening a file there: what may be in a question.
 PARTS = {"/api/picture": lambda asked: asked.get("do") == "copy", "/api/settings": lambda asked: asked.keys() <= {"site"}}
 # How many bytes of an answer go into one message, and how many one question may have: the longest message, escaped as JSON.

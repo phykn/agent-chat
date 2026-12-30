@@ -12,6 +12,8 @@ const LONGEST_BODY = 250_000;
 const PATIENCE = 60_000;
 // The Mac says "ping" every 20 seconds. After this long without one it sleeps, though its line still stands.
 const SILENCE = 50_000;
+// The Mac's line breaks now and then and is back within seconds. So long a question of Pickle's waits for that, and how often it looks.
+const COMES_BACK = 8_000, PAUSE = 2_000;
 const NO_MAC = "The owner's Mac is not connected. Stop here and tell the owner to open Agent Chat.";
 
 const failed = (status, error) => Response.json({ error }, { status });
@@ -33,14 +35,27 @@ export default {
   },
 };
 
+// Asks once more if the line broke. That is safe: the Mac hands out again what did not arrive, and posts the same text only once.
+async function askMac(line, request, question) {
+  const body = await request.text(), began = Date.now();
+  if (body.length > LONGEST_BODY) return failed(413, "Too long.");
+  let broke;
+  while (!request.signal.aborted) {
+    // Pickle does not wait longer because of it.
+    const wait = question.wait && `${Math.max(question.wait - Math.ceil((Date.now() - began) / 1000), 0)}`;
+    const answer = await askOnce(line, request, { ...question, wait, body });
+    if (answer.status !== 503 || Date.now() - (broke ??= Date.now()) >= COMES_BACK) return Response.json(answer.body, { status: answer.status });
+    await new Promise((done) => setTimeout(done, PAUSE));
+  }
+  return failed(499, "You hung up.");
+}
+
 // Pickle waits here most of the time. It is this Worker that waits with it, over a socket, while the object sleeps: only the time
 // that an object is awake counts, and a free account has some hours of that a day.
-async function askMac(line, request, question) {
-  const body = await request.text();
-  if (body.length > LONGEST_BODY) return failed(413, "Too long.");
+async function askOnce(line, request, question) {
   const opened = await line.fetch(request.url, { headers: { upgrade: "websocket", authorization: request.headers.get("authorization") ?? "" } });
   const ws = opened.webSocket;
-  if (!ws) return opened;
+  if (!ws) return { status: opened.status, body: await opened.json() };
   const answer = await new Promise((resolve) => {
     const fail = (status, error) => resolve({ status, body: { error } });
     ws.addEventListener("message", ({ data }) => resolve(JSON.parse(data)));
@@ -53,10 +68,10 @@ async function askMac(line, request, question) {
     // What was to be posted may have arrived all the same.
     setTimeout(fail, PATIENCE, 504, "The owner's Mac did not answer." + (request.method === "GET" ? " Try again." : ""));
     ws.accept();
-    ws.send(JSON.stringify({ ...question, body }));
+    ws.send(JSON.stringify(question));
   });
   shut(ws);
-  return Response.json(answer.body, { status: answer.status });
+  return answer;
 }
 
 function shut(ws, code = 1000, why = "") {

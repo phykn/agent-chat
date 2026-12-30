@@ -23,6 +23,7 @@ from helpers import PNG, until
 from agent_chat.agents.sessions import names, session
 from agent_chat.agents.sessions.names import pick_name
 from agent_chat.agents.sessions.session import Session
+from agent_chat.chat.lines import COME_BACK, SENT_OUT
 
 
 def wait_aside(me):
@@ -189,13 +190,14 @@ def test_send_names_the_message_it_answers(monkeypatch, run):
                             (["--total", "5"], ("--total 5", 0, False)), (["--to", "12", "--", "--to"], ("--to", 12, False)),
                             (["--working", "--to", "12", "on it"], ("on it", 12, True)), (["--to", "12", "--working", "on it"], ("on it", 12, True)),
                             (["on it", "--to", "12", "--working"], ("on it", 12, True)), (["--working", "on it"], ("on it", 0, True)),
-                            (["--", "--working"], ("--working", 0, False)), (["the", "--working", "option"], ("the --working option", 0, False))):
+                            (["--", "--working"], ("--working", 0, False)), (["the", "--working", "option"], ("the --working option", 0, False)),
+                            (["--to", "12,13", "yes"], ("yes", [12, 13], False)), (["yes", "--working", "--to=12, 13"], ("yes", [12, 13], True))):
         assert run("send", *words) == (0, "") and sent.pop() == expected
     # What looks like an option but is none is not posted into the chat.
     for words in (["--to", "muse", "hi"], ["--to"], ["--to=muse", "hi"], ["--to", "12 cats"], ["hi", "--to", "muse"], ["hi", "--to=muse"],
-                  ["hi", "--to"]):
+                  ["hi", "--to"], ["--to", "12,", "13", "hi"], ["--to", ",12", "hi"]):
         assert run("send", *words) == (
-            1, "error: --to takes the id of a message. To ask an agent for something, write @name in the text.\n")
+            1, "error: --to takes the id of a message, or several such as 12,13. To ask an agent for something, write @name in the text.\n")
     assert run("send", "--help")[1].startswith("usage:") and sent == []
 
 
@@ -308,6 +310,38 @@ def test_a_session_that_the_app_cannot_call_is_told_so(join, capsys):
     assert session.DEAF not in capsys.readouterr().out
 
 
+def test_a_session_hears_once_that_the_rules_have_changed(join, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def told(me):
+        capsys.readouterr()
+        me.show_inbox()
+        first, *rest = capsys.readouterr().out.splitlines()
+        assert first == "Nothing new for you."
+        return rest
+    for sid, kind, folder in (("s1", "claude", ".claude"), ("s2", "codex", ".agents")):
+        me = join(sid, kind=kind, pid=77)
+        me.note_hooks()
+        assert told(me) == []
+        # It joined long before the app was updated, and with that the skill.
+        skill = tmp_path / folder / "skills/agent-chat/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.touch()
+        os.utime(me.key_path, (0, 0))
+        assert told(me) == [session.NEW_RULES] and told(me) == []
+    # Not if it has just loaded the skill anyway: in a Claude Code that was started anew, and after /clear.
+    me = join("s1", pid=77)
+    me.hooks_path.unlink()
+    os.utime(me.key_path, (0, 0))
+    assert told(me) == [session.DEAF]
+    me.note_hooks()
+    assert told(me) == []
+    os.utime(me.key_path, (0, 0))
+    after = Session(tmp_path, "claude", "s3")
+    after.note_hooks()
+    assert told(after) == [] and after.key_path.exists() and not me.key_path.exists()
+
+
 def test_what_a_session_is_told(store, join, capsys):
     me = join("s1", "coder")
     assert "This session is coder in Agent Chat. Others there: nobody yet." in capsys.readouterr().out
@@ -387,6 +421,20 @@ def test_a_picture_that_is_not_there(store, join, tmp_path, monkeypatch, capsys)
     assert "There is no picture" not in capsys.readouterr().out
 
 
+def test_a_session_sees_what_is_only_there_to_follow_the_talk(store, join, capsys):
+    me, _ = join("s1", "coder"), join("s2", "web")
+    asked = store.add_message("owner", "who is there?")["id"]
+    store.add_message("web", "I am", asked)
+    capsys.readouterr()
+    me.show_inbox()
+    lines = capsys.readouterr().out.splitlines()
+    first, second = map(json.loads, lines[:2])
+    assert list(second.items())[:4] == [("id", asked + 1), ("from", "web"), ("to", ["owner"]), ("context", True)]
+    assert first["expects_your_reply"] and "to" not in first and not second["expects_your_reply"]
+    # It has seen that one, so it is not told to look for it.
+    assert not any("not for you" in line for line in lines)
+
+
 def test_a_session_hears_who_else_got_a_message(store, join, capsys):
     me, _ = join("s1", "coder"), join("s2", "web")
     store.add_message("owner", "please update the notes")
@@ -432,6 +480,51 @@ def test_a_session_that_leaves_is_away_at_once(store, join, capsys):
     assert store.list_agents()[0]["state"] == "away"
     # web still waits for its answer; the owner knows.
     assert [m["sender"] for m in store.deserted()] == ["web"]
+
+
+def test_a_session_that_the_owner_has_sent_out(store, join, tmp_path, run, capsys):
+    me = join("s1", "coder")
+    store.send_out("coder")
+    store.add_message("owner", "@coder which port?")
+    for words in (["inbox"], ["history"], ["send", "--to", "1", "8000"]):
+        code, out = run(*words)
+        assert code and f"{SENT_OUT} {COME_BACK}" in out
+    assert [m["sender"] for m in store.read_messages(9)] == ["owner"]
+    # The user asks it to join again: it is who it was, and gets what waits for it.
+    capsys.readouterr()
+    me.join()
+    assert capsys.readouterr().out.startswith("This session is coder in Agent Chat.") and store.outside() == {}
+    me.show_inbox()
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["text"] == "@coder which port?"
+
+
+def test_one_that_was_sent_out_joins_as_a_new_one_if_its_name_is_taken(store, join, capsys):
+    me = join("s1", "coder")
+    store.send_out("coder")
+    join("s2", "coder")
+    me.join("painter")
+    assert [a["name"] for a in store.list_agents()] == ["coder", "painter"] and store.sent_out() == {}
+
+
+def test_the_name_of_one_that_is_out_is_not_free_for_another_window(store, join, claude, tmp_path, monkeypatch):
+    (tmp_path / "web").mkdir()
+    monkeypatch.chdir(tmp_path / "web")
+    join("s1", pid=claude.pid)
+    store.send_out("web")
+    # Or the owner could not bring it back.
+    join("s2")
+    assert [a["name"] for a in store.list_agents()] == ["web-2"] and [*store.outside()] == ["web"]
+    # In the same window, after /clear, it is its own.
+    join("s3", pid=claude.pid)
+    assert [a["name"] for a in store.list_agents()] == ["web-2", "web"] and not store.outside()
+
+
+def test_one_that_was_sent_out_and_leaves_cannot_be_brought_back(store, join, capsys):
+    me = join("s1", "coder")
+    store.send_out("coder")
+    capsys.readouterr()
+    me.leave()
+    assert capsys.readouterr().out == "This session is not in the chat.\n" and store.sent_out() == {} and not me.key_path.exists()
 
 
 def test_one_wait_at_a_time(store, join, monkeypatch, capsys):

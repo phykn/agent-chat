@@ -428,14 +428,24 @@ def test_what_the_owner_wrote_by_name_waits_for_a_week(store):
 def test_thanks_call_nobody(store):
     store.add_agent("web")
     store.mark_seen("web")
-    for text in ("@web 고마워!", "@web 와 완벽해, 수고했어 👍", "@web thank you so much!", "정말 감사합니다"):
-        assert not wants(store.add_message("owner", text), "web")
+    for text in ("@web 고마워!", "@web 와 완벽해, 수고했어 👍", "@web thank you so much!", "정말 감사합니다", "ㅋㅋㅋㅋ", "@web ㅎㅎ ㅠㅠ", "하하하", "hahaha 😂", "ㅋㅋ ❤️", "🎉👏🏻", "^^;;",
+                 "수고 많았어", "다들 수고 많으셨어요!", "고마워 얘들아", "감사합니다 여러분", "ㄱㅅ", "알려줘서 고마워", "고마워 피클", "네 감사합니다", "좋아 고마워", "오케이 고마워",
+                 "ㅋㅋㅋㅋ 웃겨", "ㅋㅋㅋ 귀엽네", "오 대박 ㅋㅋㅋ", "아 ㅋㅋㅋ 진짜", "푸하하", "thanks guys", "ok thanks", "lol thanks", "good job", "thanks for your help",
+                 "빨리 고쳐줘서 고마워!", "thanks for the info", "thank you so much for fixing it!", "역시!", "역시 클로드", "감동이야 ㅠㅠ", "나 감동받았어",
+                 "잘 받았어 고마워", "고마워ㅠㅠ", "ㅋㅋㅋㅋㅋ아 웃겨"):
+        assert not wants(store.add_message("owner", text), "web"), text
     assert store.unanswered("web") == [] and not store.owed_to_owner()
     # In doubt it is a request, and on a question it may mean yes.
-    for text in ("@web 고마워, 이제 배포해", "@web 완벽하게 다듬어 줘", "@web 좋아", "@web great, do it", "@web work"):
-        assert wants(store.add_message("owner", text), "web")
+    for text in ("@web 고마워, 이제 배포해", "@web 완벽하게 다듬어 줘", "@web 좋아", "@web great, do it", "@web work", "ㅋㅋㅋ 계속해", "ㅋㅋ?", "ㅇㅇ", "...", "❓",
+                 "🛑", "❌", "👎", "✋", "✅", "👌", "👍", "🙏", "ㅠㅠ", "ㅋㅋ 🛑", "@web 응 고마워", "@web ok thanks", "아주 예쁘게!", "help, thanks", "is it great?",
+                 "빨리 ㅋㅋ", "@web 잘했어, 이거 다 빨리", "thanks for the update, now deploy it", "thanks for that deploy it", "역시 안 되네",
+                 "감동적인 글로 바꿔 줘", "ㅋㅋㅋ아 이거 고쳐 줘", "잘 받았어", "역시 안돼?"):
+        assert wants(store.add_message("owner", text), "web"), text
     asked = store.add_message("web", "Shall I put it online?")["id"]
+    # Said to everyone, it may still be for the one that waits for a yes.
+    assert wants(store.add_message("owner", "ok, thanks", 0), "web") and not wants(store.add_message("owner", "thanks", 0), "web")
     assert wants(store.add_message("owner", "great, thanks", asked), "web")
+    assert not wants(store.add_message("owner", "ok, thanks", 0), "web")
 
 
 def test_a_question_to_the_owner_is_the_owners_alone(store):

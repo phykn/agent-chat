@@ -364,13 +364,40 @@ def test_the_relay_hears_that_the_mac_is_awake(tmp_path, monkeypatch):
         link.pause = 60
         await link.connect_anew()
         line = await relay.next()
-        # When it only stood still, it finds out by itself.
-        link.pause = 0.02
+        # When it only stood still, it finds out by itself. A line that stood for a while is made anew at once as well.
+        monkeypatch.setattr(relay_module, "STOOD", 0)
         await hear(line)
         now = time.time
         monkeypatch.setattr(relay_module.time, "time", lambda: now() + 1000 * time.monotonic())
         await relay.next()
     with_relay(tmp_path, act)
+
+
+@pytest.mark.parametrize("status, pauses", [(None, [1, 2, 4, 8, 10, 10, 10, 10]), (500, [1, 2, 4, 8, 16, 32, 60, 60])])
+def test_it_tries_again_soon_and_for_ever(tmp_path, monkeypatch, caplog, status, pauses):
+    waited, link = [], PickleLink(tmp_path / "pickle.json", None)
+    link.relay_path.write_text(json.dumps({"url": "http://127.0.0.1:1", "key": "m"}))
+    link.path.write_text(json.dumps({"pickle_key": "p"}))
+
+    class NoRelay:
+        async def __aenter__(self):
+            raise websockets.InvalidStatus(websockets.Response(status, "", websockets.Headers())) if status else OSError("no internet")
+
+        async def __aexit__(self, *args):
+            pass
+
+    async def wait_for(change, seconds):
+        change.close()
+        waited.append(seconds)
+        if len(waited) == len(pauses):
+            raise asyncio.CancelledError
+        raise TimeoutError
+    monkeypatch.setattr(websockets, "connect", lambda *args, **how: NoRelay())
+    monkeypatch.setattr(relay_module.asyncio, "wait_for", wait_for)
+    with caplog.at_level("INFO"), pytest.raises(asyncio.CancelledError):
+        asyncio.run(link.keep_connected())
+    # The log says once what is wrong, not at each try.
+    assert waited == pauses and len(caplog.records) == 1
 
 
 def test_who_has_hung_up_gets_nothing_any_more(tmp_path):
@@ -399,7 +426,7 @@ def test_what_a_dead_line_was_to_bring_is_given_back(tmp_path):
     lost = []
 
     async def command(name, params):
-        return {"messages": [{"id": 1}]} if name == "read" else {"waiting": params["called"]}
+        return {"read": {"messages": [{"id": 1}]}, "post": params.get("said")}.get(name) or {"waiting": params["called"]}
 
     class Dead:
         async def send(self, text):
@@ -415,6 +442,11 @@ def test_what_a_dead_line_was_to_bring_is_given_back(tmp_path):
     asyncio.run(link.answer(Dead(), {"id": "b", "command": "read"}))
     asyncio.run(link.answer(Dead(), {"id": "c", "command": "waiting", "called": 1}))
     assert lost == [{"messages": [{"id": 1}]}, {"waiting": 1}]
+    # What was posted is there; why something was not, Pickle has to hear.
+    held = {"posted": False, "messages": [], "note": "web is at this already"}
+    for said in ({"posted": True, "id": 3}, held):
+        asyncio.run(link.answer(Dead(), {"id": "d", "command": "post", "said": said}))
+    assert lost[2:] == [held]
 
 
 def test_whoever_is_disconnected_without_the_internet_is_cut_off_later(tmp_path):
@@ -452,6 +484,9 @@ globalThis.DurableObject = class { constructor(ctx, env) { Object.assign(this, {
 globalThis.WebSocketRequestResponsePair = class { constructor(request, response) { Object.assign(this, { request, response }); } };
 let clock = 0;
 Date.now = () => clock;
+// The pauses of the relay pass at once.
+const later = setTimeout;
+globalThis.setTimeout = (done, ms, ...what) => (ms === 2_000 ? later(() => ((clock += ms), done()), 5) : later(done, ms, ...what));
 class Socket extends EventTarget {
   static OPEN = 1;
   readyState = 1; got = [];
@@ -524,6 +559,9 @@ const macComes = async (who) => {
   await turn();
   return mac;
 };
+const until = async (is) => {
+  while (!is()) await turn();
+};
 const asked = (mac) => mac.got.filter((one) => one !== "pong").map((one) => (typeof one === "string" && one[0] === "{" ? JSON.parse(one) : one));
 const out = {};
 """
@@ -550,12 +588,31 @@ out.hung = [(await hung).status];
 await turn();
 const { id } = asked(mac).findLast((one) => one.command);
 out.hung.push(asked(mac).some((one) => one.id === id && one.gone));
-// The Mac slept: its line is dead, though nothing says so, and it connects anew.
+// The Mac slept: its line is dead, though nothing says so, and it connects anew. Then it gets the question once more.
 const cut = ask("/pickle/read?wait=50", "p");
 await turn();
 const last = mac;
 mac = await macComes("pickle");
+await until(() => asked(mac).at(-1).command);
+mac.send(JSON.stringify({ id: asked(mac).at(-1).id, status: 200, body: { wait: asked(mac).at(-1).wait } }));
 out.cut = [await said(cut), last.got.at(-1)];
+// Its line breaks, and Pickle writes before it is back.
+mac.close();
+await turn();
+const early = ask("/pickle/post", "p", { method: "POST", body: "{}" });
+await turn();
+mac = await macComes("pickle");
+await until(() => asked(mac).at(-1).command);
+mac.send(JSON.stringify({ id: asked(mac).at(-1).id, status: 200, body: { posted: true } }));
+out.early = await said(early);
+// Who hangs up while it waits for that gets nothing.
+mac.close();
+await turn();
+const leaves = new AbortController(), left = ask("/pickle/waiting", "p", { signal: leaves.signal });
+await turn();
+leaves.abort();
+mac = await macComes("pickle");
+out.left = [(await left).status, asked(mac).some((one) => one.command)];
 // It takes the key back.
 const late = ask("/pickle/waiting?wait=50", "p");
 await turn();
@@ -564,16 +621,17 @@ out.taken = [(await late).status, (await ask("/pickle/waiting", "p")).status];
 mac.send(JSON.stringify({ key: await sha("p") }));
 await turn();
 // It sleeps, and nothing hangs until then.
-clock = 49_000;
+clock += 49_000;
 mac.send("ping");
 await turn();
-clock = 98_000;
+clock += 49_000;
 const awake = ask("/pickle/waiting", "p");
 await turn();
 mac.send(JSON.stringify({ id: asked(mac).at(-1).id, status: 200, body: {} }));
 out.awake = (await awake).status;
-clock = 100_000;
-out.asleep = await said(ask("/pickle/waiting", "p"));
+clock += 2_000;
+const before = clock;
+out.asleep = [...(await said(ask("/pickle/waiting", "p"))), clock - before];
 out.long = (await ask("/pickle/post", "p", { method: "POST", body: "x".repeat(250_001) })).status;
 """
 PHONE_RUN = """
@@ -625,10 +683,11 @@ def test_the_relay_passes_on_what_pickle_asks(tmp_path):
     assert [status for status, _ in out["wrong"]] == [401, 401]
     assert out["asked"] == [{"command": "waiting", "wait": "50", "body": ""}, {"command": "post", "wait": None, "body": '{"text": "hi"}'}]
     assert out["answers"] == [[200, {"n": 0}], [201, {"n": 1}]] and out["hung"] == [499, True]
-    [[status, body], closed] = out["cut"]
-    assert status == 503 and "Try again" in body["error"] and closed == 4000
-    assert out["taken"] == [503, 401] and out["awake"] == 200 and out["long"] == 413
-    assert out["asleep"][0] == 503 and "open Agent Chat" in out["asleep"][1]["error"]
+    # It hears nothing of a line that broke, and waits no longer than it wanted.
+    assert out["cut"] == [[200, {"wait": "48"}], 4000] and out["early"] == [200, {"posted": True}] and out["left"] == [499, False]
+    assert out["taken"] == [401, 401] and out["awake"] == 200 and out["long"] == 413
+    status, body, seconds = out["asleep"]
+    assert status == 503 and "open Agent Chat" in body["error"] and seconds == 8000
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node runs the relay here")

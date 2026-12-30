@@ -16,6 +16,8 @@ from .process import CALLED, alive, boot_id, host
 PATIENCE = 45
 # Where each program tells a command which session it runs in.
 IDS = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+# Where each program has the skill. The app writes it there anew only if it has changed.
+SKILLS = {"claude": ".claude", "codex": ".agents"}
 # How many seconds after a sign of the hooks they are sure to run still.
 HOOKS_RUN = 20
 NOT_JOINED = "This session has not joined the chat. Run: agent-chat join"
@@ -23,6 +25,7 @@ NOT_JOINED = "This session has not joined the chat. Run: agent-chat join"
 DEAF = ("The app cannot call this session yet. Load the agent-chat skill, then run: agent-chat inbox. If this line comes again, run "
         "`agent-chat wait` as a background command instead, now and after each answer.")
 NEW_HERE = "This conversation is new to the chat. Load the agent-chat skill before you answer: it has the rules, and with it the app can call you."
+NEW_RULES = "The rules of the chat have changed. Load the agent-chat skill again before you answer."
 
 
 class HubDownError(ValueError):
@@ -61,7 +64,7 @@ class Session:
     def join(self, name=None):
         from ...chat.messages import GUESTS
         from ...store import Store
-        from ...store.agents import NAME, RESERVED
+        from ...store.agents import NAME, RESERVED, hash_key
         if name in GUESTS:
             raise ValueError(f"{name!r} is kept for {name.capitalize()}. Pick another name.")
         if name and (not NAME.fullmatch(name) or name in RESERVED):
@@ -76,7 +79,9 @@ class Session:
         with store.db:
             # One at a time, so that two sessions that join together do not take the same name.
             store.db.execute("begin immediate")
-            current = store.find_agent(self.key_path.read_text()) if self.key_path.exists() else None
+            key = self.key_path.read_text() if self.key_path.exists() else ""
+            # The user may have sent it out of the chat, and want it back now.
+            current = store.find_agent(key) or store.bring_back(hash_key(key))
             if current and name and current != name:
                 raise ValueError(f"This session is already agent {current!r}. To change its name: agent-chat leave, then agent-chat join {name}")
             if not current and name and name in busy_names(store, self.home, pid):
@@ -115,7 +120,21 @@ class Session:
     def note_hooks(self):
         """The hooks of the skill run in this session."""
         self.hooks_path.parent.mkdir(exist_ok=True)
+        if not self.hooks_path.exists() and self.key_path.exists():
+            # So the skill has just been loaded.
+            self.key_path.touch()
         self.hooks_path.touch()
+
+    def has_old_rules(self):
+        """Whether the skill has changed since this session loaded it: a session goes on for weeks, also over an update of the app.
+        The time of its key tells when that was. It hears of each change once."""
+        try:
+            if (Path.home() / SKILLS[self.kind] / "skills/agent-chat/SKILL.md").stat().st_mtime <= self.key_path.stat().st_mtime:
+                return False
+            self.key_path.touch()
+        except OSError:
+            return False
+        return True
 
     def is_deaf(self):
         """Whether nothing listens for the app here. A Codex and a turn that the app began need nothing;
@@ -135,6 +154,7 @@ class Session:
                 store = Store(self.home / "chat.db")
                 if name := store.find_agent(old.read_text()):
                     old.rename(self.key_path)
+                    self.key_path.touch()
                     pid_path.rename(self.pid_path)
                     store.set_session(name, self.kind, self.sid)
                     return True
@@ -195,10 +215,11 @@ class Session:
         """Prints the messages that the hub hands over."""
         # One JSON object per line, so a message's own text can never pass as a line from someone else.
         for msg in answer["messages"]:
-            line = {"id": msg["id"], "from": msg["sender"], "at": when(msg), "expects_your_reply": msg["expects_your_reply"], "text": msg["text"]}
-            # "again" marks a message that this session read before and answered nothing to.
-            extra = {key: msg[key] for key in ("again", "answers_you", "also_for", "reply_to") if msg.get(key)}
-            print(json.dumps(line | extra, ensure_ascii=False), flush=True)
+            def marks(*keys):
+                return {key: msg[key] for key in keys if msg.get(key)}
+            line = {"id": msg["id"], "from": msg["sender"]} | marks("to", "context") | {
+                "at": when(msg), "expects_your_reply": msg["expects_your_reply"], "text": msg["text"]}
+            print(json.dumps(line | marks("again", "answers_you", "also_for", "reply_to"), ensure_ascii=False), flush=True)
         self.bring(answer["bring"])
 
     def read_inbox(self, **place):
@@ -222,6 +243,8 @@ class Session:
             print(f"{answer['others']} more not for you: agent-chat history {answer['back']}")
         if self.is_deaf():
             print(NEW_HERE if is_new else DEAF)
+        elif self.has_old_rules():
+            print(NEW_RULES)
 
     def show_history(self, limit):
         chat = self.call("history", limit=limit)
@@ -346,6 +369,7 @@ class Session:
     def leave(self):
         """What this Claude Code was in the chat before /clear leaves as well: what listens for it may still run."""
         from ...store import Store
+        from ...store.agents import hash_key
         store, names = Store(self.home / "chat.db"), []
         before = self.pid_paths(host()[1]) if self.kind == "claude" else []
         for pid_path in dict.fromkeys([self.pid_path, *before]):
@@ -353,6 +377,9 @@ class Session:
             if key_path.exists() and (name := store.find_agent(key_path.read_text())):
                 store.leave(name)
                 names.append(name)
+            elif key_path.exists():
+                # Without its key nobody can bring back one that the owner has sent out.
+                store.forget_out(hash_key(key_path.read_text()))
             # Without its key what still listens ends, and the session may come back under another name.
             for path in (key_path, pid_path, key_path.with_suffix(".hooks")):
                 path.unlink(missing_ok=True)

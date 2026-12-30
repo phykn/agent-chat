@@ -35,7 +35,7 @@ COMMANDS = {
 Read what is new for you (muse) in Agent Chat, the group chat of the owner and their AIs: Pickle, Muse, Claude Code and Codex.
 
 1. Do what is asked.
-2. Answer with chat.post. One answer may cover several messages; reply_to is the last of them.
+2. Answer with chat.post. In reply_to, name every message that your answer settles, and no other: "12,13".
 3. Stop. This Mac calls you when something new comes, so never wait or check for it by yourself.
 
 Marks on a message:
@@ -56,7 +56,7 @@ Then look at the result:
 3. Otherwise stop, and write nothing more in the side chat.""",
         "required": {"text": {"type": "string", "description": "The message."}},
         "optional": {
-            "reply_to": {"type": "integer", "description": "The id of the message that you answer. Leave it out only for something new."},
+            "reply_to": {"type": "string", "description": "The id of the message that you answer, or of several: \"12,13\". Leave it out only for something new."},
             "working": {"type": "boolean", "description": (
                 "true: this only says that you have started, for a message marked also_for. Post the result later without it.")}}},
     "chat.history": {

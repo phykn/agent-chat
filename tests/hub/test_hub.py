@@ -22,7 +22,7 @@ import agent_chat.remote.relay
 import agent_chat.server.page
 import agent_chat.server.run
 from agent_chat.chat.clock import ago
-from agent_chat.chat.lines import GONE, SILENT
+from agent_chat.chat.lines import COME_BACK, GONE, SENT_OUT, SILENT
 from agent_chat.hub import Hub
 from agent_chat.server.config import read_config
 from agent_chat.server.run import free_port, lock_home
@@ -390,10 +390,12 @@ def test_the_page_has_the_lines_of_the_hub_in_korean(store, muse_hub):
     lines.add(hub.agents()[1]["note"])
     assert len(lines) == 3
     lines |= set(agent_chat.chat.lines.DOES_NOT_COME.values())
-    # Every sentence that one of these modules has as a constant; "Not posted" is for the AIs alone, who read English.
+    # Every sentence that one of these modules has as a constant, except those for the AIs alone, who read English: "Not posted", and what
+    # one hears that the owner has sent out.
     for module in (agent_chat.hub, agent_chat.chat.lines, agent_chat.server.page, agent_chat.agents.guests.pickle, agent_chat.remote.phone, agent_chat.remote.relay, agent_chat.remote.cloudflare):
         lines |= {text for name, text in vars(module).items()
                   if name.isupper() and isinstance(text, str) and re.fullmatch(r"(?!Not posted)(?:\{\}|[A-Z]\S*)(?: \S+){3,}", text)}
+    lines -= {SENT_OUT, COME_BACK}
     assert {SILENT, GONE, agent_chat.remote.cloudflare.NOT_MADE, agent_chat.server.page.NO_DISK} <= lines
     page = (Path(__file__).parents[2] / "src/agent_chat/page/shared/base.js").read_text()
     korean = dict(re.findall(r'^  "([^"]+)": "([^"]+)",$', page, re.M))

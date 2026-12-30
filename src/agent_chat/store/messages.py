@@ -2,16 +2,17 @@ import json
 import re
 
 from ..chat.clock import ago
-from ..chat.messages import CLAUDE, CODEX, HUB, MUSE, NICKNAMES, PICKLE, is_question
+from ..chat.messages import CLAUDE, CODEX, HUB, MUSE, NICKNAMES, PICKLE, is_question, is_to
 from .routes import NOBODY
 
 
 class Messages:
     """What was said."""
 
-    def add_message(self, sender, text, reply_to=None, progress=False, sizes=None):
+    def add_message(self, sender, text, reply_to=None, progress=False, sizes=None, named=()):
         """Posts a message. Whom it is for is worked out here, once, and kept with it. progress only says that the sender
-        is at work: it answers nothing and calls nobody. sizes: how large its pictures are, by path, as far as the sender knows."""
+        is at work: it answers nothing and calls nobody. sizes: how large its pictures are, by path, as far as the sender knows.
+        named: what else an agent answers with it."""
         with self.db:
             self.db.execute("begin immediate")
             if sender == "owner":
@@ -24,12 +25,12 @@ class Messages:
                                         "values (:sender, :text, :at, :reply_to)", msg).lastrowid
             msg |= self.set_route(msg)
             if progress:
-                msg |= {"reply_to": None, "names": [], "answers": [], "news": False}
+                msg |= {"reply_to": None, "names": [], "answers": [], "news": False, "progress": True, "about": reply_to}
                 self.db.execute("update messages set reply_to = null, route = ? where id = ?",
-                                (json.dumps({key: msg[key] for key in NOBODY} | {"progress": True}), msg["id"]))
-                self.still_at_it(sender)
+                                (json.dumps({key: msg[key] for key in (*NOBODY, "progress", "about")}), msg["id"]))
+                self.still_at_it(sender, (msg["about"], *named))
             elif sender != HUB:
-                if sender != "owner" and (covered := self.settle(msg)):
+                if sender != "owner" and (covered := self.settle(msg, named)):
                     msg["covers"] = covered
                 self.expect(msg)
                 self.ask_owner(msg)
@@ -40,8 +41,19 @@ class Messages:
         msg = dict(row)
         return msg | json.loads(msg.pop("route"))
 
+    def add_to_route(self, id, **facts):
+        """Notes something about a message that has come up since it was posted."""
+        route = json.loads(self.db.execute("select route from messages where id = ?", (id,)).fetchone()["route"])
+        self.db.execute("update messages set route = ? where id = ?", (json.dumps(route | facts), id))
+
     def message(self, id):
         row = self.db.execute("select * from messages where id = ?", (id,)).fetchone()
+        return self.read(row) if row else None
+
+    def last_of(self, sender, answer=False):
+        """The last message of this sender, or None. answer: not one that only says that work has begun."""
+        row = self.db.execute("select * from messages where sender = ? and not (? and coalesce(json_extract(route, '$.progress'), 0)) "
+                              "order by id desc limit 1", (sender, answer)).fetchone()
         return self.read(row) if row else None
 
     def earlier(self, msg):
@@ -97,10 +109,12 @@ class Messages:
         return "".join(f" or {one}" for one in who + [f"sender = '{a['name']}'" for a in self.list_agents() if begins(a["aliases"])])
 
     def read_new(self, agent, after=0):
-        """Unread messages from others; with after, only those past that id."""
+        """Unread messages from others; with after, only those past that id. Of what was said before the agent came into the chat, or back
+        into it, only what goes to it itself."""
         rows = self.db.execute("select * from messages where id > max((select cursor from agents where name = ?), ?) "
                                "and sender != ? order by id", (agent, after, agent))
-        return [self.read(r) for r in rows]
+        began = self.began(agent)
+        return [m for m in map(self.read, rows) if m["id"] > began or is_to(m, agent)]
 
     def count_after(self, id):
         return self.db.execute("select count(*) from messages where id > ?", (id,)).fetchone()[0]

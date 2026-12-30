@@ -46,6 +46,8 @@ const ICONS = {
   copy: '<rect width="13.5" height="13.5" x="8.25" y="8.25" rx="3"/><path d="M3.9 15.6a2.2 2.2 0 0 1-1.65-2.1V5.25a3 3 0 0 1 3-3h8.25a2.2 2.2 0 0 1 2.1 1.65"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  leave: '<path d="M9 20.25H6A2.25 2.25 0 0 1 3.75 18V6A2.25 2.25 0 0 1 6 3.75h3"/><path d="m15.75 17 5-5-5-5"/><path d="M20.75 12H9"/>',
+  enter: '<path d="M15 20.25h3A2.25 2.25 0 0 0 20.25 18V6A2.25 2.25 0 0 0 18 3.75h-3"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3.25"/>',
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   bot: '<path d="M12 8V4.5H8.5"/><rect width="16.5" height="12" x="3.75" y="8" rx="3"/><path d="M1.5 14h2.25"/><path d="M20.25 14h2.25"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.8-2.8 2.8"/><path d="M12 16.8h.01"/>',
@@ -146,6 +148,8 @@ const LINES = {
   "Its window is closed, and its folder or its conversation is gone. So it cannot be opened": "창이 닫혀 있고, 일하던 폴더나 대화가 없어져서 열지 못해요",
   "Its window is closed, and the app cannot open it. Open it yourself": "창이 닫혀 있는데 앱이 열지 못해요. 직접 열어 주세요",
   "It is not at work any more.": "이미 일이 끝났어요.",
+  "It is not in the chat any more.": "이미 채팅에서 나갔어요.",
+  "It cannot be brought back any more.": "이제는 여기서 다시 부를 수 없어요.",
   "This question is settled by now.": "그사이 끝난 질문이에요.",
   // As earlier versions wrote them into the chat.
   "{} was stopped in its window before it answered this.": "{}: 답하기 전에 그 창에서 멈췄어요.",

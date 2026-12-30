@@ -19,14 +19,17 @@ class Turn:
         self.done = False
         # Its last post and what came back: sent again after the connection broke, it is not posted twice.
         self.post = None
-        # Whether its last answer was held back, and which answers of others it has been shown for that.
+        # Whether its last answer was held back for something new, and for which messages to everyone one was because another agent does
+        # it, or the talk has gone on.
         self.held, self.shown = False, set()
-        # Where it was in the chat before it last read, and what it got to do then.
+        # Up to where it has been told what the others say, if not as far as it has read.
+        self.told_upto = None
+        # Where it was in the chat before it last read, what it got to do then, and what told_upto was.
         self.taken = None
         # How many messages came with that which were not for it, and how far back the history shows them.
         self.others = self.back = 0
-        # The ids of what it got to answer and has not answered yet.
-        self.got = []
+        # The ids of what it got to answer and has not answered yet, and of what it was told that nobody has.
+        self.got, self.lying = [], set()
         # What to take back if it reads after all: see turn_over.
         self.unread_from = None
         # How much it said in its window when its last turn ended.

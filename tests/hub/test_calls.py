@@ -14,7 +14,9 @@ from helpers import (
     last,
     later,
     leave,
+    new,
     read_minutes_ago,
+    said_minutes_ago,
     woken_for,
 )
 from version1 import call_tool
@@ -30,6 +32,7 @@ from agent_chat.agents.guests.muse import TURN_SECONDS
 from agent_chat.chat.clock import ago
 from agent_chat.chat.lines import CLEARED, GONE, NOT_COMING, SILENT
 from agent_chat.hub import Hub
+from agent_chat.store import Refused
 
 
 def test_a_mention_left_unanswered_comes_once_more(store, start_hub):
@@ -78,6 +81,51 @@ def test_muse_is_in_the_chat_while_it_is_paired(store, tmp_path):
     asyncio.run(hub.disconnect_muse())
     hub.keep_muse_in_chat()
     assert hub.agents() == []
+
+
+def test_a_muse_that_the_owner_has_sent_out(store, tmp_path):
+    hub = Hub({"port": 1}, store, tmp_path)
+    called = []
+
+    async def wake(on_end):
+        called.append(on_end)
+        return True
+    hub.link = FakeLink(wake)
+    hub.keep_muse_in_chat()
+    hub.post("owner", "@muse draw a cat")
+    asyncio.run(hub.call_all())
+    assert len(called) == 1
+    hub.send_out("muse")
+    # What it writes at the end of that turn stays outside as well.
+    called[0]("A cat.")
+    hub.post("owner", "뮤즈야 강아지도 그려 줘")
+    hub.keep_muse_in_chat()
+    asyncio.run(hub.call_all())
+    assert len(called) == 1 and [m["sender"] for m in store.read_messages(9)] == ["owner", "owner"]
+    with pytest.raises(Refused, match="taken you out"):
+        command(hub, "chat.read")
+    # The pairing stays, also if the app starts anew.
+    after = Hub({"port": 1}, store, tmp_path)
+    after.link, after.paired = hub.link, True
+    after.keep_muse_in_chat()
+    [muse] = after.everyone()
+    assert muse["out"] and muse["paired"] and after.agents() == []
+    after.bring_back("muse")
+    asyncio.run(after.call_all())
+    assert len(called) == 2 and [m["text"] for m in command(after, "chat.read")["messages"]][-1] == "뮤즈야 강아지도 그려 줘"
+
+
+def test_a_new_pairing_counts_more_than_that_muse_was_sent_out(store, tmp_path):
+    hub = Hub({"port": 1}, store, tmp_path)
+    hub.link = FakeLink()
+    hub.keep_muse_in_chat()
+    hub.send_out("muse")
+    asyncio.run(hub.disconnect_muse())
+    assert hub.everyone() == []
+    hub.keep_muse_in_chat()
+    hub.link.paired = hub.link.connected = True
+    hub.keep_muse_in_chat()
+    assert [(a["name"], "out" in a) for a in hub.everyone()] == [("muse", False)]
 
 
 @pytest.mark.parametrize("kind", ["named", "nobody named", "answer"])
@@ -143,6 +191,135 @@ def test_what_all_leave_to_each_other_goes_to_one_and_then_the_owner_hears_it(st
     assert len(store.read_messages(9)) == 2
 
 
+# Whether something asks for work cannot be told by its words.
+@pytest.mark.parametrize("text", ["can someone fix the login?", "merge the PR", "커밋하고 푸시해", "로그인이 안됩니다", "the login page is all white"])
+def test_what_nobody_took_outlives_the_answers_to_what_was_said_after_it(store, muse_hub, text):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    login, hello = hub.post("owner", text)["id"], hub.post("owner", "and good morning by the way")["id"]
+    hub.read("alpha")
+    call_muse(hub)
+    command(hub, "chat.read")
+    command(hub, "chat.post", text="Good morning!", reply_to=hello)
+    end_turn(hub, "")
+    hub.turn_over("alpha", "That is for the others")
+    hub.tell_who_waits()
+    assert hub.due("alpha")["call"] == (login, "again") and hub.due("muse") is None
+    # If that one does not do it either, the owner hears it.
+    hub.called("alpha", hub.due("alpha"))
+    hub.read("alpha")
+    hub.turn_over("alpha", "")
+    hub.tell_who_waits()
+    assert (last(store)["text"], last(store)["reply_to"]) == (SILENT.format("alpha"), login)
+
+
+def test_who_was_busy_still_gets_a_request_that_nobody_took(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    login, hello = hub.post("owner", "커밋하고 푸시해")["id"], hub.post("owner", "I am tired today")["id"]
+    call_muse(hub)
+    command(hub, "chat.read")
+    command(hub, "chat.post", text="Get some rest!", reply_to=hello)
+    said_minutes_ago(hub, 25)
+    assert hub.due("alpha")["call"] == (login, "new")
+    assert {m["id"]: m["expects_your_reply"] for m in new(hub.read("alpha"))} == {login: True, hello: False}
+
+
+def test_an_answer_names_all_that_it_settles(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    rain, bike = hub.post("owner", "does it rain tomorrow?")["id"], hub.post("owner", "I want to take the bike")["id"]
+    hub.read("alpha")
+    call_muse(hub)
+    command(hub, "chat.read")
+    end_turn(hub, "")
+    sent = hub.answer("alpha", "Yes, from noon on", f"{rain},{bike}")
+    assert (last(store)["reply_to"], sent.get("note")) == (bike, None)
+    hub.turn_over("alpha", "")
+    hub.tell_who_waits()
+    assert store.left_lying() == [] and hub.due("alpha") is hub.due("muse") is None and last(store)["sender"] == "alpha"
+    # The same for what was asked of it by name, and for work that it takes on.
+    login, today = hub.post("owner", "@alpha fix the login")["id"], hub.post("owner", "@alpha it has to be today")["id"]
+    hub.read("alpha")
+    assert "note" not in hub.answer("alpha", "It works again", [login, today]) and store.unanswered("alpha") == []
+    page, soon = hub.post("owner", "build me a page")["id"], hub.post("owner", "I need it soon")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "I build it", f"{page}, {soon}", working=True)
+    assert [store.taken_by(id, "muse") for id in (page, soon)] == ["alpha", "alpha"] and hub.due("muse") is None
+    assert "alpha is at this already" in hub.answer("muse", "I do it", [page, soon], working=True)["note"]
+
+
+@pytest.mark.parametrize("ids", ["both", "the last"])
+def test_what_an_answer_has_settled_as_well_does_not_come_again(store, muse_hub, ids):
+    hub = muse_hub
+    store.mark_seen("alpha")
+    login, how = hub.post("owner", "fix the login")["id"], hub.post("owner", "and how are you?")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "Fine, and the login works", [login, how] if ids == "both" else how)
+    hub.session_over("alpha")
+    hub.tell_who_waits()
+    assert store.left_lying() == [] and hub.call_for("alpha") is None
+
+
+def test_an_answer_settles_only_what_its_reader_asked(store, muse_hub):
+    hub = muse_hub
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    logo, page = hub.post("beta", "@alpha which logo?")["id"], hub.post("owner", "@alpha which page?")["id"]
+    hub.read("alpha")
+    # beta does not get what goes to the owner.
+    assert f"Still waiting for your answer: {logo}." in hub.answer("alpha", "The first of both", [logo, page])["note"]
+    assert last(store)["reply_to"] == page and last(store)["answers"] == []
+    # Nor does the owner get what goes to beta. It hears so, and only once.
+    hello, port = hub.post("owner", "how are you all?")["id"], hub.post("beta", "@alpha which port?")["id"]
+    hub.read("alpha")
+    note = hub.answer("alpha", "8000, and I am fine", [hello, port])["note"]
+    assert f"This went to beta only. Answer {hello} by itself." in note and "Nobody has answered" not in note
+    assert last(store)["answers"] == ["beta"] and [m["id"] for m in store.left_lying()] == [hello]
+    assert "note" not in hub.answer("alpha", "I am fine") and last(store)["reply_to"] == hello
+
+
+@pytest.mark.parametrize("goes", ["it leaves", "it is taken off the list"])
+@pytest.mark.parametrize("has_read", [True, False])
+def test_what_one_had_begun_that_is_gone_for_good_goes_to_another(store, muse_hub, goes, has_read):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    page, done = hub.post("owner", "build me a page")["id"], hub.post("owner", "and draw a cat")["id"]
+    hub.read("alpha")
+    if has_read:
+        call_muse(hub)
+        command(hub, "chat.read")
+        end_turn(hub, "")
+    hub.answer("alpha", "I do both", [page, done], working=True)
+    hub.answer("alpha", "Here is the cat", done)
+    assert hub.due("muse") is None
+    (store.leave if goes == "it leaves" else store.remove_agent)("alpha")
+    hub.scored.clear()
+    hub.tell_who_waits()
+    assert hub.due("muse")["call"] == (page, "again" if has_read else "new")
+    # Not what it has done.
+    assert {m["id"]: m["expects_your_reply"] for m in new(hub.read("muse"))} == ({page: True} if has_read else {page: True, done: False})
+
+
+def test_what_the_owner_has_stopped_goes_to_nobody_but_the_one_they_ask(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.mark_seen("alpha")
+    page = hub.post("owner", "build me a page")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "I build it", page, working=True)
+    # As when the owner stops it.
+    store.drop("alpha")
+    hub.tell_who_waits()
+    assert hub.due("muse") is None
+    again = hub.post("owner", "@muse can you build it?")["id"]
+    call_muse(hub)
+    command(hub, "chat.read")
+    # alpha is not at it any more, so nobody is told to leave it to alpha.
+    assert command(hub, "chat.post", text="I build it", reply_to=[page, again], working=True)["posted"]
+    assert store.message(page)["taken"] == "muse"
+
+
 def test_the_owner_hears_that_the_one_that_took_it_is_gone(store, muse_hub):
     hub, hub.link = muse_hub, FakeLink()
     store.mark_seen("alpha")
@@ -161,6 +338,35 @@ def test_a_post_sent_twice_over_a_bad_connection_appears_once(store, muse_hub):
     assert command(muse_hub, "chat.post", text="the cat", reply_to=asked) == first
     command(muse_hub, "chat.post", text="another cat", reply_to=asked)
     assert [m["text"] for m in store.read_messages(9)] == ["@muse draw a cat", "the cat", "another cat"]
+    # Also to somebody who is not there. Once that one has come, it is on purpose.
+    sent = command(muse_hub, "chat.post", text="@alpha is it good?")
+    assert sent["not_listening"] == ["alpha"] and command(muse_hub, "chat.post", text="@alpha is it good?") == sent
+    store.mark_seen("alpha")
+    assert command(muse_hub, "chat.post", text="@alpha is it good?")["id"] > sent["id"]
+
+
+@pytest.mark.parametrize("ids", [True, None, 0])
+def test_a_post_that_is_sent_again_to_a_hub_that_has_just_started_appears_once(store, muse_hub, tmp_path, ids):
+    cat, dog = (store.add_message("alpha", f"@muse draw a {pet}")["id"] for pet in ("cat", "dog"))
+    command(muse_hub, "chat.read")
+
+    def post(hub=None, text="Done", **more):
+        hub = hub or Hub({"port": 1}, store, tmp_path)
+        return command(hub, "chat.post", text=text, **({"reply_to": cat} if ids else {"reply_to": ids}) | more)["id"]
+    begun = post(muse_hub, working=True)
+    assert post(working=True) == begun
+    # The same words as the result are another post, and so is all else.
+    first = post()
+    assert first > begun and post() == first
+    other = post(text="Here is the cat")
+    assert other > first and post(text="Here is the cat", reply_to=dog) > other
+    again = post()
+    store.db.execute("update messages set at = ?", (ago(minutes=6),))
+    later = post()
+    assert later > again
+    hub = Hub({"port": 1}, store, tmp_path)
+    command(hub, "chat.read")
+    assert post(hub) > later
 
 
 def test_a_wake_lost_with_the_connection_goes_out_again_soon(store, muse_hub):
@@ -251,8 +457,11 @@ def test_what_wakes_muse(store, muse_hub):
     hub = muse_hub
     hello = store.add_message("owner", "hello")["id"]
     assert woken_for(hub) == (hello, "new")
-    # Also once alpha is taken off the list, what it answered is answered.
+    # Muse may say hello as well, but not when that is long over; also once alpha is taken off the list.
     store.add_message("alpha", "hi", hello)
+    assert woken_for(hub) == (hello, "new")
+    store.db.execute("update messages set at = ?", (ago(minutes=11),))
+    hub.scored.clear()
     assert hub.due("muse") is None
     store.remove_agent("alpha")
     assert hub.due("muse") is None
@@ -799,21 +1008,18 @@ def test_all_four_are_called_and_answer_in_the_same_way(store, muse_hub, tmp_pat
         said = hub.post("owner", text)["id"]
         assert [hub.call_for(name) for name in four] == [(said, "new")] * 4
         for name in four:
-            [got] = hub.read(name)
+            [got] = new(hub.read(name))
             assert got["expects_your_reply"]
-        # Said to everyone, one answer is enough; of those named, each one answers.
-        assert hub.answer("alpha", "Good morning!", said)["posted"]
-        assert hub.answer("muse", "Good morning!", said)["posted"] == (text != "good morning")
-        store.mark_read("beta")
-        store.mark_read("pickle")
-        store.db.execute("delete from requests")
+        for name in four:
+            assert hub.answer(name, "Good morning!", said)["posted"]
+        assert store.owed_to_owner() == {}
     # What one of them asks another reaches that one alone, and its answer comes back.
     for asker, asked in zip(four, [*four[1:], four[0]]):
         question = hub.answer(asker, f"@{asked} which port?")["id"]
         assert [name for name in four if hub.call_for(name)] == [asked]
         hub.read(asked)
         hub.answer(asked, "8000", question)
-        [got] = hub.read(asker)
+        [got] = new(hub.read(asker))
         assert got["answers_you"] and got["text"] == "8000" and not any(map(hub.call_for, four))
 
 
@@ -896,6 +1102,19 @@ def test_a_result_reaches_who_waits_for_it_after_the_chat_is_cleared(store, muse
     assert hub.due("muse") is None and command(hub, "chat.read")["messages"][-1]["text"] == told["text"]
     result = command(hub, "chat.post", text="Here is the cat", reply_to=asked)
     assert "Still waiting" not in result.get("note", "") and last(store)["answers"] == ["alpha"]
+
+
+def test_a_turn_that_goes_on_while_the_chat_is_cleared_ends_as_always(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    hub.post("muse", "@alpha which logo?")
+    colour = hub.post("muse", "@alpha and which colour?")["id"]
+    hub.read("alpha")
+    assert "counts as your answer" in hub.answer("alpha", "Blue", colour)["note"]
+    hub.read("muse")
+    hub.post("owner", "good morning")
+    hub.clear()
+    hub.session_over("alpha")
+    assert store.unanswered("alpha") == [] and not store.row("alpha")["working"]
 
 
 def test_who_hears_nothing_after_a_clear_is_told(store, muse_hub):

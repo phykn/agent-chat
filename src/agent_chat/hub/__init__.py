@@ -12,7 +12,7 @@ from ..agents.sessions.claude import ClaudeSessions
 from ..agents.sessions.codex import CodexSessions
 from ..agents.sessions.process import boot_id
 from ..chat.clock import ago
-from ..chat.lines import CLEARED, title
+from ..chat.lines import CLEARED, COME_BACK, SENT_OUT, title
 from ..chat.messages import CLAUDE, HUB, MUSE, NICKNAMES
 from ..remote.phone import PhoneLink
 from ..store import Refused
@@ -20,6 +20,7 @@ from .calling.calls import Calls
 from .calling.closed import ClosedSessions
 from .calling.ends import Ends
 from .calling.guests import Guests
+from .calling.out import SentOut
 from .calling.waiting import Waiting
 from .messages.answers import Answers
 from .messages.inbox import Inbox
@@ -28,7 +29,7 @@ from .turn import Turn
 from .view import View
 
 
-class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, Pictures, View):
+class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, SentOut, Pictures, View):
     """What happens in the chat, whoever asks. Each part of it has a file of its own."""
 
     def __init__(self, cfg, store, home):
@@ -87,7 +88,8 @@ class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, Pictures
         """The agent that this key belongs to."""
         name = self.store.find_agent(key)
         if not name:
-            raise Refused("Unknown or missing agent key: another session has taken this name, or the owner removed it "
+            raise Refused(f"{SENT_OUT} {COME_BACK}" if self.store.is_sent_out(key) else
+                          "Unknown or missing agent key: another session has taken this name, or the owner removed it "
                           "from the list. Run: agent-chat join")
         self.store.mark_seen(name)
         # It is there, whatever kept it from coming before.
@@ -109,7 +111,7 @@ class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, Pictures
         """What the app shows beside the messages: who is in the chat, and which questions wait for the owner."""
         asked = [msg for id in self.store.open_questions() if (msg := self.store.message(id))]
         nicknames = {nick: meant | {"who": sorted(meant["who"])} for nick, meant in self.store.nicknames().items()}
-        return {"agents": self.agents(), "questions": self.for_app(asked), "nicknames": nicknames}
+        return {"agents": self.everyone(), "questions": self.for_app(asked), "nicknames": nicknames}
 
     def changed(self):
         """The parts of the state that are not as the app was told last."""
@@ -132,8 +134,8 @@ class Hub(Waiting, Inbox, Answers, Calls, ClosedSessions, Ends, Guests, Pictures
         self.broadcast(None)
         self.stir()
 
-    def post(self, sender, text, reply_to=None, progress=False, sizes=None):
-        msg = self.store.add_message(sender, text, reply_to, progress, sizes)
+    def post(self, sender, text, reply_to=None, progress=False, sizes=None, named=()):
+        msg = self.store.add_message(sender, text, reply_to, progress, sizes, named)
         if sender not in ("owner", HUB):
             self.store.mark_seen(sender)
             turn = self.turns[sender]

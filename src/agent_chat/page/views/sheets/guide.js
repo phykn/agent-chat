@@ -18,7 +18,8 @@ const WHAT = {
   codex: t(`OpenAI's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS}`, `코드를 짜는 OpenAI의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS}`),
 };
 // How a Muse or a Pickle that is connected stands.
-export const stands = (a) => (a.note ? noteText(a.note) + "." : isSlow(a) ? t("Connected. Write to it, and it comes within 5 minutes.", "연결됐어요. 글을 쓰면 5분 안에 와요.")
+export const stands = (a) => (a.out ? t("Connected, but not in the chat: you removed it. To bring it back, open “Not in the chat” at the end of the list.", "채팅에서 내보냈어요. 다시 부르려면 목록 맨 아래에서 “채팅에 없는 AI”를 누르세요.")
+  : a.note ? noteText(a.note) + "." : isSlow(a) ? t("Connected. Write to it, and it comes within 5 minutes.", "연결됐어요. 글을 쓰면 5분 안에 와요.")
   : t("Connected. Write to it, and it comes right away.", "연결됐어요. 글을 쓰면 바로 와요."));
 function row(kind) {
   const [a] = chat.agents.filter((a) => a.kind === kind), names = chat.agents.filter((a) => a.kind === kind && a.state !== "away").map((a) => a.name).join(", ");

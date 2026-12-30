@@ -24,6 +24,11 @@ COMES_WITHIN = 180
 # How many seconds after its last sign Muse still counts as at work on a request: when this Mac follows its turns, and
 # when it no longer can, because the hub started anew meanwhile.
 AT_WORK, RESUMED = 300, 900
+# The same for Pickle, whose turns end unseen: when something new waits for it, and when nothing does.
+PICKLE_BUSY, PICKLE_AT_WORK = 180, 600
+# A Pickle whose scripts always listen has read within half a minute. After how many seconds a call counts as lost on the way,
+# and how many are made up for before one counts as a try.
+PICKLE_COMES, MOST_LOST = 75, 2
 
 
 class Calls:
@@ -42,7 +47,8 @@ class Calls:
         for row in self.store.rows():
             turn = self.turns[row["name"]] = Turn(row["session"])
             if woken := saved.get(row["name"]):
-                turn.woken, turn.resumed = {"call": tuple(woken["call"]), "at": awake(woken["at"]), "tries": woken["tries"], "pid": woken.get("pid")}, True
+                turn.woken, turn.resumed = {"call": tuple(woken["call"]), "at": awake(woken["at"]), "tries": woken["tries"],
+                                            "lost": woken.get("lost", 0), "pid": woken.get("pid")}, True
                 # It came if it has read so far; when it was seen last says less, and has whole seconds only.
                 if row["seen"] and row["cursor"] >= woken["call"][0]:
                     turn.read_at = turn.at = max(turn.woken["at"], awake(datetime.fromisoformat(row["seen"]).timestamp()))
@@ -72,12 +78,12 @@ class Calls:
             return False
         if row["kind"] == MUSE:
             return self.is_muse_here()
+        if row["kind"] == PICKLE:
+            return self.is_pickle_here(row)
         if row["kind"] == CODEX:
             # Its log tells, also of a turn that the owner began there. What is called meanwhile waits for the end of that.
             return self.codex.is_running(row)
-        # Between two looks of Pickle some seconds pass. After that it has gone, also without a word.
-        return row["kind"] == PICKLE and not turn.has_left and (row["seen"] or "") >= ago(seconds=40) or is_working(row) and not (
-            turn.rests_at and time.monotonic() - turn.rests_at > SOON)
+        return is_working(row) and not (turn.rests_at and time.monotonic() - turn.rests_at > SOON)
 
     def is_muse_here(self):
         """This Mac follows the turns of Muse that it starts; if it does not see the end of one, or Muse came by itself, its
@@ -92,6 +98,14 @@ class Calls:
         return turn.at > turn.over_at and (
             now - turn.at < (3 if turn.done else 10)
             or now - turn.at < (RESUMED if turn.resumed else AT_WORK) and self.store.is_answering(MUSE))
+
+    def is_pickle_here(self, row):
+        """It may end its turn without a word, so its last sign tells: between two looks some seconds pass, and while it works on a
+        request, minutes. What takes longer it announces."""
+        seen = row["seen"] or ""
+        if not self.turns[PICKLE].has_left and seen >= ago(seconds=40):
+            return True
+        return is_working(row) and (self.store.has_begun(PICKLE) or seen >= ago(seconds=PICKLE_BUSY if self.score(PICKLE)[1] else PICKLE_AT_WORK))
 
     def is_busy(self, name):
         """Whether an agent may still answer what it has read."""
@@ -113,6 +127,9 @@ class Calls:
             return {"call": call, "at": now, "tries": 1} if call else None
         # The same message, though it may have been new then and is read and left unanswered now.
         same = last["call"][0] == call[0]
+        if kind == PICKLE and not came and (not same or self.is_pickle_quick and last["tries"] == 1 and last.get("lost", 0) < MOST_LOST):
+            # That call was lost. For a new message it all begins anew.
+            return {"call": call, "at": now, "tries": 1, "lost": last.get("lost", 0) + 1 if same else 0} if now - last["at"] >= PICKLE_COMES else None
         # Its turn or its program ended before it read the chat; or, sent just before the connection to Muse was made anew (the Mac slept,
         # say), the call most likely got lost.
         is_over = not came and turn.over_at > last["at"]
@@ -135,9 +152,6 @@ class Calls:
             # Whoever writes again calls again. The third call for the same message waits longer, and so does another one for
             # Codex while the first still stands in its queue.
             pause = LATER if not came and (same and last["tries"] > 1 or kind == CODEX and not is_over) else SOON
-            if kind == PICKLE and self.is_pickle_quick and not came and last["tries"] == 1:
-                # It reads within half a minute, so this one was lost.
-                pause = COMES_WITHIN
         if now - last["at"] < pause:
             return None
         return {"call": call, "at": now, "tries": last["tries"] + 1 if same or not came and not turn.trouble else 1}
@@ -150,7 +164,11 @@ class Calls:
             return
         # Noted first: pairing or connecting anew meanwhile clears it, and the call then goes out again.
         before, turn.woken, turn.done = turn.woken, woken, False
-        if await ring():
+        is_called = await ring()
+        if self.turns[name] is not turn:
+            # The owner has sent it out meanwhile.
+            return
+        if is_called:
             turn.refused = 0
             if turn.woken is woken:
                 self.called(name, woken)

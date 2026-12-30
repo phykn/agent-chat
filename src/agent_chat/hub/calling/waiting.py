@@ -17,6 +17,9 @@ class Waiting:
         the Claude Code that it waits for has quit. Returns None when the hub is about to end."""
         until, done = time.monotonic() + WAIT, None
         while not self.stopping:
+            if self.store.is_sent_out(key):
+                # Just now. It calls again, and is held as one that is outside.
+                return {"expecting_your_reply": 0, "bring": [], "gone": False}
             # Looked up each time: another session may have taken the name, or the owner removed it.
             agent = self.identify(key)
             turn = self.turns[agent]

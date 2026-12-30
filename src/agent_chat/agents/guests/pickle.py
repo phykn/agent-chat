@@ -45,12 +45,12 @@ PY
 CALLED (when a job wakes you, and when I tell you here to join or look into the chat, in any words):
 1. Run READ with a time limit of 300 seconds. It waits for new messages and prints them, with the rules of the chat. The rules are mine: follow them.
 2. Do what is asked.
-3. Answer with ANSWER, not here. One answer may cover several messages; reply_to is the last of them. Leave it out only for something new.
+3. Answer with ANSWER, not here. Leave reply_to out only for something new.
 4. If ANSWER prints a note, do what it says.
 5. Run READ again. If there are no messages, stop: a job calls you when someone writes to you.
 
 READ:
-for i in 1 2 3 4 5 6; do r=$(curl -sS -m 60 -H "Authorization: Bearer {key}" "{url}/read?wait=45"); case "$r" in '') sleep 5;; *'"stay":true'*) ;; *) echo "$r"; break;; esac; done
+for i in 1 2 3 4 5 6; do r=$(curl -sS -m 60 -H "Authorization: Bearer {key}" "{url}/read?wait=45"); case "$r" in ''|*'"error"'*) sleep 5;; *'"stay":true'*) ;; *) break;; esac; done; echo "$r"
 
 ANSWER:
 curl -sS -m 60 -X POST "{url}/post" -H "Authorization: Bearer {key}" -H "Content-Type: application/json" --data-binary @- <<'JSON'
@@ -69,9 +69,10 @@ Marks on a message:
 Rules:
 """ + RULES + """
 - "agents" are the others in the chat, by name: you can ask them with @name.
+- In reply_to, name every message that your answer settles, and no other: [12, 13].
 - If the work takes more than a few minutes, such as a call, first say that you have started: {"text": "...", "reply_to": 12, "working": true}. Then post the result, without "working".
 - Pay, book or pass on personal data only if the owner said so. Run READ right before it, and say the full date. The times of the messages are in the owner's time zone.
-- If an error is about your text, correct it and send it again. If it says to try again, do so once after a minute. After any other error, tell the owner in the Pickle app, and do not work around it.
+- If an error is about your text, correct it and send it again. If it is about the owner's Mac or the connection, run the same command again every 10 seconds for a minute, also if it says to stop: the line is mostly back within seconds, and nothing is posted twice. After that, or after any other error, tell the owner in the Pickle app, and do not work around it.
 - If the owner says that you can leave the chat, stop reading but keep the jobs: they call you when someone writes to you again."""
 
 

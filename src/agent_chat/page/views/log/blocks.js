@@ -66,9 +66,11 @@ export const firstWhole = (all) => (chat.more ? Math.max(0, Math.min(all.length 
 const LONG_AWAY = t("not called, as it was away for days. Call it by name", "며칠째 안 와서 @all로는 안 불렀어요. 이름으로 부르면 와요");
 const NOT_HERE = (a) => (isGuest(a.name) ? t("not here. It gets this when it is back", "지금 없어요. 돌아오면 받아요")
   : t(`not here. Say “join the chat” in its ${PROGRAMS[a.kind]}${onPhone ? " on your Mac" : ""}, and it gets this`, `지금 없어요. ${onPhone ? "Mac의 " : ""}그 ${PROGRAMS[a.kind]}에서 “채팅 들어가”라고 하면 받아요`));
+const CALLS_FOR = 6e5; // so long the hub calls the others for what somebody has answered already (TALK_MINUTES)
 export function receipts() {
-  const out = new Map(), told = new Set();
-  let reported = false; // whether an AI told the owner something later without naming a message
+  const out = new Map(), told = new Set(), inChat = chat.agents.filter((a) => !a.out);
+  // Whether an AI told the owner something later without naming a message, and whether one has answered what they said to everyone later.
+  let reported = false, hasGoneOn = false;
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const m = chat.messages[i], age = Date.now() - ms(m.at);
     // So long the hub keeps for somebody what the owner wrote by name.
@@ -80,20 +82,25 @@ export function receipts() {
     const read = (a) => a.read_upto >= m.id, owes = (a) => a.owes.includes(m.id);
     const done = (a) => read(a) && chat.posted.get(a.name) > m.id && !owes(a);
     const waits = t(`read, no answer ${lasting(m.at)}`, `읽음, ${lasting(m.at)} 답 없음`), isLate = m.asks && age > 18e4;
-    const stands = (a) => (read(a) ? a.state !== "working" && isLate && owes(a) ? [waits, true] : [t("read", "읽음")]
+    const stands = (a) => (a.out ? read(a) ? [t("removed from the chat, so no answer will come", "내보내서 답이 오지 않아요")] : [t("removed from the chat. It gets this once you bring it back", "내보낸 AI예요. 다시 부르면 받아요"), true]
+      : read(a) ? a.state !== "working" && isLate && owes(a) ? [waits, true] : [t("read", "읽음")]
       : a.note ? [noteText(a.note), true] : a.state === "away" && !a.opens ? [NOT_HERE(a), true] : m.to.includes("all") && isGone(a) && !a.waits ? [LONG_AWAY, true]
       : isSlow(a) && a.state === "listening" ? [t("comes within 5 minutes", "5분 안에 와요")] : [t("not read yet", "아직 안 읽음")]);
     if (!m.to.length) {
-      // For everyone, and one answer is enough.
-      if (age > 864e5 || chat.answers.has(m.id) || reported) continue;
-      const took = chat.agents.filter((a) => read(a) && m.id > a.began || owes(a));
-      out.set(m.id, [took.length ? took.some((a) => a.state === "working") || !isLate ? [t("read", "읽음")] : [waits + t(". Ask one of them by name", ". 한\u00a0명을 이름으로 불러 보세요"), true]
-        : chat.agents.some((a) => a.state !== "away") ? [t("not read yet", "아직 안 읽음")]
-        : chat.agents.some((a) => a.opens) ? [t("Their windows are closed. Call one of them by name", "창이 닫혀 있어요. 한\u00a0명을 이름으로 불러 보세요"), true]
+      // For everyone. Once somebody has answered, it says only whether the others come as well.
+      const hasAnswer = chat.answers.has(m.id), isAnswered = hasAnswer || hasGoneOn && !inChat.some(owes);
+      hasGoneOn ||= hasAnswer;
+      if (!m.asks || age > (isAnswered ? CALLS_FOR : 864e5) || reported) continue;
+      const took = inChat.filter((a) => read(a) && m.id > a.began || owes(a)), those = inChat.filter((a) => took.includes(a) || a.state !== "away" && m.id > a.began);
+      const isRead = took.length < those.length ? [t(`read by ${took.length} of ${those.length}`, `${those.length}명 중 ${took.length}명 읽음`)] : [t("read", "읽음")];
+      if (isAnswered && took.length === those.length) continue;
+      out.set(m.id, [took.length ? isAnswered || !isLate || took.some((a) => a.state === "working") ? isRead : [waits + t(". Ask one of them by name", ". 한\u00a0명을 이름으로 불러 보세요"), true]
+        : inChat.some((a) => a.state !== "away") ? [t("not read yet", "아직 안 읽음")]
+        : inChat.some((a) => a.opens) ? [t("Their windows are closed. Call one of them by name", "창이 닫혀 있어요. 한\u00a0명을 이름으로 불러 보세요"), true]
         : [t("No AI is here now. The next one that joins gets this", "지금 AI가 없어요. 들어오면 받아요"), true]]);
       continue;
     }
-    const all = m.to.includes("all"), asked = chat.agents.filter((a) => (all || m.to.includes(a.name)) && (m.id > a.began || owes(a)));
+    const all = m.to.includes("all"), asked = (all ? inChat : chat.agents).filter((a) => (all || m.to.includes(a.name)) && (m.id > a.began || !all && !read(a) || owes(a)));
     // What somebody has not read says so under each message; what it has read, only under the latest that waits for it.
     const open = asked.filter((a) => (!read(a) || !told.has(a.name) && (owes(a) || !done(a))) && (age < 864e5 || !read(a) || owes(a)));
     open.forEach((a) => told.add(a.name));

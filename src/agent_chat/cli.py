@@ -1,6 +1,7 @@
 import argparse
 import fcntl
 import os
+import re
 import select
 import stat
 import sys
@@ -18,7 +19,7 @@ def main():
     p.add_argument("name", nargs="?", help="defaults to the current folder's name")
     sub.add_parser("inbox", help="show what is new for this session")
     p = sub.add_parser("send", help="post a message to the chat")
-    p.add_argument("--to", type=int, default=0, metavar="ID", help="the id of the message this answers")
+    p.add_argument("--to", default=0, metavar="ID", help="the id of the message this answers, or of several: 12,13")
     p.add_argument("--working", action="store_true", help="only says that the work has started; the result comes later")
     p.add_argument("text", nargs="*", help="the message; read from stdin when left out or when it is only a dash")
     p = sub.add_parser("history", help="show the latest messages of the whole chat")
@@ -67,8 +68,8 @@ def is_forbidden(e):
 
 
 def take_options(words):
-    """Splits what follows `send` into the id of --to, whether --working is there, and the message. Options come first or
-    last. All else is text, even what starts with a dash such as '--done'."""
+    """Splits what follows `send` into the id of --to (a list if there are several), whether --working is there, and the message.
+    Options come first or last. All else is text, even what starts with a dash such as '--done'."""
     id, working, words = None, False, [*words]
     for at in (0, -1):
         while words and words[0] != "--":
@@ -84,9 +85,10 @@ def take_options(words):
                 del words[here:here + 2]
             else:
                 break
-    if id is not None and not id.isdecimal():
-        raise ValueError("--to takes the id of a message. To ask an agent for something, write @name in the text.")
-    return int(id or 0), working, words[1:] if words[:1] == ["--"] else words
+    if id is not None and not re.fullmatch(r"\d+(?:, ?\d+)*", id, re.ASCII):
+        raise ValueError("--to takes the id of a message, or several such as 12,13. To ask an agent for something, write @name in the text.")
+    ids = [int(one) for one in (id or "0").split(",")]
+    return ids if len(ids) > 1 else ids[0], working, words[1:] if words[:1] == ["--"] else words
 
 
 def read_text(words):

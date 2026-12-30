@@ -69,6 +69,25 @@ def test_the_phone_shows_one_page_at_a_time_and_has_its_menu_at_the_bottom(chat,
     assert page.js("return tabs.children[1].ariaLabel") == "AI, 확인할 AI 있음"
 
 
+def test_one_is_sent_out_and_brought_back_on_the_phone_too(chat, store):
+    page = chat.phone()
+    page.click("#tabs button", "AI")
+    page.click("#agents .row", "novel")
+    page.click("#title .btn", "내보내기")
+    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요")
+    # A second tap at once is no answer.
+    page.click("dialog[open] .btn", "내보내기")
+    time.sleep(0.6)
+    assert page.js("return at.count('dialog[open]')") == 1 and store.has_agent("novel")
+    page.click("dialog[open] .btn", "내보내기")
+    page.shows("#title .state", "^방금 내보냈어요$")
+    page.click("#title .btn", "다시 부르기")
+    page.shows("#title .btn", "내보내기")
+    assert store.has_agent("novel")
+    page.click("#tabs button", "AI")
+    page.until("return [...document.querySelectorAll('#agents .row b')].map((name) => name.innerText)", ["web", "novel"])
+
+
 def test_the_keyboard_of_the_phone_moves_nothing_out_of_sight(chat):
     for i in range(30):
         chat.says("web", f"{i}번째 결과예요.\n\n두 번째 문단.")

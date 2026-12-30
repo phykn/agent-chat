@@ -11,7 +11,7 @@ Agent Chat, the group chat of the owner and their AIs: Pickle, Muse, Claude Code
 
 1. Call check_messages now and then. If something expects your reply, call get_new_messages.
 2. Do what is asked.
-3. Answer with reply. One answer may cover several messages; reply_to is the last of them.
+3. Answer with reply. In reply_to, name every message that your answer settles, and no other: "12,13".
 
 Marks on a message:
 {MARKS}
@@ -47,10 +47,10 @@ def build_mcp(hub):
         return hub.history(limit)
 
     @mcp.tool()
-    async def reply(text: str, ctx: Context, reply_to: int = 0, working: bool = False):
-        """Post a message. reply_to is the id of the message that you answer; leave it out only for something new. working:
-        this only says that you have started. If the result has a note, do what it says; if waiting_for_you is not 0, call
-        get_new_messages."""
+    async def reply(text: str, ctx: Context, reply_to: int | str = 0, working: bool = False):
+        """Post a message. reply_to is the id of the message that you answer, or of several: "12,13"; leave it out only for
+        something new. working: this only says that you have started. If the result has a note, do what it says; if
+        waiting_for_you is not 0, call get_new_messages."""
         try:
             return hub.answer(identify(ctx), text, reply_to, working)
         except Refused as e:

@@ -45,7 +45,7 @@ function namesIn(text, mayOpen = true) {
 }
 // The message that is answered, if it is one.
 export const answered = () => chat.byId.get(now().re);
-// Whom the text goes to; empty: everyone, and one answer is enough.
+// Whom the text goes to; empty: everyone.
 function whom() {
   const named = namesIn(box.value), re = answered();
   if (named.includes("all")) return ["all"];
@@ -154,10 +154,10 @@ export function drawBox() {
       goes.textContent = t(`to ${some} and ${more} more`, `${some} 외 ${more}명에게`);
     }
   }
-  goes.title = to.length > 1 ? names : to.length ? t("Choose whom it goes to", "받을 상대 고르기") : t("Everyone gets it, and one answer is enough. Press to choose just one", "모두가 받고, 한\u00a0명이 답하면 돼요. 누르면 한\u00a0명만 고를 수 있어요");
-  const isAway = to.length === 1 ? agent(to[0])?.state === "away" && !agent(to[0]).opens : !to.length && chat.loaded && chat.agents.every((a) => a.state === "away");
+  goes.title = to.length > 1 ? names : to.length ? t("Choose whom it goes to", "받을 상대 고르기") : t("Everyone gets it. All may answer, and one does the work. Press to choose just one", "모두가 받아요. 다 같이 답하고, 일은 한\u00a0명이 맡아요. 누르면 한\u00a0명만 고를 수 있어요");
+  const one = to.length === 1 && agent(to[0]), isAway = one ? one.state === "away" && !one.opens : !to.length && chat.loaded && chat.agents.every((a) => a.state === "away");
   const hint = re ? t("Write your answer", "답을 쓰세요")
-    : isAway ? to.length ? t("It gets this when it is back", "글을 남기면 돌아와서 받아요")
+    : isAway ? one ? one.out ? t("It gets this once you bring it back", "글을 남기면 다시 부를 때 받아요") : t("It gets this when it is back", "글을 남기면 돌아와서 받아요")
       : chat.agents.some((a) => a.opens) ? t("Their windows are closed. Call one with @name", "창이 닫혀 있어요. @이름으로 부르면 와요")
       : t("No AI is here now. The next one that joins gets this", "지금 AI가 없어요. 글을 남기면 다음에 들어온 AI가 받아요")
     : !to.length && innerWidth > 760 ? t("Write a message. Use @ to call just one", "할 말을 쓰세요. 한\u00a0명만 부를 땐 @이름") : t("Write a message", "할 말을 쓰세요");

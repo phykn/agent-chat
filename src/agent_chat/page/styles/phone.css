@@ -41,7 +41,7 @@
 /* The name of the page, and below it how things stand. */
 .phone #bar { padding-block: 6px; padding-right: var(--pad); }
 .phone #bar.wide { padding-left: var(--pad); }
-.phone #title { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 0; align-content: center; white-space: normal; }
+.phone #title { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; gap: 0; align-content: center; white-space: normal; }
 .phone #title > :first-child { margin-right: 0; }
 .phone #title b { grid-area: 1 / 3; max-width: none; min-width: 0; font-size: 1.7rem; line-height: 2.2rem; white-space: nowrap; }
 .phone #title .state { grid-area: 2 / 3; font-size: 1.25rem; line-height: 1.7rem; max-height: none; text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -51,10 +51,12 @@
 .phone #title .back .icon { width: 22px; height: 22px; }
 .phone #title .face { margin-right: 10px; }
 .phone #title .btn { grid-column: 4; margin-left: 10px; }
-.phone #title .new-ones { grid-column: 5; }
+.phone #title .remove + .remove { grid-column: 5; margin-left: 6px; }
+.phone #title .new-ones { grid-column: 6; }
 .phone #title .remove { padding: 7px 14px; }
 .phone #title .remove span { display: inline; }
 .phone #title .remove .icon { display: none; }
+.phone #title:has(.remove + .remove) .remove { padding: 7px 10px; }
 .phone #title:empty { display: none; }
 /* Alone it stands in the middle. */
 .phone #title:not(:has(.state)) b { grid-row: 1 / 3; align-self: center; }

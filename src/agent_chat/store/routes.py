@@ -36,8 +36,9 @@ class Routes:
         of a nickname that opens the message ("muse, draw a cat"). Elsewhere it only talks about its agent: "make a
         page, with a logo from muse" is for the session that makes the page."""
         text = QUOTED.sub(" ", text.lower())
-        known = {r["name"] for r in self.db.execute("select name from agents")} | {"all", *GUESTS}
-        # Only real names count: a typo such as @muze names nobody. What was meant for a Muse that left stays its.
+        known = {r["name"] for r in self.db.execute("select name from agents")} | {"all", *GUESTS, *self.outside()}
+        # Only real names count: a typo such as @muze names nobody. What was meant for a Muse that left, or for one that the owner has
+        # sent out, stays its.
         names = set(MENTION.findall(text)) & known
         may_open = sender == "owner" and not names
         for called, meant in self.nicknames().items():
@@ -97,8 +98,8 @@ class Routes:
         route = {"names": sorted(names), "answers": sorted(answers), "to": ["all"] if "all" in to else sorted(to), "news": news}
         if polite:
             route["polite"] = True
-        # "Thank you" on a question may still mean yes.
-        if is_thanks(msg["text"]) and not (before and is_question(before["text"])):
+        # On a question also "thank you" may mean yes, and "ok, thank you" wherever something may wait for one.
+        if is_thanks(msg["text"], is_open=bool(before or names or self.open_questions())) and not (before and is_question(before["text"])):
             route["thanks"] = True
         # The page shows its face also once it has left the list, and then its name may be another's.
         if self.kind(sender) == CODEX:
@@ -129,16 +130,26 @@ class Routes:
         return False
 
     def before(self, msg):
-        """The message that msg goes back to: the one it replies to; else the last one that named or answered its sender, if msg is
-        the first thing its sender says after it."""
-        if msg["reply_to"] or msg["sender"] in ("owner", HUB):
-            return self.message(msg["reply_to"])
+        """The message that msg goes back to: the one it replies to, or says that work has begun on; else the last one that named or
+        answered its sender, if msg is the first thing its sender says after it."""
+        if (id := msg["reply_to"] or msg.get("about")) or msg["sender"] in ("owner", HUB):
+            return self.message(id)
         for earlier in self.earlier(msg):
             if earlier["sender"] == msg["sender"] or earlier["id"] < msg["id"] - 200:
                 return None
             if {msg["sender"], "all"} & {*earlier["names"], *earlier["answers"]}:
                 return earlier
         return None
+
+    def is_said_to_all(self, msg, since=0):
+        """Whether everyone may hear it: the owner said it to all, or an agent said it to the owner in answer to that and nothing else. Not
+        if that is work which one has taken on. Nor if it does not say what it answers: that is only a guess. since: up to where the chat
+        had gone when the one that would hear it came in; what goes back to something before that is not for it either."""
+        if msg["sender"] == "owner":
+            return msg["id"] > since and msg["to"] in ([], ["all"])
+        said = [self.message(id) for id in (msg["reply_to"], *msg.get("also", ()))]
+        return not msg.get("guessed") and all(
+            m and m["sender"] == "owner" and not m.get("taken") and self.is_said_to_all(m, since) for m in said)
 
     def waiting_behind(self, sender, msg):
         """The messages that wait for what the sender says in reply to msg. A logo in reply to "blue" is for the request on
@@ -150,7 +161,7 @@ class Routes:
             before = self.before(msg)
             if msg["sender"] != sender:
                 start = False
-                if asks(msg, sender) and msg["sender"] not in silent:
+                if asks(msg, sender) and msg["sender"] not in silent and self.is_in_chat(msg["sender"]):
                     waiting.append(msg)
                 if not before or before["sender"] != sender:
                     break

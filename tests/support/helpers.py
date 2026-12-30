@@ -28,6 +28,12 @@ def read_minutes_ago(store, agent, minutes=6):
     store.db.execute("update requests set read_at = ? where agent = ?", (ago(minutes=minutes), agent))
 
 
+def said_minutes_ago(hub, minutes):
+    """As if all that is in the chat had been said that long ago."""
+    hub.store.db.execute("update messages set at = ?", (ago(minutes=minutes),))
+    hub.scored.clear()
+
+
 def command(hub, name, **params):
     return asyncio.run(hub.muse_command(name, params))
 
@@ -85,6 +91,11 @@ def later(hub, seconds, name="muse"):
 def end_turn(hub, said):
     hub.link.busy = False
     hub.turn_over("muse", said)
+
+
+def new(messages):
+    """Of what an agent gets, the messages that are for it, without what only lets it follow the talk."""
+    return [m for m in messages if not m.get("context")]
 
 
 def last(store):

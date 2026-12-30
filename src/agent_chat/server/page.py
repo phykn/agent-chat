@@ -13,7 +13,6 @@ from starlette.responses import FileResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from ..chat import pictures
-from ..chat.messages import GUESTS
 from ..remote.cloudflare import Taken
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -158,19 +157,23 @@ def page_routes(hub):
 
     @route("/api/agents", "GET")
     async def agents(request):
-        return JSONResponse(hub.agents())
+        return JSONResponse(hub.everyone())
 
     @route("/api/agents/forget", "POST")
     async def forget(request):
-        # Removes an agent that is away from the list; its key stops working. Muse and Pickle have Disconnect instead.
-        name = (await read_json(request)).get("name")
-        agent = next((a for a in hub.store.list_agents() if a["name"] == name), None)
-        if not agent or name in GUESTS or agent["state"] != "away":
-            raise ValueError("Only an agent that is away can be removed.")
-        if hub.claude.is_running(name):
-            hub.claude.stop(name)
-        hub.store.remove_agent(name)
-        hub.tell_app()
+        """The owner takes one that is not in the chat off the list."""
+        hub.take_off_list((await read_json(request)).get("name"))
+        return JSONResponse({})
+
+    @route("/api/agents/out", "POST")
+    async def send_out(request):
+        """The owner sends an agent out of the chat."""
+        hub.send_out((await read_json(request)).get("name"))
+        return JSONResponse({})
+
+    @route("/api/agents/back", "POST")
+    async def bring_back(request):
+        hub.bring_back((await read_json(request)).get("name"))
         return JSONResponse({})
 
     @route("/api/agents/stop", "POST")

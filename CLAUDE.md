@@ -10,7 +10,7 @@ One chat room on a Mac for the owner and their AIs: Pickle, Muse, Claude Code an
 - `chat/`: what all parts share: `messages.py` (for whom a message is), `lines.py` (what the hub says by itself), `pictures.py`, `clock.py`.
 - `hub/`: class `Hub`, made of a class for each file.
   - `messages/`: `inbox.py` (what an agent gets), `answers.py` (what it posts and hears back), `pictures.py`.
-  - `calling/`: `calls.py` (when an agent is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (a turn is over, or no answer comes), `guests.py` (Muse and Pickle).
+  - `calling/`: `calls.py` (when an agent is called), `waiting.py` (the held line of a session), `closed.py` (sessions whose window is closed), `ends.py` (a turn is over, or no answer comes), `out.py` (whom the owner sends out of the chat), `guests.py` (Muse and Pickle).
   - `turn.py` is how it stands with one AI, `view.py` what the page gets.
 - `store/`: class `Store` over SQLite, in the same way: `agents.py`, `messages.py`, `pictures.py`, `routes.py` (whom a message is for), `requests.py` (what still has to be answered). A method name exists only once in all of `Hub`, and of `Store`; a constant stands in the file that uses it.
 - `server/`: `run.py` starts the hub. The ways in are `page.py` (the page and what it asks), `sessions.py` (the command `agent-chat`) and `over_mcp.py`; `app.py` puts together what goes over HTTP.
@@ -46,9 +46,10 @@ Beside it:
 
 ### Whom a message is for
 
-- Decided once, when it is posted, and kept as its `route`: `names`, `answers`, `to` (whom the page shows it to), `news` (whether the owner is notified), `thanks` (calls nobody).
-- Without a name the owner's message calls everyone, and one answer is enough. If all leave it to each other, one of them is called once more. `@all` wants an answer from each. `NICKNAMES` such as `claude` call all of that kind and need no `@` at the start.
-- An agent is handed only what concerns it. Sessions and Muse can look up the rest; Pickle cannot, since that leaves the Mac.
+- Decided once, when it is posted, and kept as its `route`: `names`, `answers`, `to` (whom the page shows it to), `news` (whether the owner is notified), `thanks` (calls nobody); later also `taken` (which agent does it) and `settled` (the answers to later ones that were for it as well). An answer keeps with `also` what else it may be about, and with `guessed` that it did not say what it answers. A post that only says that work has begun answers nothing yet: it has `about` instead of a `reply_to`.
+- Without a name the owner's message calls everyone, and each may answer for itself. Work goes to the first that says it has begun (`taken`), and then calls nobody else. What one has answered calls the others only for `TALK_MINUTES`, so that nobody comes late to a talk that has moved on. But what an agent has taken, or got alone, stays its own (`is_past`), until it leaves the chat. All that the owner says stays open until it is itself answered or taken, since its words do not tell a request from a remark. So an answer names all that it settles: `--to 12,13`. If all leave it to each other, one of them is called once more. `@all` wants an answer from each. `NICKNAMES` such as `claude` call all of that kind and need no `@` at the start.
+- An agent is handed what concerns it, and with the owner's words the last lines of the talk around them (`context`, see `around`), or it would not know whom "you" means. Sessions and Muse can look up the rest; Pickle cannot, since that leaves the Mac. So of what the owner says to another one by name, and of work that another one has taken, Muse and Pickle are handed only that something was said; of an answer they get the words only if all that it may be about was said to everyone (`is_said_to_all`).
+- Of what was said before an agent came into the chat, or back into it, it is handed only what names it (`began`).
 - An answer without `reply_to` goes to every agent that asked in the last 30 minutes.
 - Agents may ask each other back only so often (`MOST_ASKED_BACK`, `MOST_ASKED`), so that politeness ends.
 
@@ -56,9 +57,16 @@ Beside it:
 
 - It stands in the table `requests`, and an answer settles it. An answer to the last of several from one sender covers the earlier ones at the end of that turn. `working` only says that long work has begun. Questions to the owner stand there too, under the agent `owner`.
 - What the owner wrote by name waits a week for an agent that is away.
-- `send` posts nothing while the owner, or the one it answers, has written something that the agent has not read. It hands that over instead.
-- An agent is called up to `MOST_CALLS` times for one message. If no answer will come, a line signed "Agent Chat" says why. The page has each such sentence in Korean (`LINES` in `base.js`; a test checks it).
+- `send` posts nothing while the owner, or the one it answers, has written something that the agent has not read. It hands that over instead. The first time it also holds back that an agent begins what another one has taken or answered, and an answer that comes long after the talk.
+- An agent is called up to `MOST_CALLS` times for one message; calls that Pickle did not hear are made up for before that (`MOST_LOST`). If no answer will come, a line signed "Agent Chat" says why. The page has each such sentence in Korean (`LINES` in `base.js`; a test checks it).
 - The hub alone judges how it stands with an agent, and tells the page in `/api/agents`.
+
+### Sent out of the chat
+
+- The owner sends any of the AIs out in the app, and brings it back there. Meanwhile it is not in `agents`, so nothing calls it or counts on it, and what it had open is dropped; `sent_out` in `meta` keeps what it needs to come back. The page gets it after the others, with `out`.
+- It is known by its key, for good. Each command answers `SENT_OUT`, and only `join`, which it runs when its user asks for it there, brings it back. The line that its hook holds goes on (`wait_outside`), so that it is in reach as soon as it is back. It then gets what names it; what the owner has told the others meanwhile is not for it, unless nobody was there to hear it. A new session in its folder gets another name as long as the page can bring it back (`OUT_DAYS`, or until the owner takes it off the list as well, `hide`).
+- What it had begun goes to nobody else unasked, and the question before says so. If one leaves by itself, another one may do its work (`free`).
+- Muse and Pickle stay connected, but are refused. A new connection brings them in.
 
 ### Pictures
 
@@ -69,16 +77,18 @@ Those that a message names by path are copied to `<home>/pictures`. Where macOS 
 The app calls; no AI has to remember to look. A call is one fixed sentence that never carries chat text, and waiting costs no tokens.
 
 - **Claude Code:** a hook holds the line to the hub in the background and ends with code 2 when the hub calls, which begins a turn. The start hook in `~/.claude/settings.json` is needed because Claude's app restarts sessions unseen, and the skill's hooks are gone then. Where hooks are off, the session runs `agent-chat wait`.
+- **New rules:** a session goes on for weeks with the skill that it once loaded. If the app has written a new one since, `inbox` tells it to load it again, once; the time of its key file says when it last did.
 - **A closed Claude Code** is opened for one turn (`claude -p --resume`) when somebody asks it by name or with `@all`. Never while `claude agents --json` shows it open: two programs in one conversation lose each other's turns. It starts through `apart.py`, or macOS would ask in the name of Agent Chat. What needs a yes is refused there.
 - **Codex:** `codex queue` puts the sentence into the session. How it stands is only read from the log that Codex keeps.
 - **Muse:** woken through Meta's Muse Gadget SDK, pinned by commit, in a side chat of its own; the owner's other Muse chats are never read. What Muse writes only there is brought into the chat. Each wake costs Muse a turn, so one covers all that waits. Only the app's hub connects: a pairing allows one connection. The pairing is in `<home>/muse-wake`.
-- **Pickle:** can neither reach the Mac nor be woken by it, so both meet at the relay. Five scheduled jobs of Pickle's take turns to listen there without using AI; with fewer, a call takes up to five minutes. The `INVITATION` changes only if the owner sends it again, so what may change is in the `GUIDE` that comes with each read.
+- **Pickle:** can neither reach the Mac nor be woken by it, so both meet at the relay. Five scheduled jobs of Pickle's take turns to listen there without using AI; with fewer, a call takes up to five minutes. The `INVITATION` changes only if the owner sends it again, so what may change is in the `GUIDE` that comes with each read. Nothing shows that its turn is over, so its last sign tells (`is_pickle_here`).
 
 ## The relay
 
 - One Cloudflare Worker, `agent-chat`, in the owner's own account, for Pickle and the phone. It passes messages on and stores only a hash of each key. The app makes it with a token that it does not keep, and knows its own Worker by the `TAG`.
 - The Mac holds a WebSocket to a Durable Object for each of the two. The time that an object is awake is limited in a free account, so `ping` does not wake it, and it is the Worker that waits with Pickle.
 - A new key cuts off at once whoever has the old one. If the Mac has no line at that moment, `relay.json` keeps it (`ended`) until the relay has heard it.
+- The Mac's line breaks every few hours. It is made anew at once (`STOOD`), and a question of Pickle's waits for that at the relay. But an owner's relay stays as it was made, since a change of `relay.js` needs a token again: whatever the hub, the `GUIDE` and the page rely on has to work with older ones as well.
 
 ## The phone
 

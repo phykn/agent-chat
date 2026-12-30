@@ -2,7 +2,7 @@
 import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./shared/base.js";
 import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./views/box/box.js";
 import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./shared/chat.js";
-import { allState, drawList, face, faceState, forget, halt, heardOf, isQuiet, stateOf } from "./views/list.js";
+import { allState, bringBack, drawList, face, faceState, forget, halt, heardOf, isQuiet, sendOut, stateOf } from "./views/list.js";
 import { inView, isForOwner, markNew, newOnes, newSince } from "./views/log/blocks.js";
 import { arrived, draw, goTo, onward, reset, resized, sent, whenLooked } from "./views/log/log.js";
 import { isBegun, isInView, sight } from "./views/log/sight.js";
@@ -34,25 +34,26 @@ function drawBar() {
   const kids = isOver() ? [TITLES[page()] && el("b", "", TITLES[page()])]
     : a ? [onPhone && press("round back", t("Back", "뒤로"), goBack, icon("left")), face(a.name, faceState(a)), el("b", "", a.name), says !== "" && el("span", "state", says), place && !onPhone && el("span", "folder", place)]
     : [onPhone ? el("b", "", t("All Messages", "전체 대화")) : el("span", "slot"), says !== "" && el("span", "state", says)];
-  // What its bar offers: to stop one whose window is closed, or to take one off the list that has gone.
-  const [act, word] = !a || isOver() ? [] : a.unseen ? [halt, t("Stop", "멈추기")]
-    : !onPhone && !isGuest(a.name) && a.state === "away" && (a.closed || !a.note) ? [forget, t("Remove from the List", "목록에서 지우기")] : [];
-  if (act) {
+  // What the bar offers for it. Only one that is not in the chat any more goes from the list, and not on the phone: that cannot be undone.
+  const acts = !a || isOver() ? [] : [a.out && [bringBack, t("Bring Back", "다시 부르기"), "enter"], a.unseen && [halt, t("Stop", "멈추기"), "x"],
+    !a.out && !a.left && [sendOut, t("Remove from Chat", "내보내기"), "leave"],
+    (a.out || a.left) && !isGuest(a.name) && !onPhone && [forget, t("Remove from the List", "목록에서 지우기"), "x"]].filter(Boolean);
+  for (const [act, word, mark] of acts) {
     kids.push(press("btn remove", word, async () => {
       problem = await act(a.name);
       drawBar();
-    }, el("span", "", word), icon("x")));
+    }, el("span", "", word), icon(mark)));
   }
   if (news.length) kids.push(press("btn new-ones", "", () => goTo(news[0].id), icon("up"), t(`${news.length} new`, `새 글 ${news.length}개`)));
   $("bar").classList.toggle("over", isOver() ? $(page()).scrollTop > 0 : !now.atTop);
   $("bar").classList.toggle("wide", !$("wall").hidden);
-  const look = JSON.stringify([page(), chat.view, a && [faceState(a), a.state, a.unseen, place], says, news[0]?.id, news.length, onPhone && [innerWidth, document.documentElement.style.fontSize]]);
+  const look = JSON.stringify([page(), chat.view, a && [faceState(a), a.state, place, acts.map(([, word]) => word)], says, news[0]?.id, news.length, innerWidth, document.documentElement.style.fontSize]);
   if (title.dataset.look !== look) {
     title.dataset.look = look;
     title.replaceChildren(...kids.filter(Boolean));
-    // Names without what they do say nothing, so without room for both it says how many.
+    // Names without what they do say nothing, so without room for both it says how many. Of one, the first sentence is enough.
     const state = title.querySelector(".state");
-    if (onPhone && !a && state?.scrollHeight > state?.clientHeight + 2) state.textContent = allState(true);
+    if (state?.scrollHeight > state?.clientHeight + 2 && (a || onPhone)) state.textContent = a ? says.split(". ")[0] : allState(true);
     tellHoles();
   }
   // The way back down, with what came meanwhile.

@@ -19,8 +19,11 @@ from .cloudflare import BAD_TOKEN, NO_CLOUDFLARE, NOT_MADE, make_relay
 
 log = logging.getLogger("agent_chat")
 
-# How often the relay hears that this Mac is awake, in seconds.
-BEAT = 20
+# How often the relay hears that this Mac is awake, in seconds; and how soon this Mac notices that a line is dead, at most twice that.
+BEAT, PULSE = 20, 10
+# A line that stood for so many seconds is made anew at once: what Pickle asks at the relay meanwhile fails. After how many seconds
+# it tries again at most: without the internet, where that costs nothing, and when the relay refuses.
+STOOD, NO_ANSWER, REFUSED = 30, 10, 60
 # Shown in the app, which has it in Korean.
 RELAY_GONE = "The connection in Cloudflare is gone. Make a new token to connect again."
 
@@ -42,7 +45,7 @@ class Link:
     name = who = ""
     problems = ()
     # How many seconds pass before it connects again, at first.
-    pause = 2
+    pause = 1
 
     def __init__(self, path, command, lost=lambda body: None):
         self.path, self.relay_path = path, path.with_name("relay.json")
@@ -187,11 +190,12 @@ class Link:
         """After a sleep of the Mac the line may be dead, and whoever waits at the other end has to hear that the Mac is back."""
         self.changed.set()
         if self.line:
-            await self.line.close()
+            # A dead one would not answer that it closes.
+            self.line.transport.abort()
 
     async def keep_connected(self):
         """Connected while there is a relay; the owner may add or remove it meanwhile."""
-        delay = self.pause
+        delay, noted = self.pause, None
         while True:
             if not self.is_set_up() and not self.is_owed():
                 delay, self.lost_at, self.known = self.pause, None, False
@@ -201,44 +205,46 @@ class Link:
             import certifi
             import websockets
             self.lost_at = self.lost_at or time.monotonic()
-            beating = None
+            beating, came, trouble = None, float("inf"), None
             try:
                 relay, is_shared = self.relay(), self.is_shared() or not self.is_set_up()
                 url = relay["url"].rstrip("/").replace("http", "ws", 1) + "/mac"
                 tls = ssl.create_default_context(cafile=certifi.where()) if url.startswith("wss:") else None
-                async with websockets.connect(url, ssl=tls, close_timeout=2, additional_headers={"Authorization": f"Bearer {relay['key']}"}) as line:
+                async with websockets.connect(url, ssl=tls, close_timeout=2, ping_interval=PULSE, ping_timeout=PULSE,
+                                              additional_headers={"Authorization": f"Bearer {relay['key']}"}) as line:
                     log.info("Connected to the relay for %s", self.who)
-                    delay, self.line, self.lost_at, self.known = self.pause, line, None, True
+                    came, noted, self.line, self.lost_at, self.known, self.refused = time.monotonic(), None, line, None, True, None
                     if is_shared:
                         await self.give_key()
                         beating = asyncio.create_task(self.beat(line))
                     # Removed while it was connecting.
                     if self.is_set_up():
                         await self.serve(line)
+                        trouble = f"closed with {line.close_code} {line.close_reason}"
             except websockets.InvalidStatus as e:
                 self.refused = e.response.status_code
                 if self.refused in (401, 403, 404) and not self.is_set_up():
                     # It is gone, or another Mac's, so nobody comes in there.
                     self.owe(False)
-                log.info("The relay for %s refused: HTTP %s", self.who, e.response.status_code)
+                trouble = f"HTTP {self.refused}"
             except (OSError, ValueError, KeyError, TimeoutError, websockets.WebSocketException) as e:
-                self.refused = None
-                log.info("No connection to the relay for %s: %s", self.who, type(e).__name__)
+                self.refused, trouble = None, f"{type(e).__name__}: {e}"
             except Exception:
                 log.exception("The connection to the relay for %s failed", self.who)
             finally:
                 self.line = None
                 if beating:
                     beating.cancel()
-            try:
+            if trouble and trouble != noted:
+                log.info("No connection to the relay for %s: %s", self.who, trouble)
+            noted = trouble
+            if time.monotonic() - came > STOOD:
+                delay = 0
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.changed.wait(), delay)
-                self.changed.clear()
-                delay = self.pause
-                continue
-            except TimeoutError:
-                pass
             # A new relay takes some minutes until its address is known everywhere.
-            delay = min(delay * 2, 60)
+            delay = self.pause if self.changed.is_set() else min(max(2 * delay, self.pause), REFUSED if self.refused else NO_ANSWER)
+            self.changed.clear()
 
     async def beat(self, line):
         """Tells the relay that this Mac is awake: a Mac that sleeps does not hang up."""
@@ -249,7 +255,7 @@ class Link:
                 await asyncio.sleep(BEAT)
                 # It stood still for so long that the other end was told this Mac is away. A new line tells it that the Mac is back.
                 if time.time() - began > 2 * BEAT:
-                    return await line.close()
+                    return line.transport.abort()
                 await line.send("ping")
 
     async def serve(self, line):
@@ -284,8 +290,8 @@ class Link:
             log.exception("A command from %s failed", self.who)
             status, body = 500, {"error": "Agent Chat failed at this. Tell the owner."}
         self.held.pop(asked["id"], None)
-        # What must not get lost: messages, which count as read, and a call.
-        matters = body.get("messages") or body.get("waiting")
+        # What must not get lost: messages, which count as read, a call, and why a post was held back.
+        matters = body.get("messages") or body.get("waiting") or body.get("posted") is False
         try:
             await line.send(json.dumps({"id": asked["id"], "status": status, "body": body}))
             if matters:

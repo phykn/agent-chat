@@ -48,6 +48,40 @@ def test_the_box_says_who_gets_a_message(chat):
     assert page.js("return [text.value, suggest.hidden]") == ["", True]
 
 
+def test_what_goes_to_everyone_says_how_many_have_read_it(chat):
+    page = chat.open()
+    page.send("다들 뭐 하고 있어?")
+    page.shows(".own .meta", "아직 안 읽음")
+    chat.ask("web", "read")
+    page.shows(".own .meta", "2명 중 1명 읽음")
+    # With one answer it is not over: the other one still comes.
+    chat.says("web", "빌드를 고치고 있어요", chat.get()["messages"][-1]["id"])
+    page.shows("#flow", "빌드를 고치고 있어요")
+    page.shows(".own .meta", "2명 중 1명 읽음")
+    chat.ask("novel", "read")
+    page.until("return !document.querySelector('.own .meta').innerText.includes('읽음')")
+    # Laughter calls nobody, so it waits for nobody.
+    page.send("ㅋㅋㅋㅋ")
+    page.count(".own", 2)
+    assert "읽음" not in page.js("return [...document.querySelectorAll('.own .meta')].at(-1).innerText")
+
+
+def test_with_an_answer_to_the_last_line_the_ones_before_it_wait_no_more(chat, store):
+    page = chat.open()
+    for n, text in enumerate(("로그인이 안 돼", "좀 급해"), 1):
+        page.send(text)
+        page.count(".own", n)
+    for name in ("web", "novel"):
+        chat.ask(name, "read")
+        store.set_working(name, False)
+    store.db.execute("update messages set at = ?", (ago(minutes=5),))
+    page.reload()
+    waits = "return [...document.querySelectorAll('.own .meta')].filter((m) => m.innerText.includes('답 없음')).length"
+    page.until(waits, 2)
+    chat.says("web", "고쳤어요", chat.get()["messages"][-1]["id"])
+    page.until(waits, 0)
+
+
 def test_four_kinds_of_ai_stand_on_one_level(chat, store, monkeypatch):
     monkeypatch.setattr(codex, "is_open", lambda agent: True)
     monkeypatch.setattr(CodexSessions, "is_paused", lambda self, agent: True)
@@ -100,7 +134,8 @@ def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypat
     page = chat.open()
     page.click(".row", "novel")
     page.shows("#title .state", "창이 닫혀 있어요. 이름으로 부르면 와요")
-    page.shows("#title .btn", "목록에서 지우기")
+    buttons = "return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)"
+    assert page.js(buttons) == ["내보내기"]
     page.send("7장을 고쳐 줘")
     page.shows("#agents .row[aria-pressed=true]", "부르는 중")
     # It has begun, and nobody sees it.
@@ -109,25 +144,117 @@ def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypat
     page.shows("#agents .row[aria-pressed=true]", "창 없이 일하는 중")
     page.shows("#title .state", "끝날 때까지 그 창을 열지 마세요")
     page.count("#agents .you.stuck", 0)
+    page.until(buttons, ["멈추기", "내보내기"])
+    # In a small window the two leave room for what it is doing.
+    page.ask(size=[800, 600])
+    is_cut = "const state = document.querySelector('#title .state'); return state.scrollHeight > state.clientHeight + 2"
+    page.until(is_cut, False)
+    page.ask(size=[1200, 600])
     page.click("#title .btn", "멈추기")
     page.shows("dialog[open]", "novel: 멈출까요\\?.*지금 하던 일은 그만둬요")
     page.click("dialog[open] .btn", "멈추기")
-    page.until("return document.querySelector('#title .btn')?.innerText !== '멈추기'")
+    page.until(buttons, ["내보내기"])
     assert halted == ["novel"]
 
 
-def test_a_closed_session_that_cannot_be_opened_can_leave_the_list(chat, store, monkeypatch):
+def test_a_closed_session_is_sent_out_and_taken_off_the_list(chat, store, monkeypatch):
     monkeypatch.setattr(Hub, "is_closed", lambda self, row: row["name"] == "novel")
     monkeypatch.setattr(Hub, "obstacle", lambda self, row: NO_FOLDER)
     store.db.execute("update agents set seen = ? where name = 'novel'", (ago(minutes=10),))
     page = chat.open()
     page.click(".row", "novel")
     page.shows("#title .state", "창이 닫혀 있고, 일하던 폴더나 대화가 없어져서 열지 못해요")
+    page.click("#title .btn", "내보내기")
+    page.click("dialog[open] .btn", "내보내기")
+    page.until("return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)", ["다시 부르기", "목록에서 지우기"])
     page.click("#title .btn", "목록에서 지우기")
-    page.shows("dialog[open]", "novel: 목록에서 지울까요\\?.*나눈 글은 남아요")
+    page.shows("dialog[open]", "novel: 목록에서 지울까요\\?.*나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요")
     page.click("dialog[open] .btn", "지우기")
     page.until("return at.text('#agents').includes('novel')", False)
     page.shows("#agents .row[aria-pressed=true]", "전체 대화")
+
+
+def test_one_that_has_left_by_itself_only_leaves_the_list(chat, store):
+    store.leave("novel")
+    page = chat.open()
+    page.click(".row", "novel")
+    page.shows("#title .state", "방금 나갔어요")
+    assert page.js("return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)") == ["목록에서 지우기"]
+    page.click("#title .btn", "목록에서 지우기")
+    page.click("dialog[open] .btn", "지우기")
+    page.until("return at.text('#agents').includes('novel')", False)
+    assert not store.has_agent("novel")
+
+
+def test_one_is_sent_out_of_the_chat_and_brought_back(chat, store):
+    names = "return [...document.querySelectorAll('#agents .row b')].map((name) => name.innerText)"
+    page = chat.open()
+    page.click(".row", "novel")
+    page.click("#title .btn", "내보내기")
+    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요\\?.*보거나 쓰지 못해요.*여기서 다시 부를 수 있어요\\.\n")
+    page.click("dialog[open] .btn", "취소")
+    page.count("dialog[open]", 0)
+    assert [a["name"] for a in store.list_agents()] == ["web", "novel"]
+    # At work, its answer would be lost, and the owner should know.
+    page.send("7장을 고쳐 줘")
+    page.shows("#agents", "부르는 중")
+    chat.ask("novel", "read")
+    page.shows("#title .state", "작업 중")
+    page.click("#title .btn", "내보내기")
+    page.shows("dialog[open]", "하던 일의 결과도 올라오지 않으니, 필요하면 다른 AI에게 부탁하세요")
+    page.click("dialog[open] .btn", "내보내기")
+    page.shows("#title .state", "^방금 내보냈어요$")
+    page.until(names, ["전체 대화", "web", "채팅에 없는 AI 1명", "novel"])
+    page.shows(".own .meta", "내보내서 답이 오지 않아요")
+    # What is written to it waits for the owner to bring it back.
+    page.until("return document.querySelector('#text').placeholder", "글을 남기면 다시 부를 때 받아요")
+    page.send("8장도 봐 줘")
+    page.until("return [...document.querySelectorAll('.own .meta')].at(-1).innerText.includes('내보낸 AI예요. 다시 부르면 받아요')")
+    # For everyone it does not count, and nobody is offered it.
+    page.click(".row", "전체 대화")
+    page.until(names, ["전체 대화", "web", "채팅에 없는 AI 1명"])
+    page.send("@all 다들 어때?")
+    page.shows("#agents", "부르는 중")
+    chat.ask("web", "read")
+    page.until("return [...document.querySelectorAll('.own .meta')].at(-1).innerText.replace(/\\s+/g, ' ').replace(/오[전후] \\d+:\\d+/, '-')", "모두에게 - 읽음")
+    page.type("@")
+    page.until("return [...document.querySelectorAll('#suggest b')].map((name) => name.innerText)", ["web", "@all"])
+    page.press("Escape")
+    page.press("Escape")
+    page.click(".row", "채팅에 없는")
+    page.click(".row", "novel")
+    page.click("#title .btn", "다시 부르기")
+    page.until(names, ["전체 대화", "web", "novel"])
+    page.shows("#title .btn", "내보내기")
+    # It gets what calls it by name, and the page says how far it is with that.
+    state = "return [...document.querySelectorAll('.own')].find((one) => one.innerText.includes('8장도')).querySelector('.meta').innerText"
+    page.until(state + ".includes('아직 안 읽음')")
+    assert [m["text"] for m in chat.ask("novel", "read")["messages"]] == ["@novel 8장도 봐 줘"]
+    page.until(state + ".includes('읽음') && !document.querySelector('.own .meta').innerText.includes('아직')")
+
+
+def test_what_is_out_of_date_in_the_page_says_so(chat, store):
+    page = chat.open()
+    page.click(".row", "novel")
+    page.click("#title .btn", "내보내기")
+    page.shows("dialog[open]", "내보낼까요")
+    # It leaves by itself while the owner still thinks about it.
+    store.leave("novel")
+    page.click("dialog[open] .btn", "내보내기")
+    page.shows("#title .state", "이미 채팅에서 나갔어요")
+
+
+def test_a_pickle_that_is_out_says_so_where_its_connection_is(chat, store):
+    store.add_agent("pickle")
+    store.set_aliases("pickle", [])
+    page = chat.open()
+    page.click(".row", "pickle")
+    page.click("#title .btn", "내보내기")
+    page.shows("dialog[open]", "나눈 글과 연결은 그대로 남고, 여기서 다시 부를 수 있어요\\.\n")
+    page.click("dialog[open] .btn", "내보내기")
+    page.shows("#title .state", "방금 내보냈어요")
+    page.click("#help")
+    page.shows("dialog .pickle small", "채팅에서 내보냈어요. 다시 부르려면 목록 맨 아래에서 “채팅에 없는 AI”를 누르세요")
 
 
 def test_all_says_whom_it_does_not_call(chat, store, monkeypatch):
@@ -682,18 +809,20 @@ def test_what_is_sent_before_the_chat_is_there_goes_out(chat):
 
 def test_it_fits_every_window_and_size_of_text(chat, store):
     chat.says("web", f"| 항목 | 값 |\n|---|---|\n| {'가' * 80} | 1 |\n\n{'a' * 400}")
-    store.leave("web")
+    # It has two buttons.
+    store.send_out("web")
     page = chat.open()
     page.count(".news", 1)
+    page.click(".row", "채팅에 없는")
     page.click(".row", "web")
-    page.count("#title .remove", 1)
+    page.count("#title .remove", 2)
     for width, folded in ((600, True), (1200, False), (480, True), (760, False)):
         page.ask(size=[width, 420])
         page.until(f"return innerWidth === {width} && document.body.classList.contains('folded')", folded)
         for key in "====0":
             page.press(key, metaKey=True)
             page.until("return [document.documentElement, log].every((node) => node.scrollWidth <= node.clientWidth)")
-            assert page.js("return document.querySelector('#title .remove').getBoundingClientRect().right <= tools.getBoundingClientRect().left")
+            assert page.js("return title.lastChild.getBoundingClientRect().right <= tools.getBoundingClientRect().left")
 
 
 def test_the_app_leaves_room_for_the_list_where_the_page_has_it(chat):
@@ -945,7 +1074,7 @@ window.choose = (words) => [...document.querySelectorAll("#suggest li")].find((l
 def test_the_button_at_the_box_changes_whom_it_goes_to(chat):
     page = chat.open(before=CHOOSE)
     page.type("오늘 한 일을 정리해 줘")
-    for name, text, to in (("novel", "@novel 오늘 한 일을 정리해 줘", "novel에게"), ("web", "@web 오늘 한 일을 정리해 줘", "web에게"), ("한 명이 답하면", "오늘 한 일을 정리해 줘", "모두에게")):
+    for name, text, to in (("novel", "@novel 오늘 한 일을 정리해 줘", "novel에게"), ("web", "@web 오늘 한 일을 정리해 줘", "web에게"), ("다 같이 답하고", "오늘 한 일을 정리해 줘", "모두에게")):
         page.click("#aim")
         page.js(f"choose({json.dumps(name)})")
         assert page.js("return [text.value, suggest.hidden]") == [text, True]

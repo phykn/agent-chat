@@ -12,7 +12,9 @@ from helpers import (
     last,
     later,
     leave,
+    new,
     read_minutes_ago,
+    said_minutes_ago,
     woken_for,
 )
 from version1 import call_tool
@@ -100,17 +102,209 @@ def test_what_somebody_answered_goes_to_nobody_again(store, muse_hub):
         assert store.owed_to_owner() == {}
 
 
-def test_of_several_that_answer_the_same_only_the_first_is_posted(store, muse_hub):
+def test_each_answers_for_itself_what_the_owner_says_to_everyone(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    hello = hub.post("owner", "good morning, who is there?")["id"]
+    for name in ("alpha", "beta"):
+        assert hub.read(name)[0]["expects_your_reply"]
+    # Neither the one that was slower nor the one that has not even read it is too late.
+    assert hub.answer("alpha", "I am.", hello)["posted"] and hub.answer("beta", "Me too.", hello)["posted"]
+    assert hub.due("muse")["call"] == (hello, "new") and hub.read("muse")[0]["expects_your_reply"]
+    assert hub.answer("muse", "Good morning!", hello)["posted"]
+    assert [(m["sender"], m["reply_to"], m["news"]) for m in store.read_messages(3)] == [(name, hello, True) for name in ("alpha", "beta", "muse")]
+
+
+def test_work_that_one_has_begun_is_not_done_twice(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    page = hub.post("owner", "build me a page with a logo")["id"]
+    for name in ("alpha", "beta"):
+        hub.read(name)
+    begun = hub.answer("alpha", "I build it", page, working=True)
+    assert begun["posted"] and f"The result for {page} is still waited for" in begun["note"]
+    # Two that begin at once hear of each other before it shows in the chat; one that does another part says so.
+    held = hub.answer("beta", "On it", page, working=True)
+    assert not held["posted"] and "alpha is at this already" in held["note"] and len(store.read_messages(9)) == 2
+    assert not hub.turns["beta"].held and store.owed_to_owner() == {"alpha": [page]}
+    assert hub.answer("beta", "I draw the logo for it", page, working=True)["posted"]
+    # Who has not read it yet is not called for it, neither now nor once it is done.
+    assert hub.due("muse") is None
+    hub.answer("alpha", "Here is the page", page)
+    assert hub.due("muse") is None and not hub.read("muse")[0]["expects_your_reply"] and store.owed_to_owner() == {}
+
+
+@pytest.mark.parametrize("first", ["it had begun", "it had not said so", "it answered something later as well"])
+def test_work_that_is_done_is_not_begun_once_more(store, muse_hub, first):
+    hub = muse_hub
+    store.add_agent("beta")
+    store.add_agent("late")
+    for name in ("alpha", "beta", "late"):
+        store.mark_seen(name)
+    typo, soon = hub.post("owner", "fix the typo in the README")["id"], hub.post("owner", "I need it soon")["id"]
+    for name in ("alpha", "beta", "muse"):
+        hub.read(name)
+    if first == "it had begun":
+        hub.answer("alpha", "I do it", typo, working=True)
+    hub.answer("alpha", "Fixed", [typo, soon] if first == "it answered something later as well" else typo)
+    # All were called at the same moment, so another one may only hear now that nothing is left to do.
+    # A look in between brings it nothing, so it does not know either.
+    assert hub.read("beta") == []
+    held = hub.answer("beta", "I begin", typo, working=True)
+    assert not held["posted"] and "alpha has answered this already" in held["note"]
+    assert [(m["sender"], m["text"], m["expects_your_reply"]) for m in held["messages"]] == [("alpha", "Fixed", False)]
+    # The work of another one is not for Muse.
+    [seen] = hub.answer("muse", "I begin", typo, working=True)["messages"]
+    assert seen["text"] == ("(not for you)" if first == "it had begun" else "Fixed")
+    # Sent again, it is on purpose.
+    assert hub.answer("beta", "The same typo is in the guide. I begin", typo, working=True)["posted"]
+    assert store.owed_to_owner() == {"beta": [typo]}
+    assert "guide" not in "".join(m["text"] for m in hub.read("muse"))
+    # All that have answered it count.
+    logo, night = hub.post("owner", "the logo is too small")["id"], hub.post("owner", "good night")["id"]
+    hub.read("beta")
+    for name in ("alpha", "muse"):
+        hub.read(name)
+        hub.answer(name, "Good night", [logo, night])
+    assert [m["sender"] for m in hub.answer("beta", "I begin", logo, working=True)["messages"]] == ["alpha", "muse"]
+    hub.answer("beta", "Fixed there as well", typo)
+    # Who has read it with the answers knows.
+    hub.read("late")
+    assert hub.answer("late", "I look for more of them", typo, working=True)["posted"]
+
+
+def test_what_everyone_was_told_a_while_ago_calls_nobody_once_it_is_answered(store, muse_hub):
     hub, hub.link = muse_hub, FakeLink()
     store.mark_seen("alpha")
-    hello = hub.post("owner", "good morning, who is there?")["id"]
-    for name in ("alpha", "muse"):
-        assert hub.read(name)[0]["expects_your_reply"]
-    first = hub.answer("alpha", "I am.", hello)["id"]
-    held = hub.answer("muse", "Good morning!", hello)
-    assert not held["posted"] and [m["id"] for m in held["messages"]] == [first] and "alpha has answered this" in held["note"]
-    # Whoever has more to say posts that.
-    assert hub.answer("muse", "Me too, and the logo is ready.", hello)["posted"]
+    hello, how = hub.post("owner", "good morning")["id"], hub.post("owner", "how are you all?")["id"]
+    said_minutes_ago(hub, 11)
+    # As long as nobody has said anything, it waits, however late it is.
+    assert woken_for(hub) == (how, "new")
+    hub.read("alpha")
+    hub.answer("alpha", "Good morning, I am fine!", [hello, how])
+    assert hub.due("muse") is None and not any(m["expects_your_reply"] for m in hub.read("muse"))
+
+
+# It has said that it begins, or it was the only one there when it got the work.
+@pytest.mark.parametrize("name, begins", [("alpha", True), ("alpha", False), ("muse", True)])
+def test_work_stays_with_the_one_that_has_it_while_the_talk_goes_on(store, muse_hub, name, begins):
+    hub, hub.link = muse_hub, FakeLink()
+    if not begins:
+        store.remove_agent("muse")
+    login = hub.post("owner", "fix the login")["id"]
+    store.mark_seen("alpha")
+    hub.called(name, hub.due(name))
+    hub.read(name)
+    if begins:
+        hub.answer(name, "I fix it", login, working=True)
+    store.add_agent("beta")
+    store.mark_seen("beta")
+    how = hub.post("owner", "how are you all?")["id"]
+    hub.read("beta")
+    hub.answer("beta", "Fine!", how)
+    # Its turn ends after a while without a word, so it is called once more, and then what it says only in its window counts.
+    said_minutes_ago(hub, 20)
+    later(hub, 1200, name)
+    hub.turn_over(name, "")
+    assert hub.due(name)["call"] == (login, "again")
+    hub.called(name, hub.due(name))
+    [again] = [m for m in hub.read(name) if m["expects_your_reply"]]
+    assert (again["id"], again["again"]) == (login, True)
+    hub.turn_over(name, "The login works again")
+    assert (last(store)["text"], last(store)["reply_to"]) == ("The login works again", login)
+
+
+def test_what_the_others_said_comes_also_after_a_look_at_something_else(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    how = hub.post("owner", "how are you all?")["id"]
+    hub.read("alpha")
+    hub.read("beta")
+    hub.answer("beta", "Fine, I tidy up the tests", how)
+    hub.post("owner", "@muse draw a cat")
+    hub.post("beta", "@alpha where is the login?")
+    # That is between these two. What was said to everyone comes with what the owner says next, and only once.
+    assert [m["text"] for m in hub.read("alpha")] == ["@alpha where is the login?"]
+
+    def around():
+        return [m["text"] for m in hub.read("alpha") if m.get("context")]
+    hub.post("owner", "and what do you do today?")
+    assert around() == ["Fine, I tidy up the tests", "@muse draw a cat"]
+    hub.post("owner", "I go to the dentist now")
+    assert around() == []
+    # What it got was lost on the way, so all of it comes again.
+    hub.answer("beta", "Good luck!", hub.post("owner", "see you later")["id"])
+    assert around() == ["Good luck!"]
+    hub.give_back("alpha")
+    assert around() == ["Good luck!"]
+
+
+@pytest.mark.parametrize("has_number", [True, False])
+def test_who_answers_long_after_the_talk_hears_first_how_it_went_on(store, muse_hub, has_number):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    hello = hub.post("owner", "good morning, how is everyone?")["id"]
+    for name in ("alpha", "beta"):
+        hub.read(name)
+    hub.answer("alpha", "Good morning!", hello)
+    away = hub.post("owner", "I go to the dentist now")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "Good luck!", away)
+    said_minutes_ago(hub, 45)
+    late = "Good morning! Fine, and you", hello if has_number else None
+    held = hub.answer("beta", *late)
+    assert not held["posted"] and "a while ago" in held["note"] and not hub.turns["beta"].held
+    assert [(m["text"], m["expects_your_reply"]) for m in held["messages"]] == [
+        ("Good morning!", False), ("I go to the dentist now", False), ("Good luck!", False)]
+    # If it still matters, it goes; and so does what comes after that, or from the one that does the work.
+    assert hub.answer("beta", *late)["posted"] and hub.answer("beta", "Fine again", hello)["posted"]
+    job = hub.post("owner", "count the files")["id"]
+    for name in ("alpha", "beta"):
+        hub.read(name)
+    hub.answer("beta", "I count them", job, working=True)
+    hub.answer("alpha", "There are many", job)
+    said_minutes_ago(hub, 45)
+    assert hub.answer("beta", "There are 604", job)["posted"]
+
+
+def test_an_answer_without_a_number_is_for_what_is_new(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    hello = hub.post("owner", "good morning")["id"]
+    for name in ("alpha", "beta"):
+        hub.read(name)
+    hub.answer("alpha", "Good morning!", hello)
+    said_minutes_ago(hub, 200)
+    rain = hub.post("owner", "does it rain tomorrow?")["id"]
+    hub.read("beta")
+    hub.answer("beta", "Yes, from noon on")
+    assert last(store)["reply_to"] == rain
+
+
+def test_who_answers_the_last_of_several_hears_what_nobody_has_answered(store, muse_hub):
+    hub, hub.link = muse_hub, FakeLink()
+    store.add_agent("beta")
+    for name in ("alpha", "beta"):
+        store.mark_seen(name)
+    login, how = hub.post("owner", "fix the login")["id"], hub.post("owner", "how are you all?")["id"]
+    for name in ("alpha", "beta", "muse"):
+        hub.read(name)
+    assert f"Nobody has answered {login} yet" in hub.answer("alpha", "Fine!", how)["note"]
+    # Said once: it may have left that to the others. But what it begins now without a number is that.
+    assert "Nobody" not in hub.answer("alpha", "And you?", how).get("note", "")
+    assert hub.answer("alpha", "I fix it", working=True)["posted"] and store.message(login)["taken"] == "alpha"
+    assert "alpha is at this already" in hub.answer("beta", "I fix it", login, working=True)["note"]
+    assert "Nobody" not in hub.answer("muse", "Fine as well!", how).get("note", "")
 
 
 def test_a_request_read_after_a_post_is_not_lost(store, muse_hub):
@@ -426,9 +620,184 @@ def test_an_agent_gets_only_what_is_for_it(store, muse_hub):
     store.add_message("owner", "good morning")
     morning = remark + 1
     for name, ids in (("alpha", [remark, morning]), ("beta", [asked, morning]), ("muse", [asked, morning]), ("pickle", [which + 1, morning])):
-        assert hub.counts(name)["new_messages"] == len(ids) and [m["id"] for m in hub.take_new(name)] == ids
+        assert hub.counts(name)["new_messages"] == len(ids) and [m["id"] for m in new(hub.take_new(name))] == ids
     # Whoever wants to know more looks it up.
     assert len(command(hub, "chat.history")["messages"]) == 6
+
+
+def test_an_agent_can_follow_the_talk_with_everyone(store, muse_hub):
+    hub = muse_hub
+    for name in ("beta", "pickle"):
+        store.add_agent(name)
+
+    def got(name):
+        return [(m["sender"], m.get("to"), m["text"], m["expects_your_reply"]) for m in hub.read(name)]
+    slow = hub.post("owner", "who of you is slow?")["id"]
+    for name in ("alpha", "beta", "muse", "pickle"):
+        hub.read(name)
+    hub.answer("beta", "Muse is", slow)
+    hub.answer("muse", "Me? I am thorough", hub.post("owner", "@muse are you?")["id"])
+    hub.post("owner", "you are the turtle then")
+    beta, turtle = ("beta", ["owner"], "Muse is", False), ("owner", None, "you are the turtle then", True)
+    # Who "you" is shows only in what was said to Muse before that.
+    assert got("alpha") == [beta, ("owner", ["muse"], "@muse are you?", False), ("muse", ["owner"], "Me? I am thorough", False), turtle]
+    # What Pickle reads leaves this Mac, so of that it hears only that it was said. It has just come, so it hears all else once more.
+    assert got("pickle") == [("owner", ["all"], "who of you is slow?", False), beta, ("owner", ["muse"], "(not for you)", False),
+                             ("muse", ["owner"], "(not for you)", False), turtle]
+    # Who has taken something on is heard of, and its work stays with it.
+    job = hub.post("owner", "fix the login")["id"]
+    hub.read("beta")
+    hub.answer("beta", "I begin", job, working=True)
+    hub.answer("beta", "Fixed, and the key is new", job)
+    hub.post("owner", "what is next?")
+    login, next_ = ("owner", ["all"], "fix the login", False), ("owner", None, "what is next?", True)
+    work = [("beta", ["owner"], "I begin", False), ("beta", ["owner"], "Fixed, and the key is new", False)]
+    assert got("alpha")[-4:] == [("owner", None, *login[2:]), *work, next_]
+    assert got("pickle")[-4:] == [("owner", None, *login[2:]), *(("beta", ["owner"], "(not for you)", False) for _ in work), next_]
+    # Each line comes once, and what the owner tells one by name brings along only what all have heard.
+    hub.read("beta")
+    assert hub.answer("beta", "A turtle! " * 30, slow + 4)["posted"]
+    hub.post("owner", "@beta fix the login")
+    hub.post("owner", "@alpha and you?")
+    assert [(sender, text[:9], len(text)) for sender, _, text, _ in got("alpha")] == [("beta", "A turtle!", 202), ("owner", "@alpha an", 15)]
+
+
+def test_what_one_does_for_the_owner_alone_stays_on_this_mac(store, muse_hub):
+    hub = muse_hub
+    store.add_agent("pickle")
+    asked = hub.answer("alpha", "@owner Which password shall I set?")["id"]
+    hub.post("owner", "@all good morning", 0)
+    # Said without a name, but for alpha alone, and so is what alpha makes of it.
+    told = hub.post("owner", "take hunter2", asked)["id"]
+    hub.read("alpha")
+    assert hub.answer("alpha", "I set hunter2 now", told, working=True)["posted"]
+    hub.post("owner", "how are you all?", 0)
+    for name in ("muse", "pickle"):
+        got = [m["text"] for m in hub.read(name)]
+        assert got[-1] == "how are you all?" and "(not for you)" in got and "hunter2" not in "".join(got)
+
+
+@pytest.mark.parametrize("asked", ["by name", "its own work"])
+@pytest.mark.parametrize("names", ["both", "the last", "none", "none, by the command"])
+def test_an_answer_that_is_not_for_everyone_alone_stays_on_this_mac(store, muse_hub, asked, names):
+    hub = muse_hub
+    store.add_agent("pickle")
+    first = hub.post("owner", "@alpha which password did you set?" if asked == "by name" else "set a new password")["id"]
+    hub.read("alpha")
+    if asked == "its own work":
+        hub.answer("alpha", "I set one", first, working=True)
+    hello = hub.post("owner", "how are you all?")["id"]
+    hub.read("alpha")
+    assert hub.answer("alpha", "It is hunter2, and I am fine", {"both": [first, hello], "the last": hello, "none": None, "none, by the command": 0}[names])["posted"]
+    for name in ("muse", "pickle"):
+        got = [m["text"] for m in hub.read(name)]
+        assert got[-2:] == ["how are you all?", "(not for you)"] and "hunter2" not in "".join(got)
+
+
+@pytest.mark.parametrize("nothing", [None, 0])
+def test_a_report_that_names_nothing_stays_on_this_mac(store, muse_hub, nothing):
+    hub = muse_hub
+    store.add_agent("pickle")
+    card = hub.post("owner", "@alpha the card is hunter2, buy the domain")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "I will", card)
+    hub.post("owner", "good morning everybody")
+    hub.read("alpha")
+    assert hub.answer("alpha", "Bought it with hunter2", nothing)["posted"]
+    for name in ("muse", "pickle"):
+        assert "hunter2" not in "".join(m["text"] for m in hub.read(name))
+
+
+def test_work_begun_after_an_answer_to_something_later_is_not_lost(store, muse_hub):
+    hub = muse_hub
+    store.add_agent("pickle")
+    table = hub.post("owner", "@pickle book a table")["id"]
+    how = hub.post("owner", "@pickle how are you?")["id"]
+    hub.read("pickle")
+    hub.answer("pickle", "Fine", how)
+    hub.answer("pickle", "I am calling them", table, working=True)
+    assert store.has_begun("pickle")
+    store.end_turn("pickle")
+    assert [m["id"] for m in store.unanswered("pickle")] == [table]
+
+
+def test_what_an_answer_covered_is_not_settled_by_the_begin_of_other_work(store, muse_hub):
+    hub = muse_hub
+    first, second = (hub.post("owner", f"@alpha {text}")["id"] for text in ("which port?", "and which host?"))
+    hub.read("alpha")
+    answer = hub.answer("alpha", "8080 on web", second)["id"]
+    job = hub.post("owner", "@alpha fix the login")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "I begin", job, working=True)
+    store.end_turn("alpha")
+    assert store.message(first)["settled"] == [answer] and [m["id"] for m in store.unanswered("alpha")] == [job]
+
+
+def test_who_goes_on_with_what_another_one_is_at_says_so_only_here(store, muse_hub):
+    hub = muse_hub
+    beta = store.add_agent("beta")
+    page = hub.post("owner", "build me a page")["id"]
+    # It got that alone, so it need not say that it has begun.
+    hub.read("alpha")
+    hub.identify(beta)
+    hub.read("beta")
+    assert [hub.answer("beta", "I make the header", page, working=True)["posted"] for _ in range(2)] == [False, True]
+    assert [m["text"] for m in hub.read("muse")] == ["build me a page", "(not for you)"]
+
+
+def test_an_answer_to_another_ai_as_well_stays_on_this_mac(store, muse_hub):
+    hub = muse_hub
+    store.add_agent("pickle")
+    store.add_agent("beta")
+    lunch = hub.post("owner", "what shall we eat?")["id"]
+    port = hub.post("beta", "@alpha which password did you set?")["id"]
+    how = hub.post("owner", "and how are you all?")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "It is hunter2, and I am fine", [port, how])
+    # What another one has told it about the same goes into its answer, and that is for everyone.
+    asked = hub.answer("alpha", "@beta what do you like?", lunch)["id"]
+    hub.read("beta")
+    hub.answer("beta", "Pizza", asked)
+    hub.read("alpha")
+    hub.answer("alpha", "beta and I like pizza", lunch)
+    for name in ("muse", "pickle"):
+        got = [m["text"] for m in hub.read(name)]
+        assert "beta and I like pizza" in got and "hunter2" not in "".join(got)
+
+
+def test_what_came_of_a_talk_with_one_stays_on_this_mac(store, muse_hub):
+    hub = muse_hub
+    store.add_agent("pickle")
+    lunch = hub.post("owner", "where shall we eat?")["id"]
+    hub.read("alpha")
+    where = hub.answer("alpha", "@owner Where are you?", lunch)["id"]
+    hub.post("owner", "at the clinic", where)
+    hub.read("alpha")
+    # What the owner told it goes into its answer to everyone, also once it has thanked them for that.
+    hub.answer("alpha", "The clinic, I see", store.read_messages(1)[0]["id"])
+    hub.answer("alpha", "There is a good place beside the clinic", lunch)
+    # And one that does not say what it answers may mean anything, also if only one thing is open.
+    password = hub.post("owner", "@alpha which password did you set?")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "I look it up", password)
+    hub.post("owner", "how are you all?")
+    hub.read("alpha")
+    hub.answer("alpha", "It is hunter2")
+    for name in ("muse", "pickle"):
+        said = "".join(m["text"] for m in hub.read(name))
+        assert "how are you all?" in said and "clinic" not in said and "hunter2" not in said
+
+
+def test_what_was_said_before_it_came_is_not_for_an_agent(store, muse_hub):
+    hub = muse_hub
+    card = hub.post("owner", "the card is 1234")["id"]
+    hub.read("alpha")
+    hub.answer("alpha", "1234, noted", card)
+    for name in ("pickle", "beta"):
+        store.add_agent(name)
+    hub.post("owner", "good morning, all of you")
+    for name in ("pickle", "beta"):
+        assert [m["text"] for m in hub.read(name)] == ["good morning, all of you"]
 
 
 def test_what_the_owner_says_to_everyone_tells_who_else_got_it(store, muse_hub):

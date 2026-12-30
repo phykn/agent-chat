@@ -69,8 +69,8 @@ class ClosedSessions:
 
     @staticmethod
     def calls_closed(row, msg):
-        """Whether a message opens a closed session. Not what the owner says to everyone, where one answer is enough, nor what is
-        long over; and @all means those that were there today, as the page folds up the others."""
+        """Whether a message opens a closed session. Not what the owner says to everyone, which is for those that are there, nor what
+        is long over; and @all means those that were there today, as the page folds up the others."""
         if is_for_anyone(msg) or msg["at"] < ago(days=OWNER_DAYS if msg["sender"] == "owner" else 1):
             return False
         return row["name"] in msg["names"] or "all" not in msg["names"] or (row["seen"] or "") >= ago(days=1)
@@ -115,7 +115,9 @@ class ClosedSessions:
         except Exception:
             logging.getLogger("agent_chat").exception("Opening a closed Claude Code failed")
         finally:
-            del self.opening[row["name"]]
+            # If it was sent out and is back, another one may be on its way already.
+            if self.opening.get(row["name"]) is asyncio.current_task():
+                del self.opening[row["name"]]
 
     def window_changed(self):
         """A turn has begun or ended for which the app opens a session. A hub that starts anew has to know."""
@@ -129,10 +131,10 @@ class ClosedSessions:
 
     def window_over(self, name, error=None, **how):
         """The turn is over for which the app had opened a session."""
-        if not self.store.has_agent(name):
-            # The owner has taken it off the list meanwhile.
-            return
         turn = self.turns[name]
+        if not self.store.has_agent(name) or not turn.woken:
+            # The owner has taken it off the list meanwhile, or has sent it out and brought it back.
+            return
         turn.was_opened, is_halted, turn.is_halted = True, turn.is_halted, False
         if is_halted:
             self.session_over(name, called=True, stopped=True)

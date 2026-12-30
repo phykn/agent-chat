@@ -24,9 +24,16 @@ OUT_OF_REACH = "Its window is open, but the app cannot reach it. Write “join t
 PAUSED = "Stopped in its window. Write anything there, and it goes on"
 DOES_NOT_COME = {MUSE: "Did not come. Say “check the chat” in the Muse app", PICKLE: "Not here. Say “join the chat” in the Pickle app",
                  CLAUDE: "Did not come. Look at its window", CODEX: "Did not come. Look at its window"}
+# What an agent hears that the owner has sent out of the chat, and what a session hears besides.
+SENT_OUT = ("The owner has taken you out of the chat. You can neither read nor post there, and nobody there waits for you. Stop what you were "
+            "doing for the chat, and do not try again: they bring you back when they want to.")
+COME_BACK = ("What the user asks of you here, in your own window, goes on as always. Only if they ask you here to join the chat "
+             "again, run: agent-chat join")
 # What an agent hears instead of a post that may be out of date.
 HELD = "Not posted: this came while you worked. Read it first, then post what still holds."
-ANSWERED = "Not posted: {} has answered this already. Post only what is missing there, or nothing."
+LATE = "Not posted: the talk about this was a while ago, and has gone on. If yours still matters to the owner, send it again."
+DONE = "Not posted: {} has answered this already, as you see here. If that settles it, leave it. If something is left to do, send it again."
+TAKEN = "Not posted: {} is at this already. Leave it to that one. If yours is another part of it, say which, and send it again."
 
 
 def title(name):

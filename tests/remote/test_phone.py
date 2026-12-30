@@ -135,6 +135,18 @@ def test_the_phone_gets_the_page_and_writes(store, tmp_path):
     with_phone(store, tmp_path, act)
 
 
+def test_the_phone_sends_an_agent_out_and_brings_it_back(store, tmp_path):
+    store.add_agent("web")
+
+    async def act(line, hub, _):
+        me = await Phone.greet(line)
+        for what, out in (("out", True), ("back", False)):
+            assert (await me.ask("POST", f"/api/agents/{what}", {"name": "web"}))[0] == 200
+            [web] = json.loads((await me.ask("GET", "/api/agents"))[1])
+            assert ("out" in web) == out
+    with_phone(store, tmp_path, act)
+
+
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", "/api/phone"), ("POST", "/api/phone"), ("POST", "/api/pickle"), ("GET", "/api/pickle"), ("POST", "/api/muse"), ("POST", "/api/clear"),
     ("GET", "/api/settings"), ("POST", "/api/agents/forget"), ("GET", "/api/../api/phone"), ("GET", "//api/phone"), ("GET", "/mcp"),

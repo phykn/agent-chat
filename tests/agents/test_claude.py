@@ -60,7 +60,7 @@ def listens(process):
     "agent-chat send --to 5 - <<\"EOF\"\nhello\nEOF\n", "agent-chat history 200 | tail -20", "agent-chat inbox 2>&1",
     "agent-chat history 50 2>&1 | head -n 30", "agent-chat send --working --to 5 'on it'", "cd /a/b && agent-chat inbox",
     "cd '/a b/c' && agent-chat send --to 1 'x'", "agent-chat send --to 1 'two\nlines; rm -rf /'", "agent-chat leave", "agent-chat wait",
-    "agent-chat send --to 7 '한글 답이에요 (끝)'", "agent-chat send --to 4 --  '--done'"])
+    "agent-chat send --to 7 '한글 답이에요 (끝)'", "agent-chat send --to 12,13 'both'", "agent-chat send --to=12,13 'both'", "agent-chat send --to 4 --  '--done'"])
 def test_a_command_that_only_runs_agent_chat_is_allowed(command):
     assert is_plain(command)
 
@@ -226,6 +226,39 @@ def test_a_hook_waits_for_the_app_to_come_back(store, start_hub, join, hook, tmp
     store.add_message("owner", "@coder look")
     (tmp_path / "away").rename(tmp_path / "hub.sock")
     assert waiting.wait(5) == 2
+
+
+def test_the_line_of_one_that_the_owner_sends_out_is_held_until_it_is_back(store, me, hook, start_hub, monkeypatch):
+    monkeypatch.setattr(line, "LOOK", 0.1)
+    web = f"http://127.0.0.1:{start_hub()}"
+
+    def ask(what):
+        assert httpx2.post(f"{web}/api/agents/{what}", json={"name": "coder"}, headers={"Origin": web}).status_code == 200
+    waiting = hook("PostToolUse", ends=False)
+    assert listens(waiting)
+    ask("out")
+    store.add_message("owner", "@coder which port?")
+    assert listens(waiting)
+    # Nor does a window that is opened again hear anything, or anybody of it.
+    waiting.kill()
+    waiting.wait()
+    waiting = hook("SessionStart", ends=False, source="resume")
+    assert listens(waiting) and store.list_agents() == []
+    ask("back")
+    assert (waiting.wait(5), waiting.stderr.read()) == (2, SENTENCE_FOR_NEW + "\n")
+
+
+def test_the_line_of_one_that_is_out_ends_with_its_claude_code(store, join, hook, tmp_path, monkeypatch):
+    monkeypatch.setattr(line, "LOOK", 0.1)
+    me = join("s1", "coder")
+    store.send_out("coder")
+    (tmp_path / "claude").symlink_to("/bin/sh")
+    window = hook("PostToolUse", ends=False, before=[tmp_path / "claude", "-c", '"$@"; true', "sh"])
+    until(lambda: names.is_waiting(me.key_path))
+    assert listens(window)
+    window.kill()
+    window.wait()
+    until(lambda: not names.is_waiting(me.key_path))
 
 
 def test_a_call_that_nobody_hears_goes_out_again(store, me, hook, tmp_path):

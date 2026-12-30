@@ -9,11 +9,12 @@ from datetime import datetime, timedelta
 
 import pytest
 import websockets
+from helpers import new, said_minutes_ago
 
 from agent_chat.agents.guests.pickle import GUIDE, NO_LINE, NO_RELAY, PickleLink
 from agent_chat.agents.rules import MARKS, RULES
 from agent_chat.chat.clock import ago
-from agent_chat.chat.lines import GONE, NOT_COMING, SILENT, STOPPED
+from agent_chat.chat.lines import GONE, NOT_COMING, SENT_OUT, SILENT, STOPPED
 from agent_chat.hub import Hub
 from agent_chat.hub.calling.guests import PICKLE_CHECKS, PICKLE_LISTENS
 from agent_chat.store import Refused
@@ -40,7 +41,7 @@ def test_pickle_gets_only_what_is_for_it(hub, store):
     hub.post("owner", "good morning")
     hub.post("owner", "피클아 식당 찾아 줘")
     asked = hub.post("web", "@pickle which day?")
-    texts = [m["text"] for m in ask(hub, "read")["messages"]]
+    texts = [m["text"] for m in new(ask(hub, "read")["messages"])]
     assert texts == ["good morning", "피클아 식당 찾아 줘", "@pickle which day?"]
     assert ask(hub, "read")["messages"] == []
     assert post(hub, "Friday", asked["id"])["posted"]
@@ -51,7 +52,7 @@ def test_pickle_hears_the_answer_to_its_question(hub, store):
     store.add_agent("web")
     question = post(hub, "@web which city?")
     hub.post("web", "Seoul", question["id"])
-    [msg] = ask(hub, "read")["messages"]
+    [msg] = new(ask(hub, "read")["messages"])
     assert msg["text"] == "Seoul" and msg["answers_you"]
 
 
@@ -77,7 +78,7 @@ def test_what_names_nobody_calls_pickle_like_everyone_else(hub, store):
     post(hub, "@muse hello?")
     assert hub.call_for("muse")
     post(hub, "Muse can draw it.", cat)
-    assert store.owed_to_owner() == {} and not muse(hub, "chat.read")["messages"][0]["expects_your_reply"]
+    assert store.owed_to_owner() == {} and muse(hub, "chat.read")["messages"][0]["expects_your_reply"]
 
 
 def test_pickle_is_not_shown_at_work_once_it_has_answered(hub, store):
@@ -124,24 +125,70 @@ def test_the_script_that_wakes_pickle_only_counts(hub, store):
     assert ask(hub, "waiting")["waiting"] == 1
 
 
-@pytest.mark.parametrize("quick, minutes", [(False, [0, 10, 70]), (True, [0, 5, 65])])
-def test_a_pickle_that_did_not_come_is_woken_again(hub, store, monkeypatch, quick, minutes):
-    # In whole seconds: half of the steps below fall exactly on the end of a pause.
-    hub.started_at = float(round(hub.started_at))
-    now = [hub.started_at]
+# One whose scripts always listen has read half a minute after the call. If not, the call got lost, and that is made up for at once.
+@pytest.mark.parametrize("quick, seconds", [(False, [0, 600, 4200]), (True, [0, 75, 150, 750, 4350])])
+def test_a_pickle_that_did_not_come_is_woken_again(hub, store, monkeypatch, tmp_path, quick, seconds):
+    # In whole seconds: some of the steps below fall exactly on the end of a pause.
+    now = [float(round(hub.started_at))]
+    begun = now[0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(time, "time", lambda: 1e9 + now[0])
     hub.post("owner", "@pickle hi")
     woken = []
-    for minute in range(0, 300, 5):
-        now[0] = hub.started_at + minute * 60
+    for second in range(0, 18000, 15):
+        now[0] = begun + second
+        if second == 90:
+            # A hub that starts anew meanwhile goes on with that.
+            hub = Hub({"port": 1}, store, tmp_path)
         hub.is_pickle_quick, hub.pickle_asks = quick, lambda listens: None
         if ask(hub, "waiting")["waiting"]:
-            woken.append(minute)
-    # Three times at most for the same message.
-    assert woken == minutes
+            woken.append(second)
+    # Not for ever for the same message.
+    assert woken == seconds
     # The next one counts anew.
     hub.post("owner", "@pickle are you there?")
     assert ask(hub, "waiting")["waiting"] == 2
+
+
+@pytest.mark.parametrize("quick, again, seconds", [(True, 160, [0, 75, 150, 225, 300, 375]), (True, 300, [0, 75, 150, 300, 375, 450]),
+                                                   (False, 30, [0, 75]), (False, 300, [0, 300])])
+def test_who_writes_again_calls_a_pickle_that_did_not_come(hub, store, monkeypatch, quick, again, seconds):
+    """Also if all calls for what was said before were lost."""
+    now = [float(round(hub.started_at))]
+    begun = now[0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    hub.is_pickle_quick, hub.pickle_asks = quick, lambda listens: None
+    hub.post("owner", "@pickle hi")
+    woken = []
+    for second in range(0, 600, 5):
+        now[0] = begun + second
+        if second == again:
+            hub.post("owner", "@pickle are you there?")
+        if ask(hub, "waiting")["waiting"]:
+            woken.append(second)
+    assert woken == seconds
+
+
+@pytest.mark.parametrize("quick, seconds", [(True, 75), (False, 600)])
+def test_who_did_not_get_what_waits_for_it_is_called_again_as_one_that_did_not_come(hub, store, monkeypatch, quick, seconds):
+    now = [float(round(hub.started_at))]
+    begun = now[0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    hub.is_pickle_quick, hub.pickle_asks = quick, lambda listens: None
+    hub.post("owner", "@pickle hi")
+    assert ask(hub, "waiting")["waiting"] == 1
+    now[0] = begun + 20
+    hub.lost_by_pickle(ask(hub, "read"))
+    # It has been here before, so the owner need not send it the invitation.
+    assert store.row("pickle")["seen"]
+    for second in range(20, 900, 5):
+        now[0] = begun + second
+        if ask(hub, "waiting")["waiting"]:
+            break
+    assert second == seconds
+    # It gets the rules with that, since what it got before is lost.
+    got = ask(hub, "read")
+    assert [m["text"] for m in got["messages"]] == ["@pickle hi"] and "rules" in got
 
 
 def test_who_listens_hears_the_call_at_once(hub, store):
@@ -184,11 +231,11 @@ def test_with_scripts_that_listen_in_turn_pickle_comes_at_once(hub, store, monke
     assert not pickle()["quick"] and "five minutes" in hub.answer("web", "@pickle one?", None)["note"]
     pass_by(300, 0, 60, 120, 180, 240)
     assert pickle()["quick"] and "note" not in hub.answer("web", "@pickle two?", None)
-    # One that is missing now and then changes nothing.
-    pass_by(300, 0, 120, 180, 240)
+    # One that is missing now and then changes nothing, also if they are spread as unevenly as Pickle may make them.
+    pass_by(300, 38, 195, 253, 278)
     assert pickle()["quick"]
-    # Two are left.
-    pass_by(600, 0, 150, 300, 450)
+    # Two are left, and for minutes nobody listens.
+    pass_by(600, 0, 100, 300, 400)
     assert not pickle()["quick"]
     pass_by(300, 0, 60, 120, 180, 240)
     assert pickle()["quick"]
@@ -224,7 +271,7 @@ def test_a_pickle_that_has_come_gets_the_rules_and_leaves_in_time(hub, store, mo
     again = ask(hub, "read", wait="45")
     assert "rules" not in again and len(again["messages"]) == 1
     post(hub, "Done.", again["messages"][0]["id"])
-    for quick, looks in ((False, 6), (True, 2)):
+    for quick, looks in ((False, 6), (True, 4)):
         hub.is_pickle_quick, hub.turns["pickle"].at = quick, now[0]
         stays = []
         while not stays or stays[-1]:
@@ -319,6 +366,33 @@ def test_work_handed_on_by_pickle_comes_back_to_the_owner(three, store):
     assert store.owed_to_owner() == {} and store.read_messages(1)[0]["news"]
 
 
+def test_a_pickle_that_comes_back_hears_what_it_was_at(three):
+    hub = three
+    # Each time a job wakes it, it begins anew and remembers nothing.
+    table = hub.post("owner", "@pickle a table for two on Friday, near the station")["id"]
+    ask(hub, "read")
+    question = post(hub, "At what time?", table)["id"]
+    hub.turns["pickle"].has_left = True
+    hub.post("owner", "at seven", question)
+    got = ask(hub, "read", wait="45")["messages"]
+    assert [(m["sender"], m["text"], m.get("context", False)) for m in got] == [
+        ("owner", "@pickle a table for two on Friday, near the station", True), ("pickle", "At what time?", True), ("owner", "at seven", False)]
+    # Still here, it knows that.
+    second = post(hub, "Booked. A window seat?", got[-1]["id"])["id"]
+    hub.post("owner", "yes", second)
+    [yes] = ask(hub, "read", wait="45")["messages"]
+    assert yes["text"] == "yes"
+    ask(hub, "post", body=json.dumps({"text": "On the phone with them.", "reply_to": yes["id"], "working": True}))
+    post(hub, "Booked.", yes["id"])
+    # What the work of another is about stays on this Mac.
+    secret = hub.post("owner", "@web the secret plan")["id"]
+    hub.read("web")
+    hub.answer("web", "@pickle which day?", secret)
+    hub.turns["pickle"].has_left = True
+    got = ask(hub, "read", wait="45")["messages"]
+    assert [m["text"] for m in got] == ["At what time?", "Booked. A window seat?", "On the phone with them.", "Booked.", "@pickle which day?"]
+
+
 def test_who_went_silent_does_not_wait_for_an_answer(three, store):
     hub = three
     first = hub.post("muse", "@pickle what do you do?")["id"]
@@ -378,6 +452,40 @@ def test_pickle_is_connected_and_disconnected_while_the_app_runs(store, tmp_path
     assert store.number("read_by_removed") < unnamed["id"]
 
 
+def test_a_pickle_that_the_owner_has_sent_out(store, tmp_path, hub, monkeypatch):
+    monkeypatch.setattr("agent_chat.hub.calling.guests.LOOK", 0.05)
+    ask(hub, "read")
+    hub.send_out("pickle")
+    hub.post("owner", "피클아 식당 찾아 줘")
+    hub.post("owner", "Good morning")
+    # Its scripts go on listening and use no AI, and one that looks by itself hears why there is nothing, once.
+    assert ask(hub, "waiting", wait="1") == {"waiting": 0, "agents": {}}
+    assert ask(hub, "read", wait="45") == {"messages": [], "stay": False, "agents": {}, "note": SENT_OUT}
+    with pytest.raises(Refused, match="taken you out"):
+        post(hub, "Friday")
+    # The connection stays as it is, also if the app starts anew.
+    after = Hub({"port": 1}, store, tmp_path)
+    after.keep_pickle_in_chat()
+    [pickle] = after.everyone()
+    assert pickle["out"] and after.agents() == [] and after.pickle_state()["came"] and after.pickle_state()["set_up"]
+    after.bring_back("pickle")
+    assert ask(after, "waiting", wait="1")["waiting"] == 2
+    assert [m["text"] for m in new(ask(after, "read")["messages"])] == ["피클아 식당 찾아 줘", "Good morning"]
+
+
+@pytest.mark.parametrize("anew", [True, False])
+def test_a_new_connection_to_pickle_counts_more_than_that_it_was_sent_out(store, tmp_path, hub, monkeypatch, anew):
+    async def made(token, replace, old):
+        return {"url": "http://127.0.0.1:1", "key": "k"}
+    monkeypatch.setattr("agent_chat.remote.relay.make_relay", made)
+    hub.send_out("pickle")
+    asyncio.run(hub.disconnect_pickle())
+    assert hub.everyone() == [] and store.sent_out() == {}
+    if anew:
+        asyncio.run(hub.connect_pickle(TOKEN))
+        assert [(a["name"], "out" in a) for a in hub.everyone()] == [("pickle", False)]
+
+
 class RelayForScripts(http.server.BaseHTTPRequestHandler):
     """Answers Pickle's scripts as the relay does, without the spaces that Python puts into JSON. says: what comes, one after the
     other; the last one stays."""
@@ -433,9 +541,13 @@ def test_the_invitation_works_as_it_says(tmp_path):
     got = {"messages": [{"id": 7, "text": "a table for two?", "expects_your_reply": True}], "stay": False, "agents": {"web": "claude"}, "rules": "Be kind."}
     assert json.loads(run("READ", {"messages": [], "stay": True}, {"messages": [], "stay": True}, got).stdout) == got
     assert relay.asked == ["/pickle/read?wait=45"] * 3
-    # It ends when there is nothing more, and tells what is wrong.
+    # It ends when there is nothing more. A line that breaks does not end it; if that goes on, it tells what is wrong.
     assert json.loads(run("READ", {"messages": [], "stay": False}).stdout)["messages"] == [] and len(relay.asked) == 1
-    assert json.loads(run("READ", trouble).stdout) == {"error": "no"}
+    assert json.loads(run("READ", trouble, got, pause="0").stdout) == got and len(relay.asked) == 2
+    assert json.loads(run("READ", trouble, pause="0").stdout) == {"error": "no"} and len(relay.asked) == 6
+    # The words of a message change nothing about that.
+    about = got | {"messages": [{"id": 8, "text": '{"error":"no","stay":true}'}]}
+    assert json.loads(run("READ", about).stdout) == about and len(relay.asked) == 1
     assert json.loads(run("LOOK", got).stdout) == got and relay.asked == ["/pickle/read"]
     assert json.loads(run("ANSWER", got).stdout) == {"posted": True} and relay.asked == ["/pickle/post"]
     assert relay.posted == [{"text": "your answer", "reply_to": 12}] and relay.keys == {"Bearer p-key"}
@@ -498,12 +610,36 @@ def test_pickle_is_not_called_twice_for_long_work(three, store):
     hub = three
     asked = hub.post("web", "@pickle call the restaurant")["id"]
     ask(hub, "read")
-    for table, column in (("requests", "read_at"), ("agents", "working"), ("agents", "seen")):
-        store.db.execute(f"update {table} set {column} = ? where {column} is not null", (ago(minutes=25),))
-    assert ask(hub, "waiting")["waiting"] == 0
+    ask(hub, "post", body=json.dumps({"text": "On the phone", "reply_to": asked, "working": True}))
+    later(store, 25)
+    hub.post("owner", "@pickle a window seat, please")
+    # It has announced that this takes a while, so it hears of the rest when it looks.
+    assert ask(hub, "waiting")["waiting"] == 0 and hub.agents()[0]["state"] == "working"
+    [got] = [m for m in ask(hub, "read")["messages"] if m["expects_your_reply"] and not m.get("again")]
+    assert got["text"] == "@pickle a window seat, please"
     post(hub, "Booked for 7", asked)
-    [got] = hub.take_new("web")
+    got = hub.take_new("web")[-1]
     assert got["text"] == "Booked for 7" and got["answers_you"]
+
+
+def test_a_pickle_that_ended_without_a_word_is_called_for_what_comes_next(three, store):
+    hub = three
+    # Its turn may end, or break off, without another look, and nobody can see that.
+    asked = hub.post("owner", "@pickle a table for two?")["id"]
+    ask(hub, "read", wait="45")
+    later(store, 2)
+    hub.post("owner", "@pickle on Friday")
+    assert ask(hub, "waiting")["waiting"] == 0
+    later(store, 2)
+    assert ask(hub, "waiting")["waiting"] == 1
+    got = ask(hub, "read", wait="45")
+    assert got["rules"] and [m["text"] for m in got["messages"] if m["expects_your_reply"]] == ["@pickle on Friday"]
+    # For what it has read already it gets more time.
+    later(store, 9)
+    assert ask(hub, "waiting")["waiting"] == 0
+    later(store, 2)
+    assert ask(hub, "waiting")["waiting"] == 2
+    assert [m["id"] for m in ask(hub, "read", wait="45")["messages"] if m.get("again")] == [asked, asked + 1]
 
 
 @pytest.mark.parametrize("status, why", [(404, NO_RELAY), (None, NO_LINE)])
@@ -561,7 +697,7 @@ def test_that_work_has_started_is_no_answer(three, store, asker):
     hub.tell_who_waits()
     assert len(store.read_messages(9)) == 2 and ask(hub, "waiting")["waiting"] == 1
     ask(hub, "read")
-    [again] = ask(hub, "read")["messages"]
+    [again] = new(ask(hub, "read")["messages"])
     assert again["id"] == asked and again["again"]
     later(store, 31)
     hub.tell_who_waits()
@@ -618,7 +754,7 @@ def test_an_answer_without_a_number_reaches_pickle_like_everyone_else(three, sto
     post(three, f"@{agent} which city?")
     three.read(agent)
     three.answer(agent, "Seoul", None)
-    [got] = ask(three, "read")["messages"]
+    [got] = new(ask(three, "read")["messages"])
     assert got["text"] == "Seoul" and got["answers_you"] and store.unanswered(agent) == []
     # A report to the owner stays on this Mac.
     three.post("owner", f"@{agent} and the login bug?")
@@ -660,6 +796,37 @@ def test_what_did_not_reach_pickle_comes_again(three, store):
     assert store.read_messages(1)[0]["id"] == asked
 
 
+@pytest.mark.parametrize("why", ["web is at this already", "web has answered this already"])
+def test_why_a_post_was_held_back_comes_again_as_well(three, store, why):
+    three.called("pickle", {"call": (page := three.post("owner", "build a page")["id"], "new"), "at": time.monotonic(), "tries": 1})
+    three.read("web")
+    ask(three, "read")
+    three.answer("web", "I build it", page, working="is at" in why)
+    begins = json.dumps({"text": "On it", "reply_to": page, "working": True})
+    held = ask(three, "post", body=begins)
+    # The line breaks, so the relay sends the same once more. Nobody calls it for that, and what it has read does not come again.
+    three.lost_by_pickle(held)
+    assert three.turns["pickle"].woken and three.turns["pickle"].came() and three.counts("pickle")["new_messages"] == 0
+    assert ask(three, "post", body=begins) == held and why in held["note"]
+    assert ask(three, "post", body=begins)["posted"]
+
+
+def test_pickle_goes_on_with_what_it_began_while_the_others_talk(three, store):
+    table = three.post("owner", "book a table for two")["id"]
+    ask(three, "read")
+    ask(three, "post", body=json.dumps({"text": "I call them", "reply_to": table, "working": True}))
+    how = three.post("owner", "how are you all?")["id"]
+    three.read("web")
+    three.answer("web", "Fine!", how)
+    # Its turn broke off. It comes back, and gets its work once more.
+    said_minutes_ago(three, 40)
+    store.db.execute("update requests set read_at = ?", (ago(minutes=40),))
+    store.db.execute("update agents set seen = ?1, working = ?1 where name = 'pickle'", (ago(minutes=40),))
+    assert three.due("pickle")["call"] == (table, "again")
+    [msg] = [m for m in ask(three, "read")["messages"] if m["expects_your_reply"]]
+    assert (msg["id"], msg["again"]) == (table, True)
+
+
 def test_pickle_may_write_the_number_as_text(hub, store):
     store.add_agent("web")
     asked = hub.post("web", "@pickle which day?")["id"]
@@ -667,8 +834,19 @@ def test_pickle_may_write_the_number_as_text(hub, store):
     for text in (str(asked), f" #{asked} "):
         post(hub, f"Friday {text}", text)
         assert store.read_messages(1)[0]["reply_to"] == asked
-    result = post(hub, "Friday", "the first one")
-    assert store.read_messages(1)[0]["reply_to"] is None and "There is no message the first one" in result["note"]
+    for wrong in ("the first one", f"{asked} or so", [asked, "the first one"], {"id": asked}, True):
+        result = post(hub, f"Friday, {wrong}", wrong)
+        assert store.read_messages(1)[0]["reply_to"] is None and f"There is no message {wrong}"[:41] in result["note"]
+
+
+def test_pickle_names_all_that_its_answer_settles(hub, store):
+    store.add_agent("web")
+    store.mark_seen("web")
+    for write in (lambda *ids: [*ids], lambda *ids: [str(id) for id in ids], lambda *ids: ", ".join(map(str, ids)), lambda *ids: ",".join(f"#{id}" for id in ids), lambda *ids: str([*ids])):
+        day, time = hub.post("owner", "which day is the concert?")["id"], hub.post("owner", "and at what time?")["id"]
+        ask(hub, "read")
+        assert "note" not in post(hub, f"On Friday at 8 {time}", write(day, time))
+        assert store.read_messages(1)[0]["reply_to"] == time and store.left_lying() == []
 
 
 def test_the_same_words_after_something_new_are_another_answer(hub, store):

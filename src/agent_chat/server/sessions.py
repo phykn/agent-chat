@@ -34,6 +34,8 @@ async def serve_session(hub, reader, writer):
 
 async def answer_session(hub, command, key, folder="", pid=None, program=None, **asked):
     try:
+        if command == "wait" and hub.store.is_sent_out(key):
+            return await hub.wait_outside(key, pid)
         if pid:
             # A resumed session runs in a new process, and maybe in another program.
             hub.store.set_process(hub.identify(key), pid, program)

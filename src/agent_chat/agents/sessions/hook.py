@@ -24,7 +24,7 @@ from .process import CALLED, SENTENCE
 # How the app calls a conversation that has not loaded the skill yet, such as the one after /clear.
 SENTENCE_FOR_NEW = "New message in Agent Chat. Load the agent-chat skill, then run: agent-chat inbox"
 # One `agent-chat` command and nothing else: no second command, and nothing that the shell would replace by something else.
-WORD = r"[\w@./:,-]+|--to=\d+|'[^']*'(?:\\'(?:'[^']*')?)*|\"(?:[^\"$`\\]|\\[\"$`\\])*\""
+WORD = r"[\w@./:,-]+|--to=[\d,]+|'[^']*'(?:\\'(?:'[^']*')?)*|\"(?:[^\"$`\\]|\\[\"$`\\])*\""
 PLAIN = re.compile(rf"(?:cd (?:{WORD}) && )?(?:(?:~|{re.escape(str(Path.home()))})/\.local/bin/)?"
                    rf"agent-chat (?:join|inbox|send|wait|history|leave)(?: +(?:{WORD}))*"
                    r"(?: 2>&1)?(?: \| (?:head|tail)(?: -n)? -?\d+)?")

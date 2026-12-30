@@ -15,6 +15,7 @@ from agent_chat.agents.sessions.session import how_to_call
 from agent_chat.chat.clock import ago
 from agent_chat.chat.lines import (
     FAILED,
+    GONE,
     HALTED,
     LOGGED_OUT,
     NO_FOLDER,
@@ -641,6 +642,42 @@ def test_a_turn_that_hangs_after_it_read_is_ended(hub, store, program):
         hub.signs.clear()
         await look(hub)
         await asyncio.wait_for(is_over(hub), 5)
+    asyncio.run(go())
+
+
+def test_one_sent_out_while_it_works_is_stopped_and_opened_no_more(hub, store, program):
+    store.add_agent("api")
+
+    async def go():
+        asked = hub.post("api", "@web which port?")["id"]
+        await look(hub)
+        until(program.calls)
+        hub.send_out("web")
+        await asyncio.wait_for(is_over(hub), 5)
+        assert store.read_messages(1)[0]["text"] == GONE.format("web") and store.read_messages(1)[0]["reply_to"] == asked
+        hub.post("owner", "@web which port?")
+        await look(hub)
+        assert len(program.calls()) == 1
+        hub.bring_back("web")
+        await look(hub)
+        until(lambda: len(program.calls()) == 2)
+    asyncio.run(go())
+
+
+def test_one_brought_back_before_its_turn_has_ended(hub, store, program):
+    async def go():
+        hub.post("owner", "@web which port?")
+        await look(hub)
+        until(program.calls)
+        hub.send_out("web")
+        hub.bring_back("web")
+        hub.post("owner", "@web which port, please?")
+        await look(hub)
+        await asyncio.wait_for(is_over(hub), 5)
+        # That it was stopped is no failure of its own, so it comes for what was written since.
+        assert not hub.turns["web"].trouble and "note" not in web(hub)
+        await look(hub)
+        until(lambda: len(program.calls()) == 2)
     asyncio.run(go())
 
 

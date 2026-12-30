@@ -47,14 +47,18 @@ def project(folder):
 
 
 def pick_name(store, home, folder, kind, pid=None):
+    from ...chat.messages import CODEX
     folder = project(folder)
     base = re.sub(r"[^a-z0-9_]+", "-", in_latin(Path(folder).name).lower()).strip("-")[:28].strip("-") or kind
-    rows = {r["name"]: r for r in store.rows()}
+    out = store.outside()
+    rows = out | {r["name"]: r for r in store.rows()}
     if base in rows and rows[base]["kind"] not in (kind, None) and rows[base]["folder"] == folder:
         # Claude Code and Codex work in the same project.
         base = f"{base[:22].strip('-')}-{kind}"
-    # The next session in a folder goes on for the last one; one of another project or program with the same name does not.
-    taken = busy_names(store, home, pid) | {name for name, r in rows.items() if r["folder"] not in (None, folder) or r["kind"] != kind}
+    # The next session in a folder goes on for the last one; one of another project or program with the same name does not. Nor does
+    # one in another window if the owner has sent the last one out, or they could not bring it back.
+    taken = busy_names(store, home, pid) | {name for name, r in rows.items() if r["folder"] not in (None, folder) or r["kind"] != kind
+                                            or name in out and not (pid and r["pid"] == pid and kind != CODEX)}
     name, n = base, 2
     while name in taken:
         name, n = f"{base}-{n}", n + 1

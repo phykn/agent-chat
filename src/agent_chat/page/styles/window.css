@@ -42,6 +42,12 @@ main { position: relative; container: main / inline-size; min-width: 0; backgrou
 #title .folder { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; flex: 0 9 auto; }
 #title .btn { flex: none; }
 #title .remove .icon { display: none; }
+/* The words of two would take the room of what it is doing. */
+@container main (max-width: 760px) {
+  #title:has(.remove + .remove) .remove { min-width: 0; padding: 0 7px; }
+  #title:has(.remove + .remove) .remove span { display: none; }
+  #title:has(.remove + .remove) .remove .icon { display: block; }
+}
 #title .new-ones { display: inline-flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; background: var(--accent); color: var(--on-accent); }
 .float { background: var(--float); }
 #tools { display: flex; border-radius: 18px; box-shadow: var(--lift-low); padding: 2px; flex: none; }

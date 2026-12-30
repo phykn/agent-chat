@@ -37,6 +37,7 @@ export const heardOf = (a) => (a.heard === "now" ? Date.now() : [a.working_since
 export const isQuiet = (a) => !isGuest(a.name) && !a.unseen && a.state === "working" && Date.now() - ms(heardOf(a)) > (a.heard ? 6e5 : 36e5);
 const hasAsked = (a) => a.state === "working" && a.asked;
 const goneSince = (a) => (a.left ? t(`Left ${ago(a.seen)}`, `${ago(a.seen)}에 나갔어요`.replace("방금에", "방금")) : t(`Last here ${ago(a.seen)}`, `${ago(a.seen)}까지 있었어요`));
+const outSince = (a) => t(`You removed it ${ago(a.out)}`, `${ago(a.out)}에 내보냈어요`.replace("방금에", "방금"));
 
 // A Pickle that does not listen all the time: with the first kind of invitation it looks every five minutes.
 export const isSlow = (a) => a.quick === false;
@@ -44,6 +45,7 @@ export const isSlow = (a) => a.quick === false;
 // The second line in the list, and whether the owner has to do something: it "asks" them, or is "stuck" without them.
 function doing(a) {
   const owed = late(a);
+  if (a.out) return [outSince(a)];
   if (asks(a)) return [t("Waits for your answer", "내 답을 기다려요"), "asks"];
   // What keeps it away matters once something waits for it.
   if (a.note) return [noteText(a.note), a.waits || a.owes.length ? "stuck" : "note"];
@@ -63,6 +65,7 @@ export const isStuck = (a) => doing(a)[1] === "stuck";
 // The same in a sentence. What stands before the first full stop is enough beside its name.
 export function stateOf(a) {
   const owed = late(a);
+  if (a.out) return outSince(a);
   if (a.note) return noteText(a.note);
   if (a.unseen) return t("At work with its window closed. Do not open the window until it is done", "창 없이 일하고 있어요. 끝날 때까지 그 창을 열지 마세요");
   if (hasAsked(a)) return t(`Asked for your OK at ${timeOf(a.asked)}. `, `${timeOf(a.asked)}에 허락을 물었어요. `) + LOOK_THERE;
@@ -97,7 +100,8 @@ function fill(name, a, hasNews) {
   // On the phone the list has a page of its own, with room for what each said last.
   const last = onPhone && a && !does && chat.messages.findLast((m) => m.sender === name && isForOwner(m));
   const say = does || (last ? gist(plain(last)) : onPhone && a ? stateOf(a) : "");
-  const title = name === "all" ? t("All Messages", "전체 대화") : name === "gone" ? t(`Away for days: ${gone().length}`, `며칠째 안 온 AI ${gone().length}명`) : name;
+  const title = name === "all" ? t("All Messages", "전체 대화") : name !== "gone" ? name : gone().some((a) => a.out) ? t(`Not in the chat: ${gone().length}`, `채팅에 없는 AI ${gone().length}명`)
+    : t(`Away for days: ${gone().length}`, `며칠째 안 온 AI ${gone().length}명`);
   // Where the others show when they last wrote, it has to say that this is how long.
   // Without a line nobody knows whether it is still at it.
   const since = a?.state === "working" && !need && !(onPhone && !phoneEvents.readyState) && a.working_since;
@@ -152,9 +156,22 @@ export async function halt(name) {
   try { await ask("/api/agents/stop", { name }); } catch (e) { return e.message; }
   return "";
 }
+// Sends one out of the chat, and brings it back. Each returns what went wrong.
+export async function sendOut(name) {
+  const a = agent(name), isAtWork = a.state === "working" || a.owes.length;
+  if (!await sure(t(`Remove ${name} from the chat?`, `${name}: 채팅에서 내보낼까요?`), t("It can then neither read nor write here. ", "이 채팅을 더는 보거나 쓰지 못해요. ")
+    + (isGuest(name) ? t("Its messages and its connection stay, and you can bring it back here.", "나눈 글과 연결은 그대로 남고, 여기서 다시 부를 수 있어요.") : t("Its messages stay, and you can bring it back here.", "나눈 글은 그대로 남고, 여기서 다시 부를 수 있어요."))
+    + (isAtWork ? t(" What it is doing now will not come here, so ask another AI if you still need it.", " 하던 일의 결과도 올라오지 않으니, 필요하면 다른 AI에게 부탁하세요.") : ""), t("Remove", "내보내기"))) return "";
+  try { await ask("/api/agents/out", { name }); } catch (e) { return e.message; }
+  return "";
+}
+export async function bringBack(name) {
+  try { await ask("/api/agents/back", { name }); } catch (e) { return e.message; }
+  return "";
+}
 // One that comes back joins the list again by itself.
 export async function forget(name) {
-  if (!await sure(t(`Remove ${name} from the list?`, `${name}: 목록에서 지울까요?`), t("Its messages stay. If it joins again, it is back in the list.", "나눈 글은 남아요. 다시 들어오면 목록에 또 나와요."),
+  if (!await sure(t(`Remove ${name} from the list?`, `${name}: 목록에서 지울까요?`), t("Its messages stay. To have it back, write “join the chat” in its window.", "나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요."),
     t("Remove", "지우기"))) return "";
   try { await ask("/api/agents/forget", { name }); } catch (e) {
     return e.silent ? e.message : t(`${name} is back, so it stays in the list.`, "방금 돌아와서 목록에 그대로 있어요.");
