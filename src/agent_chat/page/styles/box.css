@@ -5,6 +5,7 @@
 #dock > .col > * { pointer-events: auto; }
 #box { position: relative; margin: 0 -10px; border-radius: 23px; box-shadow: var(--lift); }
 #form { display: grid; grid-template-columns: var(--slot) minmax(0, 1fr) auto; column-gap: var(--gap); padding: 9px 10px; align-items: end; }
+#form:has(#speak:not([hidden])) { grid-template-columns: var(--slot) minmax(0, 1fr) auto auto; }
 /* All of it stands on the first line of the text, whatever its size. */
 #form { --row: calc((2.4rem + 4px - 28px) / 2); }
 #form .me { align-self: start; margin-top: calc(8px + var(--row)); transition: background .2s; }
@@ -15,9 +16,16 @@
 @media (hover: hover) { #aim:hover { background: var(--press); } }
 #let-go { margin: var(--row) -4px 0 -6px; }
 #text { flex: 1; min-width: 0; min-height: 28px; max-height: calc(16.8rem + 4px); padding: 2px 0; font-size: 1.5rem; line-height: 2.4rem; border: 0; background: none; resize: none; overflow-y: auto; display: block; -webkit-user-select: text; user-select: text; }
-#send { width: 28px; height: 28px; margin-bottom: var(--row); border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; transition: transform .2s var(--ease), opacity .15s; }
+#send, #speak { width: 28px; height: 28px; margin-bottom: var(--row); border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; transition: transform .2s var(--ease), opacity .15s; }
+#speak { background: none; color: var(--ink-2); }
+#speak[hidden] { display: none; }
+#speak.waits { opacity: .5; }
+#speak.on { background: var(--red); color: var(--paper); }
+@media (hover: hover) { #speak:not(.on):hover { background: var(--press); color: var(--ink); } }
 #send .icon { stroke-width: 2.4; }
 #send:disabled { transform: scale(.4); opacity: 0; }
+/* Beside the microphone it keeps its place, or there would be a hole. */
+#speak:not([hidden]) + #send:disabled { transform: none; opacity: .3; }
 .ask { display: grid; grid-template-columns: var(--slot) minmax(0, 1fr); column-gap: var(--gap); padding: 14px 10px 4px; align-items: start; animation: ask .24s var(--ease); }
 .ask.same { animation: none; }
 @keyframes ask { from { opacity: 0; transform: translateY(8px); } }

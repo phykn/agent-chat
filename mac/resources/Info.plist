@@ -14,6 +14,10 @@
   <key>LSUIElement</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>Agent Chat connects this Mac to your Muse once, so it can wake Muse when a message waits.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Agent Chat listens only after you press the microphone, and writes down what you say.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Agent Chat turns what you say into text. This happens on your Mac, and the sound never leaves it.</string>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

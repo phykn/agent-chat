@@ -118,6 +118,7 @@ extension AppDelegate {
     // The page says a word about its buttons and sheets before it has finished, so what an earlier one said ends here.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pagePort = nil
+        listening?.end("")
         titleStrip?.holes = nil
         sheetOpen = false
     }
@@ -164,6 +165,7 @@ extension AppDelegate {
             titleStrip?.holes = holes.compactMap { $0 as? [Double] }.filter { $0.count == 4 }
                 .map { NSRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
         }
+        if let what = body["listen"] { listen(what) }
         if let open = body["sheet"] as? Bool { sheetOpen = open }
         if let folded = body["folded"] as? Bool {
             paper.folded = folded

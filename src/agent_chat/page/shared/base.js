@@ -10,6 +10,8 @@ const app = window.webkit?.messageHandlers?.chat || phone && { postMessage: (mes
 export const inApp = Boolean(app);
 export const onPhone = Boolean(phone);
 export const tell = (message) => app?.postMessage(message);
+// Whether the app can write down what is said. That of a phone may be older than this page.
+export const canListen = onPhone ? typeof phone.canListen === "function" && phone.canListen() : inApp;
 
 export function el(tag, cls, ...kids) {
   const node = document.createElement(tag);
@@ -56,6 +58,8 @@ const ICONS = {
   photo: '<rect width="19.5" height="16.5" x="2.25" y="3.75" rx="3.5"/><circle cx="8" cy="9.25" r="1.5"/><path d="m21.75 15.75-4.6-4.3a2 2 0 0 0-2.8 0L5.4 19.9"/>',
   reply: '<path d="M9 16 4 11l5-5"/><path d="M4 11h10a6 6 0 0 1 6 6v1"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
+  mic: '<rect width="6" height="12.5" x="9" y="2.5" rx="3"/><path d="M18.5 10.5v1a6.5 6.5 0 0 1-13 0v-1"/><path d="M12 18v3.5"/>',
+  stop: '<rect width="10" height="10" x="7" y="7" rx="2" fill="currentColor"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   alert: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7.5V13"/><path d="M12 16.5h.01"/>',

@@ -69,6 +69,25 @@ class MainActivity : FragmentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
     }
+    private val listening by lazy { Listening(this) { id, text, how -> if (isReady) call("agentChat.hears($id, ${JSONObject.quote(text)}, ${JSONObject.quote(how)})") } }
+    private var wantsToSay: Pair<Int, String>? = null // what the page wants to hear once Android has allowed it
+    private val allowListening = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
+        val (id, language) = wantsToSay ?: return@registerForActivityResult
+        wantsToSay = null
+        if (isAllowed) listening.start(id, language) else listening.refuse(id, "denied")
+    }
+
+    /** what: a number and a language, or nothing to stop. */
+    private fun listen(what: JSONObject?) {
+        wantsToSay = null
+        if (what == null) return listening.stop()
+        val id = what.getInt("id")
+        val language = what.getString("language")
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return listening.start(id, language)
+        wantsToSay = id to language
+        allowListening.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
     private var allowAskedAt = 0L
     private val allow = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
         if (isAllowed) {
@@ -203,6 +222,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onPause() {
+        listening.end()
         app.isWatched = false
         sayWatched()
         super.onPause()
@@ -279,6 +299,7 @@ class MainActivity : FragmentActivity() {
 
     /** The Mac has another page than this one, which stays until the new one is there. */
     fun renew() {
+        listening.end()
         isReady = false
         load()
     }
@@ -388,6 +409,7 @@ class MainActivity : FragmentActivity() {
     }
 
     fun forgetPage() {
+        listening.end()
         isReady = false
         isLoaded = false
         isDrawn = false
@@ -534,6 +556,10 @@ class MainActivity : FragmentActivity() {
         @JavascriptInterface
         fun scale() = resources.configuration.fontScale
 
+        /** Only what the phone does by itself is used, and Android has that since 12. */
+        @JavascriptInterface
+        fun canListen() = Build.VERSION.SDK_INT >= 31
+
         /** The chat as it was when the app was closed. */
         @JavascriptInterface
         fun kept() = app.shelf.chat.orEmpty()
@@ -572,6 +598,7 @@ class MainActivity : FragmentActivity() {
             if (message.has("copy")) getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Agent Chat", message.getString("copy")))
             if (message.has("shade")) shade(message.getString("shade"))
             if (message.optBoolean("again")) app.line.tryAgain()
+            if (message.has("listen")) listen(message.optJSONObject("listen"))
             message.optJSONArray("waits")?.let(app.outbox::takeBack)
             if (message.has("picture")) gallery.takeOut(message.getString("picture"), message.getString("type"), message.optString("name"), message.optBoolean("save"), SOON)
             message.optJSONObject("set")?.let { set ->

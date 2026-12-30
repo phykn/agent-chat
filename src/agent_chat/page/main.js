@@ -1,6 +1,7 @@
 // The page as a whole: its window, the bar at the top, the keys, what it and the Mac app tell each other, and the start.
 import { $, ask, dayOf, el, icon, inApp, KO, memory, ms, named, noteText, onPhone, press, t, tell } from "./shared/base.js";
 import { answer, drawBox, letGo, misses, openHere, say, showDraft, size, turnTo } from "./views/box/box.js";
+import { hears, stopVoice } from "./views/box/voice.js";
 import { agent, chat, here, HUB, isGuest, isOpen, on, saw, setting, setView, start, unseen } from "./shared/chat.js";
 import { allState, bringBack, drawList, face, faceState, forget, halt, heardOf, isQuiet, sendOut, stateOf } from "./views/list.js";
 import { inView, isForOwner, markNew, newOnes, newSince } from "./views/log/blocks.js";
@@ -304,7 +305,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") back();
 });
 // One step back at a time; whether there was one.
-const back = () => closeOver() || letGo() || Boolean(chat.view) && (setView(null), true);
+const back = () => stopVoice() || closeOver() || letGo() || Boolean(chat.view) && (setView(null), true);
 addEventListener("focus", looked);
 if (onPhone) document.addEventListener("visibilitychange", looked);
 
@@ -335,6 +336,7 @@ window.agentChat = {
   setFullScreen: (on) => document.body.classList.toggle("full", on),
   find: openFind, showNews,
   reply: (id, text) => say(id, text),
+  hears,
 };
 
 /* The start */

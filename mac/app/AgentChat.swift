@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var cookies: WKHTTPCookieStore? { webView?.configuration.websiteDataStore.httpCookieStore }
     var titleStrip: TitleStrip?
     let paper = Paper()
+    /// What the owner says into the microphone, now or last.
+    var listening: Listening?
     lazy var updates = Updates(app: self)
     /// The page has something over the whole window, also over its top row.
     var sheetOpen = false { didSet { titleStrip?.isHidden = sheetOpen || fullScreen } }

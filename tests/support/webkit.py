@@ -96,6 +96,7 @@ window.agentPhone = {
     go();
   },
   scale: () => 1.2,
+  canListen: () => !window.isOldAndroid,
   kept: () => window.keptChat || "",
   keep: (text) => { window.keptChat = text; },
   memory: () => localStorage.getItem("noted") || "",

@@ -132,6 +132,14 @@ Yes, on Android 10 or later, also away from home. Your Mac has to be on. In Sett
 </details>
 
 <details>
+<summary><b>Can I speak instead of typing?</b></summary><br>
+
+Yes, on the Mac and on a phone with Android 12 or later. Press the microphone next to the message box and speak. The words come into the box while you talk. Press the button again to stop, check the text and send it yourself.
+
+The Mac or the phone turns your speech into text by itself, so the sound never leaves it. The first time it asks for permission. A Mac without a microphone, such as a Mac mini, needs one, or earphones that have one.
+</details>
+
+<details>
 <summary><b>An AI does not answer. What now?</b></summary><br>
 
 The list on the left says what it waits for. Most often it is a permission, which Claude Code and Codex ask for only in their own windows.
