@@ -14,7 +14,7 @@ final class Ear: @unchecked Sendable {
     }
 
     func listen(at input: AVAudioInputNode) {
-        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { sound, _ in
+        input.installTap(onBus: 0, bufferSize: 4800, format: nil) { sound, _ in
             self.lock.withLock { self.request?.append(sound) }
         }
     }
@@ -33,7 +33,9 @@ final class Listening {
     /// macOS begins a new text after a pause. What came before stays here, and `now` is what still changes.
     private var said = ""
     private var now = ""
+    private var heardAt = ContinuousClock.now
     private var round = 0
+    private var changes = 0
     private var isEnding = false
     private var isOver = false
     private var watch: NSObjectProtocol?
@@ -64,11 +66,25 @@ final class Listening {
         begin()
         ear.listen(at: input)
         do { try engine.start() } catch { return end("failed") }
-        // Another microphone, or none any more: the engine has stopped by itself.
+        // Another microphone, none any more, or earphones that change how they work: the engine has stopped by itself.
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop() }
+            MainActor.assumeIsolated { self?.goOn() }
         }
         tell(id, "", "on")
+    }
+
+    /// Listens with what there is now. A recognizer takes only one kind of sound, so it begins a new text.
+    private func goOn() {
+        guard !isOver, !isEnding else { return }
+        changes += 1
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        guard changes <= 5, AVCaptureDevice.default(for: .audio) != nil, input.outputFormat(forBus: 0).sampleRate > 0,
+              input.outputFormat(forBus: 0).channelCount > 0 else { return stop() }
+        keep()
+        begin()
+        ear.listen(at: input)
+        do { try engine.start() } catch { stop() }
     }
 
     /// Begins a text. The microphone goes on meanwhile.
@@ -92,9 +108,9 @@ final class Listening {
     private func take(_ from: Int, _ heard: String?, _ isDone: Bool, _ problem: NSError?) {
         guard from == round, !isOver else { return }
         if let heard, !heard.isEmpty {
-            // Some versions of macOS begin the new text without a word about it: all at once it is much shorter.
-            if heard.count * 2 < now.count, !now.hasPrefix(heard) { keep() }
+            if !isDone, isAnew(heard) { keep() }
             now = heard
+            heardAt = .now
             tell(id, text, "on")
         }
         if let problem {
@@ -107,6 +123,13 @@ final class Listening {
         guard isDone else { return }
         keep()
         if isEnding { end("") } else { begin() }
+    }
+
+    /// Some versions of macOS begin the new text without a word about it. After a pause it has fewer words then, and begins with
+    /// another one. What macOS only corrects comes without a pause: "one hundred two" that turns into "102".
+    private func isAnew(_ heard: String) -> Bool {
+        let before = now.split(separator: " "), after = heard.split(separator: " ")
+        return heardAt.duration(to: .now) > .seconds(1) && after.count < before.count && after.first != before.first
     }
 
     private func keep() {
