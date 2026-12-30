@@ -103,13 +103,12 @@ let drawn = "", isLow = true; // whether the chat is at its end, or close to it
 export function drawBox() {
   aim();
   const to = whom(), names = unknownAim() ? t("to the AI in the notification", "알림 보낸 AI에게") : toWhom(to), re = to.includes(answered()?.sender) ? answered() : null, asked = re && isOpen(re.id), open = openHere();
-  // The question stands above the box if it is out of sight, or if there are several and it has to be clear which one is meant. A
-  // phone has no room to say it twice.
+  // The question stands above the box only if it is out of sight. In sight it has its mark, and nothing is said twice.
   const isOnItsWay = Boolean(flying) && now().waits?.once === flying;
   // Above the page of a phone may stand already that there is no line. Then it shows at once that this waits as well.
   const waits = isWaiting(now()) && (!isOnItsWay || isSaid) || beside.length > 0;
   const bad = info?.view === chat.view ? info : waits ? { text: later(...beside.map((it) => it.text)), again: () => sendWaiting(), waits } : isMissing && isSaid ? { text: t("This message shows here once you are connected.", "이 글은 다시 이어지면 보여요.") } : null;
-  let card = bad ? null : re ? (asked && open.length > 1 && !onPhone || !isInSight(re.id)) && re : open[0] && !isInSight(open[0].id) && open[0];
+  let card = bad ? null : re ? !isInSight(re.id) && re : open[0] && !isInSight(open[0].id) && open[0];
   // All of it shows only at the end of the chat: whoever reads further up gets a line that leads to it, unless they have chosen to
   // answer it. On a phone whoever writes the answer needs the question alone, and whoever writes something else no more than the line.
   const isTyping = onPhone && document.body.classList.contains("typing"), isBegun = onPhone && Boolean(now().text.trim());

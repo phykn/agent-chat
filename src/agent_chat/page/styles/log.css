@@ -31,7 +31,8 @@
 /* What an agent wrote for the owner */
 .own + .news, .own + .talk, .own + .note, .day + .news { margin-top: 22px; }
 .day + .talk, .day + .note, .new + :is(.news, .talk, .note) { margin-top: 14px; }
-.news.on { margin-top: 12px; }
+/* More than between two paragraphs, or nobody sees where one message ends. */
+.news.on { margin-top: 22px; }
 /* The middle of the face lies on that of the name, whatever the size of the text. */
 .news > .face { margin-top: calc(1rem - 10px); }
 .who { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; }
@@ -46,8 +47,8 @@
 .btn.quiet:not(:hover, :active) { background: none; }
 @media (hover: none) { .btn.quiet:not(:active) { background: none; } }
 .btn.quiet { color: var(--ink-2); }
-/* The box answers it already. */
-.aimed .to-answer { display: none; }
+/* Alone it stands where the text does. */
+.btn.quiet:first-child { margin-left: -14px; }
 
 .body { font-size: 1.5rem; line-height: 2.4rem; -webkit-user-select: text; user-select: text; cursor: text; }
 .body + .body { margin-top: 8px; }

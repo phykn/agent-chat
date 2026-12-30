@@ -105,15 +105,16 @@
 .phone .item > :is(.in, .acts) { grid-area: 1 / 2; }
 .phone .acts { position: sticky; z-index: 1; top: 8px; align-self: start; justify-self: end; visibility: hidden; border-radius: 20px; background: var(--float); box-shadow: var(--lift-low); }
 .phone .item:hover > .acts { visibility: visible; transition: opacity .12s, visibility 0s .2s; }
-/* Nor do they make a short message higher. */
-.phone .acts { margin-bottom: -16px; }
+/* They stand beside the name and not over the text, and do not make a short message higher. */
+.phone .acts { margin: -14px 0 -16px; }
+.phone .on > .acts { margin-top: -36px; }
 .phone .talk.open .pair { position: sticky; top: 4px; z-index: 2; align-self: start; }
 .phone .ask.line-to:active { background: var(--press-2); }
 .phone :is(#send, #speak, #jump, .pic:enabled):active { filter: brightness(.85); }
 .phone .body a:active { background: var(--press-2); border-radius: 4px; }
 /* Whoever presses a picture, a link or an answer wants that, and not them as well. */
 .phone .item:has(> .in :is(a, button):hover) > .acts { visibility: hidden; }
-.phone .aimed .to-answer:first-child { display: grid; }
+.phone .btn.quiet:first-child { margin-left: -16px; }
 .phone .script > li { grid-template-columns: 20px minmax(0, 1fr); }
 .phone .script > li > time { position: absolute; right: 0; top: 14px; line-height: 2.1rem; }
 .phone .script > li:first-child > time { top: 0; }

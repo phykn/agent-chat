@@ -36,6 +36,7 @@
 .script .edge { display: block; padding-left: 32px; }
 .quoted { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-bottom: 2px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); border-radius: 6px; }
 .quoted span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.news .quoted { margin-top: 4px; }
 .own .quoted + .said { margin-top: 0; }
 .own:has(.quoted) .me { margin-top: calc(1.8rem + 2px + 1.2rem); }
 .quoted .icon { width: 12px; height: 12px; }
