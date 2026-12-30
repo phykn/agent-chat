@@ -53,7 +53,7 @@ class Cover(context: Context) : ScrollView(context) {
         setBackgroundColor(paper)
         ring.setImageResource(R.drawable.ring)
         for (words in listOf(title, text, second)) words.setTextColor(ink)
-        for ((words, size) in listOf(title to 22f, text to 16f, first to 17f, second to 15f)) words.textSize = size
+        for ((words, size) in listOf(title to 22f, text to 15f, first to 15f, second to 15f)) words.textSize = size
         first.setTextColor(paper)
         first.background = RippleDrawable(ColorStateList.valueOf(0x44888888), GradientDrawable().apply { cornerRadius = 26 * resources.displayMetrics.density; setColor(ink) }, null)
     }

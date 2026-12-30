@@ -7,8 +7,8 @@
 .item.flash::before, .script > li.flash::before { content: ""; position: absolute; inset: -10px -12px; border-radius: 16px; background: var(--hollow); z-index: -1; animation: flash 1.8s ease-out forwards; }
 @keyframes flash { 60% { opacity: 1; } to { opacity: 0; } }
 
-.day { margin-top: 40px; font-weight: 600; color: var(--ink-2); }
-.new > .in { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.day { margin-top: 40px; font-weight: 500; color: var(--ink-2); }
+.new > .in { display: flex; align-items: center; gap: 12px; font-weight: 500; }
 .new > .in::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .5; }
 .note { margin-top: 20px; color: var(--ink-2); }
 .note > .in { padding-top: 4px; }
@@ -16,11 +16,12 @@
 /* What the owner wrote */
 .own { margin-top: 40px; }
 .day + .own, .new + .own { margin-top: 20px; }
-.own > .me { margin-top: calc(1.3rem - 6px); }
-.said { font-size: 1.7rem; line-height: 2.6rem; font-weight: 600; letter-spacing: -.01em; white-space: pre-wrap; text-wrap: pretty; -webkit-user-select: text; user-select: text; cursor: text; }
-.said.long { font-size: 1.5rem; line-height: 2.4rem; letter-spacing: 0; }
+.own > .me { margin-top: 1.2rem; }
+/* On paper of its own, always, so that it is found again. */
+.said { width: fit-content; margin-left: -12px; padding: 6px 12px; border-radius: 14px; background: var(--hollow); font-size: 1.5rem; line-height: 2.4rem; white-space: pre-wrap; text-wrap: pretty; -webkit-user-select: text; user-select: text; cursor: text; }
+.said:empty { display: none; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); margin-top: 4px; }
-.meta .need { color: var(--ink); font-weight: 500; }
+.meta .need { color: var(--ink); }
 .fresh > .in { animation: rise .32s var(--ease); }
 .fresh > :is(.me, .face) { animation: pop .32s var(--ease); }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
@@ -41,10 +42,7 @@
 .acts .round, .code .round { width: 28px; height: 28px; color: var(--ink-2); }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .quick .btn { display: grid; justify-items: center; max-width: 100%; white-space: normal; text-align: start; }
-/* The answer is on its way. */
-.quick .btn.chosen { background: var(--accent); color: var(--on-accent); }
-.quick[inert] .btn:not(.chosen) { opacity: .45; }
-/* What answers nothing looks like none of the answers. */
+/* What answers nothing looks like no answer. */
 .btn.quiet:not(:hover, :active) { background: none; }
 @media (hover: none) { .btn.quiet:not(:active) { background: none; } }
 .btn.quiet { color: var(--ink-2); }
@@ -52,19 +50,15 @@
 .aimed .to-answer { display: none; }
 
 .body { font-size: 1.5rem; line-height: 2.4rem; -webkit-user-select: text; user-select: text; cursor: text; }
-.body.lead { font-size: 1.8rem; line-height: 2.7rem; font-weight: 700; letter-spacing: -.012em; text-wrap: pretty; }
 .body + .body { margin-top: 8px; }
 /* What is asked, for as long as it waits for the owner. */
 .body.asked { position: relative; }
-.body.asked:not(.lead) { font-weight: 600; }
 .body.asked::before { content: ""; position: absolute; left: -11px; top: .4rem; bottom: .4rem; width: 3px; border-radius: 2px; background: var(--accent); opacity: .4; transition: opacity .2s; }
 .aimed .body.asked::before { opacity: 1; }
 .body > * + * { margin-top: 10px; }
 .body :is(h3, h4, h5) { font-size: 1.5rem; font-weight: 700; }
-.body h3 { font-size: 1.7rem; line-height: 2.6rem; }
 .body * + :is(h3, h4, h5) { margin-top: 20px; }
 .body strong { font-weight: 600; }
-.body.lead strong { font-weight: inherit; }
 .body :is(ul, ol) { padding-left: 20px; }
 .body ul { list-style: disc; }
 .body ol { list-style: decimal; }
@@ -93,7 +87,6 @@
 .body tr:last-child td { border-bottom: 0; }
 .body td.text { white-space: normal; min-width: 200px; }
 .body a { overflow-wrap: anywhere; word-break: break-word; }
-.mention { font-weight: 600; }
 .file { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
 @media (hover: hover) { .file:hover { color: var(--ink); } }
 .body.folded { max-height: 21.6rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }

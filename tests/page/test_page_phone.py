@@ -208,7 +208,7 @@ def test_another_text_size_on_the_phone_leaves_what_is_read_in_its_place(chat):
     page.until("return jump.hidden", False)
     where = """
         const one = [...document.querySelectorAll("#flow [data-id]")].find((one) => one.getBoundingClientRect().bottom > bar.getBoundingClientRect().bottom);
-        return [one.dataset.id, Math.round(one.getBoundingClientRect().top)]"""
+        return [one.dataset.id, one.getBoundingClientRect().top]"""
     sizes = "return [Math.round(parseFloat(document.documentElement.style.fontSize)), document.documentElement.dataset.zoom]"
     assert page.js(sizes) == [13, "11"]
     for scale, size in ((0.9, 10), (1.6, 18), (1.2, 13)):
@@ -253,14 +253,14 @@ def test_what_comes_while_the_phone_is_locked_or_its_app_closed_is_not_read(chat
 def test_what_is_written_without_a_connection_goes_by_itself_as_soon_as_there_is_one(chat):
     asked = chat.says("web", "@owner 어느 색으로 할까요?\n\n1. 빨강\n2. 파랑")
     page = chat.phone()
-    page.count(".quick .btn", 4)
+    page.count(".quick .btn", 2)
     waits = "아직 못 보냈어요. 다시 이어지면 저절로 보내요."
     page.js("cut()")
     page.shows("#strip.on", "인터넷이 끊겼어요\\s+다시 연결되면 저절로 이어져요")
     # That there is no line is known by now, so nobody has to wait to hear that this waits as well. The list of who does what is
     # out of date, and says nothing.
     page.js("window.patience = 5000")
-    page.click(".quick .btn", "파랑")
+    page.js(f"window.agentChat.reply({asked}, '파랑')")
     page.shows("#asks .bad", waits)
     assert page.js("return [text.value, at.text('#title')]") == ["파랑", "전체 대화"]
     assert chat.last() is None
@@ -307,13 +307,13 @@ def test_what_is_written_without_a_connection_goes_by_itself_as_soon_as_there_is
 def test_without_a_connection_the_last_answer_counts(chat):
     asked = chat.says("web", "@owner 언제 올릴까요?\n- 지금\n- 내일 아침")
     page = chat.phone()
-    page.count(".quick .btn", 4)
+    page.count(".quick .btn", 2)
     page.js("cut()")
     page.shows("#strip.on", "인터넷이 끊겼어요")
-    page.click(".quick .btn", "지금")
+    page.js(f"window.agentChat.reply({asked}, '지금')")
     page.shows("#asks .bad", "아직 못 보냈어요")
     page.count("#form.sending", 0)
-    page.click("#flow .quick .btn", "내일 아침")
+    page.js(f"window.agentChat.reply({asked}, '내일 아침')")
     page.until("return text.value", "내일 아침")
     page.count("#form.sending", 0)
     page.js("connect()")
@@ -354,16 +354,14 @@ def test_an_answer_from_a_notification_goes_to_who_asked(chat):
     page.count("#asks .bad", 0)
 
 
-def test_an_answer_that_is_pressed_shows_that_it_is_on_its_way_and_goes_once(chat):
-    chat.says("web", "@owner 지금 올릴까요?")
+def test_an_answer_on_a_slow_connection_goes_once(chat):
+    asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
-    page.count(".quick .btn", 3)
-    # The connection is slow, and nobody knows it yet. The buttons can be pressed no more meanwhile.
+    page.count(".quick .btn", 2)
+    # The connection is slow, and nobody knows it yet.
     page.js("window.isCut = true; window.patience = 600")
-    page.click(".quick .btn", "그렇게 해 줘")
-    page.count(".quick[inert] .chosen", 1)
+    page.js(f"window.agentChat.reply({asked}, '그렇게 해 줘')")
     page.shows("#asks .bad", "아직 못 보냈어요")
-    page.count("#flow .quick[inert]", 0)
     page.js("window.isCut = false")
     page.click("#asks .btn", "다시 시도")
     chat.until(lambda: chat.last())
@@ -376,7 +374,7 @@ def test_while_the_app_is_closed_it_sees_to_what_was_not_sent(chat):
     page = chat.phone()
     page.shows("#flow", "지금 올릴까요")
     page.js("cut()")
-    page.click(".quick .btn", "그렇게 해 줘")
+    page.js(f"window.agentChat.reply({asked}, '그렇게 해 줘')")
     page.shows("#asks .bad", "아직 못 보냈어요")
     page.js("leave()")
     waits = page.js("return toldPhone.at(-1).waits")
@@ -416,6 +414,8 @@ def test_while_the_app_is_closed_it_sees_to_what_was_not_sent(chat):
 def test_the_app_has_what_is_half_written_at_once(chat):
     asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
+    page.count("#flow .quick", 1)
+    page.click(f'[data-id="{asked}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.js("text.focus()")
     page.type("밤에 올")
@@ -440,6 +440,8 @@ def test_an_answer_that_comes_too_late_goes_only_if_the_owner_wants_it(chat):
     asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
     page.shows("#flow", "지금 올릴까요")
+    page.click(f'[data-id="{asked}"] .acts button')
+    page.shows("#aim", "^web에게$")
     page.js("cut(); text.focus()")
     page.type("밤에 올려 줘")
     page.click("#send")
@@ -636,8 +638,10 @@ def test_the_box_is_as_high_as_its_text_however_wide_it_is(chat):
 
 
 def test_the_guide_lets_an_open_question_be(chat):
-    chat.says("web", "@owner 지금 올릴까요?")
+    asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
+    page.count("#flow .quick", 1)
+    page.click(f'[data-id="{asked}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.click("#tabs button", "AI")
     page.click("#help")
@@ -833,7 +837,7 @@ def test_an_answer_further_up_shows_there_and_back_leads_there_again(chat):
     assert page.js("return agentPhonePage.back()")
     page.until("return at.isEnd()")
     page.click("#asks .words")
-    page.click(f'[data-id="{asked}"] .quick button', "그렇게 해 줘")
+    page.js(f"window.agentChat.reply({asked}, '그렇게 해 줘')")
     page.shows(f'[data-id="{asked}"] .quoted', "^내 답: 그렇게 해 줘$")
     before = page.js("return at.tops()")
     page.click(f'[data-id="{asked}"] .quoted')
@@ -894,15 +898,16 @@ def test_the_card_of_a_question_makes_room_for_what_is_done(chat):
     page = chat.phone()
     page.until("return at.isEnd()")
     # At the end of the chat all of it stands above the box.
-    page.shows("#asks .ask", "web의 질문.*첫 화면이 다 됐어요.*올릴까요\\?.*그렇게 해 줘.*답 안 하기")
+    page.shows("#asks .ask", "web의 질문.*첫 화면이 다 됐어요.*올릴까요\\?.*답하기.*답 안 하기")
     # Whoever reads further up sees a line, which leads to it.
     page.scroll(-500)
     page.shows("#asks .line-to", "web의 질문 진짜 사이트에 올릴까요\\?")
-    assert "그렇게 해 줘" not in page.js("return at.text('#asks')")
+    assert "답 안 하기" not in page.js("return at.text('#asks')")
     page.click("#jump")
-    page.shows("#asks .ask", "그렇게 해 줘")
+    page.shows("#asks .ask", "답 안 하기")
     page.count("#asks .line-to", 0)
     # Whoever writes the answer sees the question, and the buttons are gone.
+    page.click("#asks .to-answer")
     page.js("agentPhonePage.keyboard(300, 0); text.focus()")
     page.count("#asks .short", 1)
     page.shows("#asks .short", "올릴까요\\?")

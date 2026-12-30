@@ -14,7 +14,7 @@ main { position: relative; container: main / inline-size; min-width: 0; backgrou
 .row b { font-weight: 500; line-height: 1.8rem; }
 .row small { font-size: 1.2rem; line-height: 1.6rem; color: var(--ink-2); }
 .row .when { font-size: 1.2rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.row small.need { color: var(--ink); font-weight: 600; }
+.row small.need { color: var(--ink); }
 .row small:is(.need, .long) { white-space: normal; }
 .row[aria-pressed="true"] :is(small, .when) { color: var(--ink); }
 .row > .icon { margin: 0 6px; color: var(--ink-2); transition: transform .24s var(--ease); }
@@ -67,5 +67,5 @@ main { position: relative; container: main / inline-size; min-width: 0; backgrou
 .btn:disabled { opacity: .5; }
 :is(.btn, .round, .row, .line, .hit, #aim):active { background: color-mix(in srgb, var(--ink) 22%, transparent); }
 :is(.btn.go, #title .new-ones):active { background: var(--accent); filter: brightness(.9); }
-.more { font-weight: 600; color: var(--ink-2); border-radius: 6px; }
+.more { font-weight: 500; color: var(--ink-2); border-radius: 6px; }
 @media (hover: hover) { .more:hover { color: var(--ink); } }

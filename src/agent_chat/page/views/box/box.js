@@ -1,7 +1,7 @@
 // The message box: whom it goes to, the question it answers, and sending.
 import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, words } from "../../shared/base.js";
 import { agent, chat, isGuest, isOpen, kindOf, KINDS, on, post, PROGRAMS, putAway } from "../../shared/chat.js";
-import { isYesNo, known, MENTION, picks, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
+import { known, MENTION, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
 import { closeList, keyInNames, typed } from "./names.js";
 import { face } from "../list.js";
 import { toWhom } from "../log/items.js";
@@ -12,9 +12,11 @@ import { itemsOf, strip } from "../pictures/tiles.js";
 import { closeOver } from "../search.js";
 
 const box = $("text"), form = $("form");
-// What is half written, for each view: its text; re: the message it answers; auto: only because a question is open; left: the
+// What is half written, for each view: its text; re: the message it answers; auto: only until its question is closed; left: the
 // questions that the owner does not want to answer now; waits: what was sent of it and is not known to have arrived.
 const drafts = JSON.parse(memory.getItem("drafts")) || { [memory.getItem("view") || ""]: { text: memory.getItem("draft") || "" } }; // as version 1 kept it
+// An older version aimed the box of the whole chat at a question by itself.
+if (drafts[""]?.auto && !drafts[""].text.trim()) drafts[""].re = null;
 export const now = () => (drafts[chat.view || ""] ||= { text: "" });
 let beside = JSON.parse(memory.getItem("beside")) || []; // answers that wait while something else stands in the box: { text, id, once }
 export const keep = () => {
@@ -90,9 +92,9 @@ function aim() {
   if (!chat.loaded) return;
   // What is begun keeps its aim, whatever becomes of the question.
   if (d.re && (!answered() || d.auto && isEmpty && !isOpen(d.re))) d.re = null;
-  // An empty box turns by itself to the question that has waited longest. On a phone not while the owner writes there: the second of
-  // two short messages would go to somebody else than the first.
-  const next = !d.re && isEmpty && !(onPhone && document.activeElement === box) && openHere().find((q) => !d.left?.includes(q.id));
+  // What is written in the whole chat goes to everyone until the owner says otherwise. Among the messages of one AI all goes to that
+  // one, so there an empty box answers the question that has waited longest. On a phone not while the owner writes there.
+  const next = chat.view && !d.re && isEmpty && !(onPhone && document.activeElement === box) && openHere().find((q) => !d.left?.includes(q.id));
   if (next) Object.assign(d, { re: next.id, auto: true });
 }
 
@@ -107,18 +109,15 @@ export function drawBox() {
   const waits = isWaiting(now()) && (!isOnItsWay || isSaid) || beside.length > 0;
   const bad = info?.view === chat.view ? info : waits ? { text: later(...beside.map((it) => it.text)), again: () => sendWaiting(), waits } : isMissing && isSaid ? { text: t("This message shows here once you are connected.", "이 글은 다시 이어지면 보여요.") } : null;
   let card = bad ? null : re ? (asked && open.length > 1 && !onPhone || !isInSight(re.id)) && re : open[0] && !isInSight(open[0].id) && open[0];
-  // There all of it shows only at the end of the chat. Whoever writes the answer needs the question alone, and whoever reads further
-  // up or has put it aside no more than a line that leads to it.
-  let how = "";
-  if (onPhone) {
-    const isTyping = document.body.classList.contains("typing");
-    isLow = toTheEnd() < (isLow ? 90 : 40);
-    if (isTyping && card !== re) card = null;
-    how = !isTyping && (card !== re || !isLow) ? "line" : isTyping || now().text.trim() ? "short" : "";
-  }
+  // All of it shows only at the end of the chat: whoever reads further up gets a line that leads to it, unless they have chosen to
+  // answer it. On a phone whoever writes the answer needs the question alone, and whoever writes something else no more than the line.
+  const isTyping = onPhone && document.body.classList.contains("typing"), isBegun = onPhone && Boolean(now().text.trim());
+  isLow = toTheEnd() < (isLow ? 90 : 40);
+  if (isTyping && card !== re) card = null;
+  const how = !isTyping && (isLow ? isBegun && card !== re : onPhone || !isAimed() || card !== re) ? "line" : isTyping || isBegun ? "short" : "";
   const line = bad || gone;
   const key = JSON.stringify([line?.text, line?.id, isSaid, card?.id, card && isOpen(card.id), re?.id, open.length, card?.pictures?.map((p) => p.copy),
-    innerWidth, document.documentElement.style.fontSize, onPhone && [how, innerHeight, $("dock").hidden]]);
+    innerWidth, document.documentElement.style.fontSize, how, onPhone && [innerHeight, $("dock").hidden]]);
   // Drawn anew only if it changed, so that VoiceOver says a question once and a pressed button stays.
   if (key !== drawn) {
     drawn = key;
@@ -198,8 +197,7 @@ function about(m, isAim, others) {
   time.ariaHidden = "true";
   const title = el("div", "title", el("b", "", titleOf(m)), time,
     others > 0 && asks && el("span", "", onPhone ? t(`${others} more`, `${others}개 더`) : t(`${others} more after this`, `질문이 ${others}개 더 있어요`)));
-  // What there is to choose from stands on the buttons.
-  const offered = picks(shown(m)), first = asked && plain(part([before, after].join("\n").split("\n").filter((line) => !offered.some((pick) => plain(part(line)) === pick)).join("\n"))), lines = plainLines(asked ? part(asked) : m);
+  const first = asked && plain(part([before, after].join("\n"))), lines = plainLines(asked ? part(asked) : m);
   const say = el("div", "words", title, ...(asks ? [first && el("p", "", ...words(first)), el("div", "q", ...(lines.length ? lines : [plain(m)]).map((line) => el("p", "", ...words(line))))]
     : [el("p", "", ...words(plain(m)))]));
   say.title = t("Show in Chat", "대화에서 보기");
@@ -207,32 +205,22 @@ function about(m, isAim, others) {
   return el("div", "ask" + (asks ? "" : " quote"), face(m.sender, asks ? "asks" : "", kindOf(m.sender, m)),
     el("div", "", say, asks && strip(itemsOf([m]), { high: 72, most: 7 }), asks && choices(m, isAim)));
 }
-const YES = t("Yes, do that", "그렇게 해 줘");
 // What can be done with an open question: the same in the chat and above the box. isAim: the box answers it already.
 export function choices(m, isAim) {
-  const [, asked] = question(shown(m)), offered = picks(shown(m)), quick = asked && isYesNo(asked) ? [YES] : offered;
-  const once = (act) => (e) => e.detail < 2 && act(e.currentTarget); // the second click of two would meet the next question
-  const choose = async (button, pick) => {
-    const row = button.parentNode;
-    button.classList.add("chosen");
-    row.inert = true;
-    await say(m.id, pick);
-    row.inert = false;
-    button.classList.remove("chosen");
-  };
-  // The Mac has its cursor in the box already. On a phone this brings up the keyboard, and is there if nothing else is.
-  return el("div", "quick", ...quick.map((pick) => press("btn", "", once((button) => choose(button, pick)), pick)),
-    (!isAim || onPhone && !quick.length) && press("btn to-answer", "", () => answer(m), offered.length ? t("Something Else", "직접 쓰기") : t("Answer", "답하기")),
-    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), once(() => drop(m)), t("No Answer", "답 안 하기")));
+  // The Mac has its cursor in the box already. On a phone this brings up the keyboard. The second click of two would meet the next
+  // question.
+  return el("div", "quick", (!isAim || onPhone) && press("btn to-answer", "", () => answer(m), t("Answer", "답하기")),
+    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), (e) => e.detail < 2 && drop(m), t("No Answer", "답 안 하기")));
 }
 // A press beside something else on a phone is quickly done, so for a while it can be taken back.
 let gone = null; // what stands above the box then
 function drop(m) {
-  if (now().re === m.id) now().re = now().waits = null;
+  const wasAimed = now().re === m.id, { auto } = now();
+  if (wasAimed) now().re = now().waits = null;
   const mine = gone = { id: m.id, text: t(`${m.sender}'s question is put away.`, `${m.sender}의 질문을 치웠어요.`), undo() {
     gone = null;
     // It stands there again, as before.
-    if (!now().text.trim()) Object.assign(now(), { re: m.id, auto: true });
+    if (wasAimed && !now().text.trim()) Object.assign(now(), { re: m.id, auto });
     putAway(m, true);
     if (!onPhone) box.focus();
   } };
@@ -381,7 +369,7 @@ async function deliver(view, isLate) {
   // Another answer came in its place too late. The hub asks before it takes that one as well.
   if (isPosted && isWaiting(d)) deliver(view, true);
 }
-// An answer that was not typed in the box: one click, or in the notification. Returns whether it was posted.
+// An answer that was not typed in the box, but in the notification. Returns whether it was posted.
 export async function say(id, text, isLate) {
   const d = now(), had = [d.waits, ...beside].find((it) => it?.id === id && it.text === text), once = had?.once || crypto.randomUUID(), open = had?.open ?? isOpen(id);
   // That there is no line stands above the page already, so it waits from the start.

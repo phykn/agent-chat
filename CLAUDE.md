@@ -97,7 +97,7 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 - It must not drain the battery: the hub tells what has changed, nothing asks by the clock, and no animation goes on for ever. A closed app follows only `/api/news`. `LineTest.kt` plays whole days of a sleeping phone.
 - What the page notes goes through the app (`memory` in `base.js`): a WebView writes its own storage down only minutes later.
 - What is written without a connection goes out later, and only once: each text has a number (`once`). If its question is settled by then, the owner is asked first.
-- Notifications come 2 seconds late on purpose: the owner may be reading on the Mac. `Words.kt` finds the same answers to offer as `text.js` (`tests/support/questions.json`).
+- Notifications come 2 seconds late on purpose: the owner may be reading on the Mac. `Words.kt` finds the question in a text as `text.js` does (`tests/support/questions.json`).
 - The page moves itself along with the keyboard, because resizing the window at each step is too slow.
 - The Mac hands over new versions of the app.
 
@@ -107,7 +107,7 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 - Every text is `t("English", "한국어")`. A message is only ever set as text, never as HTML.
 - An answer to a request may be older than what the hub has told since; `chat.js` drops such an answer (`told`).
 - Only what is near the window is drawn, and what is being read never moves (`resized`, `hold`, `leadTo`).
-- Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
+- A message looks as it was written: one size, no bold of the app's own, and nothing that depends on what it says or how long it is; `base.css` lists the few sizes. In the whole chat the box goes to everyone until the owner chooses otherwise. Text sizes are in `rem`, thin lines `var(--hair)`: half a pixel is gone in places on a normal screen.
 - Faces are the official icons without letters, so the name always stands beside them.
 - What it says about "this Mac" is said otherwise on the phone (`FROM_AFAR` in `base.js`).
 - The page raises the Mac's notifications, so it must go on while its window is closed (`inactiveSchedulingPolicy`).

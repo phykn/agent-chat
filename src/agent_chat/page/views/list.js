@@ -3,7 +3,7 @@ import { $, ago, ask, atWork, dayKey, dayOf, el, icon, isNow, lasting, logo, LOO
 import { agent, chat, gone, here, HUB, isGuest, kindOf, PROGRAMS, refresh, setView, unseen } from "../shared/chat.js";
 import { isForOwner } from "./log/blocks.js";
 import { sure } from "./sheets/sheet.js";
-import { gist, plain } from "../shared/text.js";
+import { firstSentence, plain } from "../shared/text.js";
 
 /* Faces: the official icon of each AI. There may be several of Claude Code and Codex, so the name stands beside it wherever it
    shows. */
@@ -53,7 +53,7 @@ function doing(a) {
   if (a.unseen) return [t("At work, its window closed", "창 없이 일하는 중")];
   if (hasAsked(a)) return [t("Asked for your OK. ", "허락을 물었어요. ") + LOOK_THERE, "stuck"];
   if (isQuiet(a)) return [t(`Nothing heard ${lasting(heardOf(a))}`, `${lasting(heardOf(a))} 소식 없음`), "stuck"];
-  if (a.state === "working") return [a.task ? gist(plain({ ...a.task, to: ["-"] })) : ""];
+  if (a.state === "working") return [a.task ? firstSentence(plain({ ...a.task, to: ["-"] })) : ""];
   if (owed) return [t(`No answer ${lasting(owed.at)}`, `${lasting(owed.at)} 답 없음`), "stuck"];
   if (a.opens && a.waits) return [t("On its way", "부르는 중")];
   if (a.state === "away") return [goneSince(a)];
@@ -99,7 +99,7 @@ function fill(name, a, hasNews) {
   const [does, need = ""] = a ? doing(a) : [""];
   // On the phone the list has a page of its own, with room for what each said last.
   const last = onPhone && a && !does && chat.messages.findLast((m) => m.sender === name && isForOwner(m));
-  const say = does || (last ? gist(plain(last)) : onPhone && a ? stateOf(a) : "");
+  const say = does || (last ? firstSentence(plain(last)) : onPhone && a ? stateOf(a) : "");
   const title = name === "all" ? t("All Messages", "전체 대화") : name !== "gone" ? name : gone().some((a) => a.out) ? t(`Not in the chat: ${gone().length}`, `채팅에 없는 AI ${gone().length}명`)
     : t(`Away for days: ${gone().length}`, `며칠째 안 온 AI ${gone().length}명`);
   // Where the others show when they last wrote, it has to say that this is how long.

@@ -6,7 +6,7 @@ object Words {
     private val LINK = Regex("""!?\[([^\]]*)]\([^)\s]*\)""")
     private val BLOCKS = Regex("""```[\s\S]*?(```|\z)""")
     private val QUOTED = Regex("""(?m)```[\s\S]*?(?:```|\z)|~~~[\s\S]*?(?:~~~|\z)|`[^`\n]*`|^[ \t]*>[^\n]*""")
-    private val TO_OWNER = Regex("""^\s*@owner[,:]?(?:[ \t]*\n|[ \t]+)""", RegexOption.IGNORE_CASE)
+    val TO_OWNER = Regex("""^\s*@owner[,:]?(?:[ \t]*\n|[ \t]+)""", RegexOption.IGNORE_CASE)
     private val ASKS = Regex("""[?？](?![A-Za-z0-9_/=&%-])""")
     private val END = Regex("""[.!?…。？！]["'”’)\]]*(?=\s|\z)""")
     private val HEAD = Regex("""^#{1,6}\s+""")
@@ -15,9 +15,6 @@ object Words {
     private val DIVIDER = Regex("""^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?$""")
     // Not a date, which Korean writes "12. 24.".
     private val ITEM = Regex("""^(\s*)([-*+]|(?!\d+\.\s+\d{1,2}\.(?:\s|$))\d{1,3}[.)])\s+(.*)$""")
-    private val YES = Regex("""(까요|될까|할까|괜찮아요|괜찮을까요|되나요|돼요)\s*[?？]$|^(shall|should|may|can|could|do you want|is it ok|ok)\b""", RegexOption.IGNORE_CASE)
-    private val CHOICE = Regex("""아니면|또는|혹은|어느|어떤|어떻게|무엇|무슨|뭐|뭘|언제|어디|누구|누가|몇|얼마|왜|까요.*까요|\b(or|which|what|when|where|who|how|why)\b""", RegexOption.IGNORE_CASE)
-    private val WHICH = Regex("""어느|어떤|중에|골라|\bwhich\b""", RegexOption.IGNORE_CASE)
 
     /** Without its marks, but with its lines. A picture stands beside it, so its path goes. */
     fun plain(text: String): String {
@@ -39,14 +36,8 @@ object Words {
         return if (asked.isEmpty() || plain(text).length <= room) plain(text) else listOf(asked, before, after).map(::plain).filter(String::isNotEmpty).joinToString("\n")
     }
 
-    /** What one touch can answer: "yes" if it asks for a go-ahead, or what there is to choose from. */
-    fun choices(text: String, yes: String): List<String> {
-        val (_, asked, _) = question(text.replace(TO_OWNER, ""))
-        return if (isYesNo(asked)) listOf(yes) else picks(text.replace(TO_OWNER, ""))
-    }
-
     /** The question in a text, with what stands before and after it: its last sentence that asks, or the whole list that asks. */
-    private fun question(text: String): Triple<String, String, String> {
+    fun question(text: String): Triple<String, String, String> {
         val none = Triple("", "", text)
         val quoted = QUOTED.findAll(text).map { it.range }.toList()
         val end = 1 + (ASKS.findAll(text).map { it.range.first }.lastOrNull { at -> quoted.none { at in it } } ?: return none)
@@ -69,19 +60,4 @@ object Words {
         val isWhole = listOf("**", "`", "__", "~~").all { asked.split(it).size % 2 == 1 } && asked.count { it == '[' } == asked.count { it == ']' }
         return if (isPlain && isWhole) Triple(text.take(from).trim(), asked, text.drop(end).trim()) else none
     }
-
-    /** What there is to choose from, if it asks for a choice and a short list stands right after it; or right before it, if it asks which. */
-    private fun picks(text: String): List<String> {
-        val (before, asked, after) = question(text)
-        fun first(lines: List<String>) = lines.takeWhile { it.isBlank() || ITEM.matches(it) }.filter(String::isNotBlank)
-        if (asked.isEmpty() || '\n' in asked) return emptyList()
-        var list = first(after.split("\n"))
-        if (list.isEmpty() && WHICH.containsMatchIn(asked)) list = first(before.split("\n").reversed()).reversed()
-        val all = list.map { plain(ITEM.matchEntire(it)!!.groupValues[3]) }
-        return if (all.size in 2..5 && all.all { it.isNotEmpty() && wide(it) <= 36 }) all else emptyList()
-    }
-
-    /** Whether "yes" answers it: it asks for a go-ahead, and for no choice. */
-    private fun isYesNo(asked: String) = '\n' !in asked && YES.containsMatchIn(asked) && !CHOICE.containsMatchIn(asked)
-    private fun wide(text: String) = text.sumOf { (if (it > '\u2e7f') 1.0 else 0.56) }
 }

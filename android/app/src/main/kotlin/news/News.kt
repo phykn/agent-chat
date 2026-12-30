@@ -11,12 +11,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -168,7 +166,6 @@ class News(private val app: App) {
         if (sender != HUB && count == 1) {
             val word = app.getString(R.string.answer)
             val field = RemoteInput.Builder("text").setLabel(word)
-            if (asks) field.setChoices(Words.choices(said, app.getString(R.string.yes)).takeIf(::fit).orEmpty().toTypedArray())
             note.addAction(NotificationCompat.Action.Builder(0, word, toAnswer("answer-$id", PendingIntent.FLAG_MUTABLE) { putExtra("id", id) })
                 .addRemoteInput(field.build()).setAllowGeneratedReplies(false).setAuthenticationRequired(true).build())
         }
@@ -178,14 +175,6 @@ class News(private val app: App) {
             val got = body?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             if (got != null) main.post { if (there().any { it.id == id }) show(msg, picture = got) }
         }
-    }
-
-    /** Android puts them into one row, two lines each, and leaves out without a word what has no room there. Some of them would look like
-     * all that there is, so then the card has none, and the chat has them. */
-    private fun fit(choices: List<String>): Boolean {
-        val screen = app.resources.displayMetrics
-        val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, screen) }
-        return choices.size < 2 || choices.sumOf { paint.measureText(it) / 2.0 / screen.density + 40 } - 8 <= screen.widthPixels / screen.density - 100
     }
 
     /** An answer has the card of its message. */

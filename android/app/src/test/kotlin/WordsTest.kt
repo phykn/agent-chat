@@ -7,11 +7,10 @@ import java.io.File
 
 class WordsTest {
     @Test
-    fun offersWhatThePageOffers() {
+    fun findsTheQuestionThatThePageFinds() {
         val cases = JSONArray(File("../../tests/support/questions.json").readText())
         for (i in 0 until cases.length()) cases.getJSONObject(i).run {
-            val picks = getJSONArray("picks").let { List(it.length(), it::getString) }
-            assertEquals(getString("text"), if (getBoolean("yes")) listOf("yes") else picks, Words.choices(getString("text"), "yes"))
+            assertEquals(getString("text"), getString("asked"), Words.question(getString("text").replace(Words.TO_OWNER, "")).second)
         }
     }
 

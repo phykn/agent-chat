@@ -246,30 +246,15 @@ export function inShort(msg, room) {
 }
 
 const END = /[.!?…。？！]["'”’)\]]*(?=\s|$(?![\s\S]))/g;
+// What stands of a text in one line: its first sentence.
 export function firstSentence(text) {
   END.lastIndex = 0;
   const end = END.exec(text);
   return (end ? text.slice(0, END.lastIndex) : text).trim();
 }
-// What a text is about: its first sentence, but not a greeting or a short exclamation before it.
-export function gist(text) {
-  const first = firstSentence(text), rest = text.slice(first.length).trim();
-  return rest && wide(first) < 14 && (NODS.test(first) || first.endsWith("!")) ? gist(rest) : first;
-}
 // Whether the marks in it are complete, so that it can stand alone.
 const isWhole = (text) => ["**", "`", "__", "~~"].every((mark) => text.split(mark).length % 2) && text.split("[").length === text.split("]").length;
-const wide = (text) => [...text].reduce((sum, c) => sum + (c > "\u2e7f" ? 1 : 0.56), 0);
 const PLAIN_LINE = (line) => line.trim() && ![FENCE, HEAD, QUOTE, ITEM, RULE].some((mark) => mark.test(line)) && !line.includes("|");
-// Not "네 번째" (the fourth), "예쁜" or "응답".
-const NODS = /^(?:알겠|확인|좋아요|감사|고마|안녕|(?:네(?!\s?(?:번|개|장|명|가지|시|달|곳|줄))|예|넵|응|ok|okay|yes|yep|sure|got it|thanks|thank you|hello|hi|understood)(?![a-z가-힣]))/i;
-
-// What a result opens with, if that is a short sentence and more comes after it: [sentence, rest].
-export function lead(text) {
-  const line = text.split("\n")[0], first = firstSentence(line);
-  const rest = text.slice(text.indexOf(first) + first.length).trim();
-  const ends = new RegExp(END.source + "$").test(first) || first === line.trim() && /^\s*\n\s*\n/.test(text.slice(line.length));
-  return first && rest && ends && wide(first) <= 60 && PLAIN_LINE(line) && isWhole(first) && !NODS.test(first) ? [first, rest] : ["", text];
-}
 
 // The question in a text, with what stands before and after it: its last sentence that asks, or the whole list that asks.
 export function question(text) {
@@ -291,19 +276,3 @@ export function question(text) {
   if (!PLAIN_LINE(text.slice(line).split("\n")[0]) || !isWhole(asked)) return ["", "", text];
   return [text.slice(0, from).trim(), asked, text.slice(end).trim()];
 }
-
-// What there is to choose from, if it asks for a choice and a short list stands right after it; or right before it, if it asks which.
-export function picks(text) {
-  const [before, asked, after] = question(text), first = (lines) => {
-    const end = lines.findIndex((line) => line.trim() && !ITEM.test(line));
-    return lines.slice(0, end < 0 ? lines.length : end).filter((line) => line.trim());
-  };
-  if (!asked || asked.includes("\n") || isYesNo(asked)) return [];
-  let list = first(after.split("\n"));
-  if (!list.length && /어느|어떤|중에|골라|\bwhich\b/i.test(asked)) list = first(before.split("\n").reverse()).reverse();
-  const all = list.map((line) => plain({ text: line.match(ITEM)[3], to: ["-"] }));
-  return all.length > 1 && all.length < 6 && all.every((pick) => pick && wide(pick) <= 36) ? all : [];
-}
-// Whether "yes" answers it: it asks for a go-ahead, and for no choice.
-export const isYesNo = (asked) => !asked.includes("\n") && (/(까요|될까|할까|괜찮아요|괜찮을까요|되나요|돼요)\s*[?？]$/.test(asked) || /^(shall|should|may|can|could|do you want|is it ok|ok)\b/i.test(asked))
-  && !/아니면|또는|혹은|어느|어떤|어떻게|무엇|무슨|뭐|뭘|언제|어디|누구|누가|몇|얼마|왜|까요.*까요|\b(or|which|what|when|where|who|how|why)\b/i.test(asked);
