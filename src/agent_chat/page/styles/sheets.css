@@ -15,7 +15,7 @@ dialog .lead { color: var(--ink-2); margin-top: 6px; text-wrap: pretty; }
 .set li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; min-height: 52px; padding: 10px 0; }
 .set li:not([hidden]) ~ li { border-top: 1px solid var(--line); }
 .set.ais li { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 72px; }
-.set b { display: block; font-weight: 600; }
+.set b { display: block; font-weight: 500; }
 .set small { display: block; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); text-wrap: pretty; }
 .set .btn { min-width: 84px; padding: 4px 10px; }
 .sizes { display: flex; gap: 6px; }

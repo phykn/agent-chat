@@ -246,31 +246,16 @@ export function inShort(msg, room) {
 }
 
 const END = /[.!?…。？！]["'”’)\]]*(?=\s|$(?![\s\S]))/g;
+// What stands of a text in one line: its first sentence.
 export function firstSentence(text) {
   END.lastIndex = 0;
   const end = END.exec(text);
   return (end ? text.slice(0, END.lastIndex) : text).trim();
 }
-// What a text is about: its first sentence, but not a greeting or a short exclamation before it.
-export function gist(text) {
-  const first = firstSentence(text), rest = text.slice(first.length).trim();
-  return rest && wide(first) < 14 && (NODS.test(first) || first.endsWith("!")) ? gist(rest) : first;
-}
 // Whether the marks in it are complete, so that it can stand alone.
 const isWhole = (text) => ["**", "`", "__", "~~"].every((mark) => text.split(mark).length % 2) && text.split("[").length === text.split("]").length;
 const wide = (text) => [...text].reduce((sum, c) => sum + (c > "\u2e7f" ? 1 : 0.56), 0);
 const PLAIN_LINE = (line) => line.trim() && ![FENCE, HEAD, QUOTE, ITEM, RULE].some((mark) => mark.test(line)) && !line.includes("|");
-// Not "네 번째" (the fourth), "예쁜" or "응답".
-const NODS = /^(?:알겠|확인|좋아요|감사|고마|안녕|(?:네(?!\s?(?:번|개|장|명|가지|시|달|곳|줄))|예|넵|응|ok|okay|yes|yep|sure|got it|thanks|thank you|hello|hi|understood)(?![a-z가-힣]))/i;
-
-// What a report opens with, if that is a short sentence and more than one paragraph comes after it: [sentence, rest]. What is only
-// said, in a line or two, has no such headline: some would have one and others not, for no reason that one can see.
-export function lead(text) {
-  const line = text.split("\n")[0], first = firstSentence(line);
-  const rest = text.slice(text.indexOf(first) + first.length).trim();
-  const ends = new RegExp(END.source + "$").test(first) || first === line.trim() && /^\s*\n\s*\n/.test(text.slice(line.length));
-  return first && rest.includes("\n") && ends && wide(first) <= 60 && PLAIN_LINE(line) && isWhole(first) && !NODS.test(first) ? [first, rest] : ["", text];
-}
 
 // The question in a text, with what stands before and after it: its last sentence that asks, or the whole list that asks.
 export function question(text) {

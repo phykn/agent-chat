@@ -12,9 +12,11 @@ import { itemsOf, strip } from "../pictures/tiles.js";
 import { closeOver } from "../search.js";
 
 const box = $("text"), form = $("form");
-// What is half written, for each view: its text; re: the message it answers; auto: only because a question is open; left: the
+// What is half written, for each view: its text; re: the message it answers; auto: only until its question is closed; left: the
 // questions that the owner does not want to answer now; waits: what was sent of it and is not known to have arrived.
 const drafts = JSON.parse(memory.getItem("drafts")) || { [memory.getItem("view") || ""]: { text: memory.getItem("draft") || "" } }; // as version 1 kept it
+// An older version aimed the box of the whole chat at a question by itself.
+if (drafts[""]?.auto && !drafts[""].text.trim()) drafts[""].re = null;
 export const now = () => (drafts[chat.view || ""] ||= { text: "" });
 let beside = JSON.parse(memory.getItem("beside")) || []; // answers that wait while something else stands in the box: { text, id, once }
 export const keep = () => {
@@ -90,9 +92,9 @@ function aim() {
   if (!chat.loaded) return;
   // What is begun keeps its aim, whatever becomes of the question.
   if (d.re && (!answered() || d.auto && isEmpty && !isOpen(d.re))) d.re = null;
-  // An empty box turns by itself to the question that has waited longest. On a phone not while the owner writes there: the second of
-  // two short messages would go to somebody else than the first.
-  const next = !d.re && isEmpty && !(onPhone && document.activeElement === box) && openHere().find((q) => !d.left?.includes(q.id));
+  // What is written in the whole chat goes to everyone until the owner says otherwise. Among the messages of one AI all goes to that
+  // one, so there an empty box answers the question that has waited longest. On a phone not while the owner writes there.
+  const next = chat.view && !d.re && isEmpty && !(onPhone && document.activeElement === box) && openHere().find((q) => !d.left?.includes(q.id));
   if (next) Object.assign(d, { re: next.id, auto: true });
 }
 
@@ -107,18 +109,15 @@ export function drawBox() {
   const waits = isWaiting(now()) && (!isOnItsWay || isSaid) || beside.length > 0;
   const bad = info?.view === chat.view ? info : waits ? { text: later(...beside.map((it) => it.text)), again: () => sendWaiting(), waits } : isMissing && isSaid ? { text: t("This message shows here once you are connected.", "이 글은 다시 이어지면 보여요.") } : null;
   let card = bad ? null : re ? (asked && open.length > 1 && !onPhone || !isInSight(re.id)) && re : open[0] && !isInSight(open[0].id) && open[0];
-  // There all of it shows only at the end of the chat. Whoever writes the answer needs the question alone, and whoever reads further
-  // up or has put it aside no more than a line that leads to it.
-  let how = "";
-  if (onPhone) {
-    const isTyping = document.body.classList.contains("typing");
-    isLow = toTheEnd() < (isLow ? 90 : 40);
-    if (isTyping && card !== re) card = null;
-    how = !isTyping && (card !== re || !isLow) ? "line" : isTyping || now().text.trim() ? "short" : "";
-  }
+  // All of it shows only at the end of the chat: whoever reads further up gets a line that leads to it, unless they have chosen to
+  // answer it. On a phone whoever writes the answer needs the question alone, and whoever writes something else no more than the line.
+  const isTyping = onPhone && document.body.classList.contains("typing"), isBegun = onPhone && Boolean(now().text.trim());
+  isLow = toTheEnd() < (isLow ? 90 : 40);
+  if (isTyping && card !== re) card = null;
+  const how = !isTyping && (isLow ? isBegun && card !== re : onPhone || !isAimed() || card !== re) ? "line" : isTyping || isBegun ? "short" : "";
   const line = bad || gone;
   const key = JSON.stringify([line?.text, line?.id, isSaid, card?.id, card && isOpen(card.id), re?.id, open.length, card?.pictures?.map((p) => p.copy),
-    innerWidth, document.documentElement.style.fontSize, onPhone && [how, innerHeight, $("dock").hidden]]);
+    innerWidth, document.documentElement.style.fontSize, how, onPhone && [innerHeight, $("dock").hidden]]);
   // Drawn anew only if it changed, so that VoiceOver says a question once and a pressed button stays.
   if (key !== drawn) {
     drawn = key;
@@ -228,11 +227,12 @@ export function choices(m, isAim) {
 // A press beside something else on a phone is quickly done, so for a while it can be taken back.
 let gone = null; // what stands above the box then
 function drop(m) {
-  if (now().re === m.id) now().re = now().waits = null;
+  const wasAimed = now().re === m.id, { auto } = now();
+  if (wasAimed) now().re = now().waits = null;
   const mine = gone = { id: m.id, text: t(`${m.sender}'s question is put away.`, `${m.sender}의 질문을 치웠어요.`), undo() {
     gone = null;
     // It stands there again, as before.
-    if (!now().text.trim()) Object.assign(now(), { re: m.id, auto: true });
+    if (wasAimed && !now().text.trim()) Object.assign(now(), { re: m.id, auto });
     putAway(m, true);
     if (!onPhone) box.focus();
   } };

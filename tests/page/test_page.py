@@ -293,10 +293,17 @@ def test_enter_does_not_send_while_a_syllable_is_written(chat):
 def test_a_question_waits_until_it_is_answered_or_put_away(chat):
     page = chat.open()
     first = chat.says("web", "@owner 결제 화면을 고쳤어요. 지금 올릴까요?")
+    # What the owner writes still goes to everyone, and the question stays.
+    page.count("#flow .quick", 1)
+    page.shows("#aim", "^모두에게$")
+    page.send("다들 점심 먹었어?")
+    page.count(".own", 1)
+    assert chat.last() == ("다들 점심 먹었어?", [], None)
+    page.click(f'[data-id="{first}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.count("#agents .asks", 1)
     # How the AIs call the owner is not the owner's business.
-    page.shows(".news .body", "^결제 화면을 고쳤어요.$")
+    page.shows(".news .body", "^결제 화면을 고쳤어요. 지금 올릴까요\\?$")
     page.click(".news .acts button:last-child")
     assert page.told("copy") == "결제 화면을 고쳤어요. 지금 올릴까요?"
     # Something else comes first; the question stays, and one click answers it.
@@ -308,16 +315,22 @@ def test_a_question_waits_until_it_is_answered_or_put_away(chat):
     chat.ask("web", "read")
     for i in range(30):
         chat.says("web", f"{i}번째 결과예요.\n\n두 번째 문단.")
+    chat.ask("novel", "read")
     second = chat.says("novel", "제목은 무엇으로 할까요?")
-    page.shows("#aim", "^novel에게$")
+    page.count("#agents .asks", 1)
     # Out of sight it stands above the box.
     page.scroll(-2000)
+    page.shows("#asks .line-to", "novel의 질문.*제목은 무엇으로 할까요")
+    page.click(f'[data-id="{second}"] .acts button')
+    page.shows("#aim", "^novel에게$")
     page.shows("#asks", "novel의 질문.*제목은 무엇으로 할까요")
     page.send("봄 강가")
     page.count("#agents .asks", 0)
     assert chat.last() == ("봄 강가", ["novel"], second)
     chat.ask("novel", "read")
-    chat.says("novel", "제목을 넣었어요. @owner 표지도 바꿀까요?")
+    third = chat.says("novel", "제목을 넣었어요. @owner 표지도 바꿀까요?")
+    page.count("#agents .asks", 1)
+    page.click(f'[data-id="{third}"] .acts button')
     page.shows("#aim", "^novel에게$")
     page.scroll(-2000)
     page.shows("#asks .q", "^표지도 바꿀까요\\?$")
@@ -335,14 +348,16 @@ def test_a_question_waits_until_it_is_answered_or_put_away(chat):
     page.shows("#asks", "^$")
 
 
-def test_the_next_question_shows_at_once_after_one_is_put_away(chat):
+def test_the_next_question_shows_at_once_after_one_is_put_away(chat, store):
+    chat.keys["lab"] = store.add_agent("lab")
+    chat.ask("lab", "read")
     page = chat.open()
-    for i in range(30):
-        chat.says("web", f"{i}번째 결과예요.\n\n두 번째 문단.")
     chat.says("web", "@owner 지금 올릴까요?")
     chat.says("novel", "@owner 표지도 바꿀까요?")
-    page.shows("#aim", "^web에게$")
-    page.scroll(-2000)
+    page.count("#flow .quick", 2)
+    for i in range(20):
+        chat.says("lab", f"{i}번째 결과예요.\n\n두 번째 문단.")
+    page.until("return at.isEnd()")
     page.shows("#asks", "web의 질문.*지금 올릴까요")
     page.click("#asks button", "답 안 하기")
     page.shows("#asks", "web의 질문을 치웠어요.*novel의 질문.*표지도 바꿀까요")
@@ -362,7 +377,7 @@ def test_what_there_is_to_choose_from_can_be_pressed(chat):
     page = chat.open()
     offered = "return [...document.querySelectorAll('#flow .item:last-child .quick button')].filter((one) => one.offsetWidth).map((one) => one.innerText)"
     asked = chat.says("web", "준비됐어요. 언제 올릴까요?\n\n- 지금 바로\n- **밤 11시**에\n- 내일")
-    page.until(offered, ["지금 바로", "밤 11시에", "내일", "답 안 하기"])
+    page.until(offered, ["지금 바로", "밤 11시에", "내일", "직접 쓰기", "답 안 하기"])
     page.click(".quick button", "밤 11시에")
     page.count(".quick", 0)
     assert chat.last() == ("밤 11시에", ["web"], asked)
@@ -388,6 +403,8 @@ def test_the_phone_offers_the_same_in_its_notifications(chat):
 def test_an_answer_goes_to_whom_it_was_begun_for(chat):
     page = chat.open()
     first = chat.says("web", "지금 올릴까요?")
+    page.count("#flow .quick", 1)
+    page.click(f'[data-id="{first}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.type("아니, 내일")
     # Meanwhile that question is over, and another one asks.
@@ -399,6 +416,9 @@ def test_an_answer_goes_to_whom_it_was_begun_for(chat):
     page.press("Enter")
     page.count(".own", 1)
     assert chat.last() == ("아니, 내일 올려 줘", ["web"], first)
+    # The next one waits until the owner chooses to answer it.
+    page.shows("#aim", "^모두에게$")
+    page.click(f'[data-id="{second}"] .acts button')
     page.shows("#aim", "^novel에게$")
     # Of two that ask, the one that the box answers is marked.
     chat.ask("web", "read")
@@ -424,6 +444,8 @@ def test_what_is_open_is_there_however_long_ago_it_came(chat, store):
         store.add_message("novel", f"{i}번째 글이에요.")
     page = chat.open()
     page.shows("#asks", "web의 질문.*표지는 어느 쪽으로")
+    page.click("#asks .to-answer")
+    page.shows("#aim", "^web에게$")
     page.send("왼쪽으로")
     page.count("#asks .ask", 0)
     assert chat.last() == ("왼쪽으로", ["web"], asked)
@@ -761,7 +783,7 @@ def test_a_question_that_was_clicked_in_a_notification_is_answered(chat):
     for name in ("web", "novel"):
         chat.says(name, "이대로 할까요?")
     page = chat.open()
-    page.shows("#aim", "^web에게$")
+    page.shows("#aim", "^모두에게$")
     page.js("window.agentChat.showNews(2)")
     page.shows("#aim", "^novel에게$")
     page.send("응")
@@ -845,6 +867,8 @@ def test_each_language_stands_alone(chat, tmp_path):
     chat.says("web", "Done. All tests pass.")
     chat.says("novel", "Shall I go on?")
     page = chat.open(lang="en")
+    page.count("#flow .quick", 1)
+    page.click("#flow .to-answer")
     page.shows("#aim", "^to novel$")
     page.shows("#flow .line", "messages, 1 picture(?!s)")
     for button in ("#help", "#open-settings", "#open-pictures"):
@@ -1030,6 +1054,8 @@ def test_a_long_report_is_read_from_its_beginning(chat):
 
 
 def test_a_long_text_unfolds_below_what_is_read(chat):
+    for i in range(3):
+        chat.says("novel", f"{i}번째 인사예요.")
     long = chat.says("web", "\n\n".join(f"{i}번째 문단이에요. 무엇이 어떻게 바뀌었는지 적었어요." for i in range(40)))
     for i in range(20):
         chat.says("novel", f"{i}번째 소식이에요.\n\n두 번째 문단.")
@@ -1084,9 +1110,10 @@ def test_the_button_at_the_box_changes_whom_it_goes_to(chat):
     page.js("choose('web')")
     page.shows("#aim", "^web에게$")
     page.js("getSelection().selectAllChildren(text); text.value = ''; text.oninput()")
-    # An answer that goes to somebody else is none.
+    # What goes to somebody else leaves a question open.
     asked = chat.says("web", "@owner 지금 올릴까요?")
-    page.shows("#aim", "^web에게$")
+    page.count("#flow .quick", 1)
+    page.shows("#aim", "^모두에게$")
     page.type("먼저 이 장부터 끝내 줘")
     page.click("#aim")
     page.js("choose('novel')")

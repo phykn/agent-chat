@@ -416,6 +416,8 @@ def test_while_the_app_is_closed_it_sees_to_what_was_not_sent(chat):
 def test_the_app_has_what_is_half_written_at_once(chat):
     asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
+    page.count("#flow .quick", 1)
+    page.click(f'[data-id="{asked}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.js("text.focus()")
     page.type("밤에 올")
@@ -440,6 +442,8 @@ def test_an_answer_that_comes_too_late_goes_only_if_the_owner_wants_it(chat):
     asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
     page.shows("#flow", "지금 올릴까요")
+    page.click(f'[data-id="{asked}"] .acts button')
+    page.shows("#aim", "^web에게$")
     page.js("cut(); text.focus()")
     page.type("밤에 올려 줘")
     page.click("#send")
@@ -636,8 +640,10 @@ def test_the_box_is_as_high_as_its_text_however_wide_it_is(chat):
 
 
 def test_the_guide_lets_an_open_question_be(chat):
-    chat.says("web", "@owner 지금 올릴까요?")
+    asked = chat.says("web", "@owner 지금 올릴까요?")
     page = chat.phone()
+    page.count("#flow .quick", 1)
+    page.click(f'[data-id="{asked}"] .acts button')
     page.shows("#aim", "^web에게$")
     page.click("#tabs button", "AI")
     page.click("#help")
@@ -903,6 +909,7 @@ def test_the_card_of_a_question_makes_room_for_what_is_done(chat):
     page.shows("#asks .ask", "그렇게 해 줘")
     page.count("#asks .line-to", 0)
     # Whoever writes the answer sees the question, and the buttons are gone.
+    page.click("#asks .to-answer")
     page.js("agentPhonePage.keyboard(300, 0); text.focus()")
     page.count("#asks .short", 1)
     page.shows("#asks .short", "올릴까요\\?")

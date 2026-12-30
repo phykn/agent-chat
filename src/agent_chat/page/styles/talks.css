@@ -9,7 +9,7 @@
 .pair .face:last-child { left: 10px; top: 9px; }
 .line { display: flex; align-items: center; gap: 8px; width: calc(100% + 20px); margin: 0 -10px; padding: 6px 10px; border-radius: 10px; color: var(--ink-2); }
 @media (hover: hover) { .line:hover { background: var(--hollow); } }
-.line b { font-weight: 600; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line b { font-weight: 500; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line .what.need { color: var(--ink); }
 .line .count, .line time { flex: none; font-variant-numeric: tabular-nums; }
@@ -26,7 +26,7 @@
 .script > li.same { padding-top: 6px; }
 .script .face, .script .ring.hub { width: 20px; height: 20px; }
 .script b, .script .body { font-size: 1.3rem; line-height: 2.1rem; }
-.script b { display: block; }
+.script b { display: block; font-weight: 600; }
 .script .body > * + * { margin-top: 6px; }
 .script .body :is(h3, h4, h5) { font-size: 1.3rem; line-height: 2.1rem; }
 .script .body.folded { max-height: 14.7rem; }
@@ -37,6 +37,6 @@
 .quoted { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-bottom: 2px; font-size: 1.2rem; line-height: 1.8rem; color: var(--ink-2); border-radius: 6px; }
 .quoted span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .own .quoted + .said { margin-top: 0; }
-.own:has(.quoted) .me { margin-top: calc(1.8rem + 2px + 1.2rem - 6px); }
+.own:has(.quoted) .me { margin-top: calc(1.8rem + 2px + 1.2rem); }
 .quoted .icon { width: 12px; height: 12px; }
 @media (hover: hover) { .quoted:hover { color: var(--ink); } }
