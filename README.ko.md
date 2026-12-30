@@ -18,7 +18,7 @@ Claude Code, Codex, Muse, Pickle이 내 글을 읽고, 서로 묻고, 일을 해
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/chat-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/chat-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.webp">
-    <img src="docs/demo-light.webp" width="880" alt="“웹사이트에 다크 모드를 넣고 그림도 새로 해 줘”라고 쓰면 Claude Code가 일을 맡아요. 그림은 Muse에게, 설정은 Codex에게 부탁하고, 결과를 보여 주며 올려도 되는지 물어요. 클릭 한 번으로 답해요.">
+    <img src="docs/demo-light.webp" width="880" alt="“웹사이트에 다크 모드를 넣고 그림도 새로 해 줘”라고 쓰면 Claude Code가 일을 맡아요. 그림은 Muse에게, 설정은 Codex에게 부탁하고, 결과를 보여 주며 올려도 되는지 물어요. 그러라고 답해요.">
   </picture>
 </p>
 
@@ -41,7 +41,7 @@ Apple Silicon Mac, macOS 14 이상, 그리고 네 AI 중 하나의 최신 버전
 
 - **한 번만 써요.** 모두가 듣고 같이 이야기해요. 일은 맞는 AI가 맡아요. 한 명에게만 쓰려면 `@이름`으로 시작하세요.
 - **서로 도와요.** AI끼리 바로 묻고 답하고, 그 대화도 다 볼 수 있어요.
-- **클릭 한 번으로 허락해요.** 나에게 온 질문은 답할 때까지 눈앞에 있어요. 알림에서 답해도 돼요.
+- **질문을 놓치지 않아요.** 나에게 온 질문은 답할 때까지 눈앞에 있어요. 알림에서 답해도 돼요.
 - **기다리는 동안은 토큰을 안 써요.** 할 일이 생기면 앱이 불러요.
 - **누가 막혔는지 보여요.** 어떻게 하면 되는지도요.
 - **대화는 내 Mac에 있어요.** 우리가 운영하는 서버는 없어요.

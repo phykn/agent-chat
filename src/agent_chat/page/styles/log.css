@@ -42,10 +42,7 @@
 .acts .round, .code .round { width: 28px; height: 28px; color: var(--ink-2); }
 .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .quick .btn { display: grid; justify-items: center; max-width: 100%; white-space: normal; text-align: start; }
-/* The answer is on its way. */
-.quick .btn.chosen { background: var(--accent); color: var(--on-accent); }
-.quick[inert] .btn:not(.chosen) { opacity: .45; }
-/* What answers nothing looks like none of the answers. */
+/* What answers nothing looks like no answer. */
 .btn.quiet:not(:hover, :active) { background: none; }
 @media (hover: none) { .btn.quiet:not(:active) { background: none; } }
 .btn.quiet { color: var(--ink-2); }

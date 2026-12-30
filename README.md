@@ -18,7 +18,7 @@ Claude Code, Codex, Muse and Pickle read what you write, ask each other and do t
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/chat-dark.webp">
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/chat-light.webp">
     <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.webp">
-    <img src="docs/demo-light.webp" width="880" alt="You write: Add dark mode to the website, with a new picture. A Claude Code session takes it, asks Muse for the picture and a Codex session for the setting, shows the result and asks whether to put it online. You click Yes.">
+    <img src="docs/demo-light.webp" width="880" alt="You write: Add dark mode to the website, with a new picture. A Claude Code session takes it, asks Muse for the picture and a Codex session for the setting, shows the result and asks whether to put it online. You say yes.">
   </picture>
 </p>
 
@@ -41,7 +41,7 @@ You need a Mac with Apple silicon, macOS 14 or later, and a current version of o
 
 - **Write once.** All of them hear it and talk with you, and work goes to the one it fits. For just one, begin with `@name`.
 - **They help each other.** They ask and answer directly, and you can read all of it.
-- **Yes with one click.** A question for you stays in sight until you answer, in the app or in the notification.
+- **No question gets lost.** A question for you stays in sight until you answer, in the app or in the notification.
 - **No tokens while they wait.** The app calls an AI only when there is something for it.
 - **You see who is stuck,** and what to do about it.
 - **The chat stays on your Mac.** There is no server of ours.

@@ -1,7 +1,7 @@
 // The message box: whom it goes to, the question it answers, and sending.
 import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, words } from "../../shared/base.js";
 import { agent, chat, isGuest, isOpen, kindOf, KINDS, on, post, PROGRAMS, putAway } from "../../shared/chat.js";
-import { isYesNo, known, MENTION, picks, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
+import { known, MENTION, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
 import { closeList, keyInNames, typed } from "./names.js";
 import { face } from "../list.js";
 import { toWhom } from "../log/items.js";
@@ -197,8 +197,7 @@ function about(m, isAim, others) {
   time.ariaHidden = "true";
   const title = el("div", "title", el("b", "", titleOf(m)), time,
     others > 0 && asks && el("span", "", onPhone ? t(`${others} more`, `${others}개 더`) : t(`${others} more after this`, `질문이 ${others}개 더 있어요`)));
-  // What there is to choose from stands on the buttons.
-  const offered = picks(shown(m)), first = asked && plain(part([before, after].join("\n").split("\n").filter((line) => !offered.some((pick) => plain(part(line)) === pick)).join("\n"))), lines = plainLines(asked ? part(asked) : m);
+  const first = asked && plain(part([before, after].join("\n"))), lines = plainLines(asked ? part(asked) : m);
   const say = el("div", "words", title, ...(asks ? [first && el("p", "", ...words(first)), el("div", "q", ...(lines.length ? lines : [plain(m)]).map((line) => el("p", "", ...words(line))))]
     : [el("p", "", ...words(plain(m)))]));
   say.title = t("Show in Chat", "대화에서 보기");
@@ -206,23 +205,12 @@ function about(m, isAim, others) {
   return el("div", "ask" + (asks ? "" : " quote"), face(m.sender, asks ? "asks" : "", kindOf(m.sender, m)),
     el("div", "", say, asks && strip(itemsOf([m]), { high: 72, most: 7 }), asks && choices(m, isAim)));
 }
-const YES = t("Yes, do that", "그렇게 해 줘");
 // What can be done with an open question: the same in the chat and above the box. isAim: the box answers it already.
 export function choices(m, isAim) {
-  const [, asked] = question(shown(m)), offered = picks(shown(m)), quick = asked && isYesNo(asked) ? [YES] : offered;
-  const once = (act) => (e) => e.detail < 2 && act(e.currentTarget); // the second click of two would meet the next question
-  const choose = async (button, pick) => {
-    const row = button.parentNode;
-    button.classList.add("chosen");
-    row.inert = true;
-    await say(m.id, pick);
-    row.inert = false;
-    button.classList.remove("chosen");
-  };
-  // The Mac has its cursor in the box already. On a phone this brings up the keyboard, and is there if nothing else is.
-  return el("div", "quick", ...quick.map((pick) => press("btn", "", once((button) => choose(button, pick)), pick)),
-    (!isAim || onPhone && !quick.length) && press("btn to-answer", "", () => answer(m), offered.length ? t("Something Else", "직접 쓰기") : t("Answer", "답하기")),
-    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), once(() => drop(m)), t("No Answer", "답 안 하기")));
+  // The Mac has its cursor in the box already. On a phone this brings up the keyboard. The second click of two would meet the next
+  // question.
+  return el("div", "quick", (!isAim || onPhone) && press("btn to-answer", "", () => answer(m), t("Answer", "답하기")),
+    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), (e) => e.detail < 2 && drop(m), t("No Answer", "답 안 하기")));
 }
 // A press beside something else on a phone is quickly done, so for a while it can be taken back.
 let gone = null; // what stands above the box then
@@ -381,7 +369,7 @@ async function deliver(view, isLate) {
   // Another answer came in its place too late. The hub asks before it takes that one as well.
   if (isPosted && isWaiting(d)) deliver(view, true);
 }
-// An answer that was not typed in the box: one click, or in the notification. Returns whether it was posted.
+// An answer that was not typed in the box, but in the notification. Returns whether it was posted.
 export async function say(id, text, isLate) {
   const d = now(), had = [d.waits, ...beside].find((it) => it?.id === id && it.text === text), once = had?.once || crypto.randomUUID(), open = had?.open ?? isOpen(id);
   // That there is no line stands above the page already, so it waits from the start.

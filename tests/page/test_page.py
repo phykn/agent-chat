@@ -306,10 +306,12 @@ def test_a_question_waits_until_it_is_answered_or_put_away(chat):
     page.shows(".news .body", "^결제 화면을 고쳤어요. 지금 올릴까요\\?$")
     page.click(".news .acts button:last-child")
     assert page.told("copy") == "결제 화면을 고쳤어요. 지금 올릴까요?"
-    # Something else comes first; the question stays, and one click answers it.
+    # Something else comes first; the question stays, and can still be answered.
     page.press("Escape")
     page.shows("#aim", "^모두에게$")
-    page.click(".quick button")
+    page.click(".quick button", "답하기")
+    page.shows("#aim", "^web에게$")
+    page.send("그렇게 해 줘")
     page.count("#agents .asks", 0)
     assert chat.last() == ("그렇게 해 줘", ["web"], first)
     chat.ask("web", "read")
@@ -373,31 +375,23 @@ def test_the_next_question_shows_at_once_after_one_is_put_away(chat, store):
     chat.until(lambda: [q["sender"] for q in chat.get()["questions"]] == ["novel"])
 
 
-def test_what_there_is_to_choose_from_can_be_pressed(chat):
+def test_a_question_stands_there_as_it_was_written(chat):
     page = chat.open()
-    offered = "return [...document.querySelectorAll('#flow .item:last-child .quick button')].filter((one) => one.offsetWidth).map((one) => one.innerText)"
-    asked = chat.says("web", "준비됐어요. 언제 올릴까요?\n\n- 지금 바로\n- **밤 11시**에\n- 내일")
-    page.until(offered, ["지금 바로", "밤 11시에", "내일", "직접 쓰기", "답 안 하기"])
-    page.click(".quick button", "밤 11시에")
-    page.count(".quick", 0)
-    assert chat.last() == ("밤 11시에", ["web"], asked)
-    # The list may come first, and something else can still be written.
-    page.type("잠깐")
-    chat.says("novel", "1. 겨울\n2. 여름\n\n어느 쪽으로 할까요?")
-    page.until(offered, ["겨울", "여름", "직접 쓰기", "답 안 하기"])
-    # What stands under a question that wants a yes are facts.
-    chat.says("novel", "지금 올릴까요?\n\n- 바뀐 파일: 3개\n- 걸리는 시간: 2분")
-    page.until(offered, ["그렇게 해 줘", "답하기", "답 안 하기"])
+    chat.says("web", "준비됐어요. 언제 올릴까요?\n\n- 지금 바로\n- **밤 11시**에\n- 내일")
+    page.shows("#flow .item:last-child .body", "준비됐어요. 언제 올릴까요\\?.*지금 바로.*밤 11시에.*내일")
+    # What it says makes no buttons: there are always the same two.
+    offered = "return [...document.querySelectorAll('#flow .quick button')].map((one) => one.innerText)"
+    page.until(offered, ["답하기", "답 안 하기"])
 
 
-def test_the_phone_offers_the_same_in_its_notifications(chat):
+def test_the_phone_finds_the_same_question_for_its_notifications(chat):
     """The same cases as in WordsTest.kt."""
     page = chat.open()
     for case in json.loads((Path(__file__).parents[1] / "support/questions.json").read_text()):
-        said = page.js(f"""
-            const {{ isYesNo, picks, question, shown }} = await import("/page/shared/text.js"), text = shown({{ text: {json.dumps(case["text"])}, to: [] }}), [, asked] = question(text);
-            return {{ yes: Boolean(asked) && isYesNo(asked), picks: picks(text) }}""")
-        assert said == {"yes": case["yes"], "picks": case["picks"]}, case["text"]
+        asked = page.js(f"""
+            const {{ question, shown }} = await import("/page/shared/text.js");
+            return question(shown({{ text: {json.dumps(case["text"])}, to: [] }}))[1]""")
+        assert asked == case["asked"], case["text"]
 
 
 def test_an_answer_goes_to_whom_it_was_begun_for(chat):
@@ -483,14 +477,14 @@ def test_what_came_meanwhile_is_read_from_its_first_message_on(chat):
     page.js("window.isWatched = true; dispatchEvent(new Event('focus'))")
     page.click("#title .new-ones", "새 글 21개")
     page.count(f'.flash[data-id="{asked}"]', 1)
-    # Whoever reads there stays there: when more comes, and also when the owner answers there with a click.
+    # Whoever reads there stays there: when more comes, and also when the owner answers without the box.
     before = page.js("return at.reading()")
     line = "return document.querySelector('.new').nextSibling.dataset.id"
     assert page.js(line) == str(asked)
     chat.says("web", "@novel 표지를 부탁해")
     late = chat.says("novel", "@owner 늦은 소식이에요.")
     page.shows("#jump", "새 글 1개")
-    page.click(".quick button", "그렇게 해 줘")
+    page.js(f"window.agentChat.reply({asked}, '그렇게 해 줘')")
     page.count(".quick", 0)
     assert chat.last() == ("그렇게 해 줘", ["web"], asked)
     assert page.js("return at.reading()") == before

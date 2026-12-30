@@ -1,7 +1,7 @@
 // How each kind of block looks.
 import { atWork, copyButton, dayOf, el, icon, KO, many, noteText, onPhone, press, t, timeOf, timesOf, words } from "../../shared/base.js";
 import { agent, chat, HUB, isOpen, kindOf } from "../../shared/chat.js";
-import { firstSentence, known, markdown, named, picks, plain, question, said, shown } from "../../shared/text.js";
+import { firstSentence, known, markdown, named, plain, question, said, shown } from "../../shared/text.js";
 import { answer, choices } from "../box/box.js";
 import { face, faceOf } from "../list.js";
 import { draw, goAside, hold, toggle } from "./log.js";
@@ -51,12 +51,7 @@ export const KINDS = {
       box.append(...letter(m, asks));
       const pictures = strip(itemsOf([m]), { high: 400 });
       if (pictures) box.append(pictures);
-      if (asks) {
-        box.append(choices(m));
-        // What there is to choose from stands on the buttons, until one of them is pressed.
-        const offered = picks(shown(m)).join("\n");
-        for (const list of box.querySelectorAll("ul, ol")) list.hidden = [...list.children].map((li) => li.textContent.trim()).join("\n") === offered;
-      }
+      if (asks) box.append(choices(m));
       box.append(...mine.map((own) => quoted(own, t("You: ", "내 답: ") + plain(own))));
       node.append(el("div", "acts", press("round", t("Answer", "답하기"), () => answer(m), icon("reply")),
         // On the phone nobody can use the place of a picture on the Mac.
