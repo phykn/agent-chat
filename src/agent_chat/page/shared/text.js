@@ -246,7 +246,7 @@ export function inShort(msg, room) {
 }
 
 const END = /[.!?…。？！]["'”’)\]]*(?=\s|$(?![\s\S]))/g;
-// What stands of a text in one line: its first sentence.
+// What a picture is called: the first sentence of what was asked for.
 export function firstSentence(text) {
   END.lastIndex = 0;
   const end = END.exec(text);

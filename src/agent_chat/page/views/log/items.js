@@ -1,7 +1,7 @@
 // How each kind of block looks.
 import { atWork, copyButton, dayOf, el, icon, KO, many, noteText, onPhone, press, t, timeOf, timesOf, words } from "../../shared/base.js";
 import { agent, chat, HUB, isOpen, kindOf } from "../../shared/chat.js";
-import { firstSentence, known, markdown, named, plain, question, said, shown } from "../../shared/text.js";
+import { known, markdown, named, plain, question, said, shown } from "../../shared/text.js";
 import { answer, choices } from "../box/box.js";
 import { face, faceOf } from "../list.js";
 import { draw, goAside, hold, toggle } from "./log.js";
@@ -92,7 +92,7 @@ export const KINDS = {
 // The message that is answered, or an answer, in one line that leads to it.
 const quoted = (m, say) => {
   const asked = question(shown(m))[1];
-  return press("quoted", "", () => goAside(m.id), icon("reply"), el("span", "", say || (asked && !asked.includes("\n") ? plain({ ...m, text: asked, to: [] }) : firstSentence(plain(m)))));
+  return press("quoted", "", () => goAside(m.id), icon("reply"), el("span", "", say || (asked && !asked.includes("\n") ? plain({ ...m, text: asked, to: [] }) : plain(m))));
 };
 const mentions = (text) => text.split(/(@[a-z0-9_-]+)/gi).flatMap((part, i) => (i % 2 && known.has(part.slice(1).toLowerCase()) ? el("span", "mention", part) : words(part)));
 
@@ -142,7 +142,7 @@ function talkOf(b) {
   return {
     names, stopped, busy: at?.name, count: list.length > 1 ? count : pictures > 1 ? t(`${pictures} pictures`, `그림 ${pictures}장`) : "",
     state: at && (onPhone ? "" : at.name + " ") + atWork(at.working_since),
-    what: stopped ? noteText(last.text) : firstSentence(plain(ask)), time: onPhone ? timeOf(last.at) : timesOf(first.at, last.at),
+    what: stopped ? noteText(last.text) : plain(ask), time: onPhone ? timeOf(last.at) : timesOf(first.at, last.at),
     frame: size && Math.min(3, Math.max(0.4, size[1] / size[2])),
   };
 }

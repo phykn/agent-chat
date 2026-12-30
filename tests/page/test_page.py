@@ -422,6 +422,9 @@ def test_an_answer_goes_to_whom_it_was_begun_for(chat):
     page.click("#flow .item:not(.aimed) .to-answer")
     page.shows(".aimed", "이제 올릴까요")
     page.shows("#aim", "^web에게$")
+    # What is in sight is not said once more above the box, and no button goes from under the pointer.
+    page.count("#asks .ask", 0)
+    page.count("#flow .to-answer", 2)
     # One in sight can be put away too, and a double click takes only that one.
     page.js("""
         const button = [...document.querySelectorAll("#flow .quick")].at(-1).lastChild;
@@ -429,6 +432,18 @@ def test_an_answer_goes_to_whom_it_was_begun_for(chat):
     page.count("#flow .quick", 1)
     chat.until(lambda: [m["id"] for m in chat.get()["questions"]] == [second])
     assert third > second
+
+
+def test_it_shows_where_one_message_ends_and_the_next_begins(chat):
+    page = chat.open()
+    chat.says("web", "첫 글이에요.\n\n둘째 문단.")
+    chat.says("web", "다음 글이에요.")
+    page.count("#flow .news.on", 1)
+    apart = page.js("""
+        const [one, two] = document.querySelectorAll("#flow .body > p"), next = document.querySelector("#flow .news.on .body > p");
+        const top = (node) => node.getBoundingClientRect().top, low = (node) => node.getBoundingClientRect().bottom;
+        return [top(two) - low(one), top(next) - low(two)]""")
+    assert apart[1] >= 2 * apart[0]
 
 
 def test_what_is_open_is_there_however_long_ago_it_came(chat, store):
@@ -537,7 +552,7 @@ def test_whoever_is_faster_than_the_page_stays_there_too(chat, store):
 
 def test_scrolling_up_in_the_moment_that_older_messages_come(chat, store):
     for i in range(540):
-        store.add_message("web" if i % 25 and i > 40 else "novel", f"{i}번째 글이에요.")
+        store.add_message("web" if i % 35 and i > 40 else "novel", f"{i}번째 글이에요.")
     page = chat.open(before="""
         const real = window.fetch;
         window.fetch = async (where, how) => {
