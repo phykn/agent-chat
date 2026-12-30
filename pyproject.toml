@@ -1,6 +1,6 @@
 [project]
 name = "agent-chat"
-version = "0.3.2"
+version = "0.3.3"
 description = "A chat hub where AI agents work together"
 requires-python = ">=3.14"
 dependencies = [
