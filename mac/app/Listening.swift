@@ -1,0 +1,163 @@
+import AVFoundation
+import Speech
+
+/// Takes what the microphone hears to the recognizer. The microphone calls it on a thread of its own.
+final class Ear: @unchecked Sendable {
+    private let lock = NSLock()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+
+    func turn(to next: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.withLock {
+            request?.endAudio()
+            request = next
+        }
+    }
+
+    func listen(at input: AVAudioInputNode) {
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { sound, _ in
+            self.lock.withLock { self.request?.append(sound) }
+        }
+    }
+}
+
+/// Turns what the owner says into text while they speak. macOS does that on this Mac: the sound never leaves it.
+@MainActor
+final class Listening {
+    private let id: Int
+    private let recognizer: SFSpeechRecognizer?
+    /// Tells the page: the number, all the text so far, and how it stands ("on", "" when it is over, or why it does not work).
+    private let tell: (Int, String, String) -> Void
+    private let engine = AVAudioEngine()
+    private let ear = Ear()
+    private var task: SFSpeechRecognitionTask?
+    /// macOS begins a new text after a pause. What came before stays here, and `now` is what still changes.
+    private var said = ""
+    private var now = ""
+    private var round = 0
+    private var isEnding = false
+    private var isOver = false
+    private var watch: NSObjectProtocol?
+
+    init(id: Int, language: String, tell: @escaping (Int, String, String) -> Void) {
+        self.id = id
+        self.tell = tell
+        recognizer = SFSpeechRecognizer(locale: Locale(identifier: language))
+    }
+
+    private var text: String { [said, now].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    nonisolated private static func mayRecognize() async -> Bool {
+        await withCheckedContinuation { answer in
+            SFSpeechRecognizer.requestAuthorization { answer.resume(returning: $0 == .authorized) }
+        }
+    }
+
+    func start() async {
+        guard AVCaptureDevice.default(for: .audio) != nil else { return end("none") }
+        guard let recognizer, recognizer.supportsOnDeviceRecognition else { return end("language") }
+        guard await AVCaptureDevice.requestAccess(for: .audio), await Self.mayRecognize() else { return end("denied") }
+        // Stopped while macOS asked.
+        if isOver { return }
+        let input = engine.inputNode
+        // Without a microphone that works, listening there would end the app.
+        guard input.outputFormat(forBus: 0).sampleRate > 0, input.outputFormat(forBus: 0).channelCount > 0 else { return end("none") }
+        begin()
+        ear.listen(at: input)
+        do { try engine.start() } catch { return end("failed") }
+        // Another microphone, or none any more: the engine has stopped by itself.
+        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
+        tell(id, "", "on")
+    }
+
+    /// Begins a text. The microphone goes on meanwhile.
+    private func begin() {
+        round += 1
+        let mine = round
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        ear.turn(to: request)
+        // Answers on the main queue.
+        task = recognizer?.recognitionTask(with: request) { [weak self] result, error in
+            let heard = result?.bestTranscription.formattedString
+            let isDone = result?.isFinal == true || result?.speechRecognitionMetadata != nil
+            let problem = error as NSError?
+            MainActor.assumeIsolated { self?.take(mine, heard, isDone, problem) }
+        }
+    }
+
+    private func take(_ from: Int, _ heard: String?, _ isDone: Bool, _ problem: NSError?) {
+        guard from == round, !isOver else { return }
+        if let heard, !heard.isEmpty {
+            // Some versions of macOS begin the new text without a word about it: all at once it is much shorter.
+            if heard.count * 2 < now.count, !now.hasPrefix(heard) { keep() }
+            now = heard
+            tell(id, text, "on")
+        }
+        if let problem {
+            // Dictation is off in the settings.
+            if problem.domain == "kLSRErrorDomain", problem.code == 201 { return end("off") }
+            // Nothing was said: that is no failure, and macOS says so in this way.
+            let isSilence = problem.domain == "kAFAssistantErrorDomain" && [203, 1110].contains(problem.code)
+            return end(isSilence || isEnding || !text.isEmpty ? "" : "failed")
+        }
+        guard isDone else { return }
+        keep()
+        if isEnding { end("") } else { begin() }
+    }
+
+    private func keep() {
+        said = text
+        now = ""
+    }
+
+    /// The owner has said all. The last words come a moment later.
+    func stop() {
+        guard !isOver, !isEnding else { return }
+        isEnding = true
+        guard engine.isRunning || task != nil else { return end("") }
+        silence()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            end("")
+        }
+    }
+
+    private func silence() {
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        ear.turn(to: nil)
+    }
+
+    func end(_ how: String) {
+        guard !isOver else { return }
+        isOver = true
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        if task != nil, !isEnding { silence() }
+        task?.cancel()
+        task = nil
+        tell(id, text, how)
+    }
+}
+
+extension AppDelegate {
+    /// What the page wants: a number and a language to begin, anything else to stop.
+    func listen(_ what: Any) {
+        guard let what = what as? [String: Any], let id = what["id"] as? Int, let language = what["language"] as? String else {
+            listening?.stop()
+            return
+        }
+        listening?.end("")
+        let next = Listening(id: id, language: language) { [weak self] id, text, how in
+            Task { await self?.callPage("hears", id, text, how) }
+        }
+        listening = next
+        Task { await next.start() }
+    }
+
+    // Nobody sees any more that the microphone is on.
+    func windowWillClose(_ notification: Notification) { listening?.stop() }
+}

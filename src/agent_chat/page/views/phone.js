@@ -2,6 +2,7 @@
 // list, the chat and the tools side by side; a phone has room for one of them at a time.
 import { $, answered, calm, el, icon, keepChat, onPhone, phoneEvents, press, t, tell, words } from "../shared/base.js";
 import { isAimed, letGo, takeOver, waiting } from "./box/box.js";
+import { stopVoice } from "./box/voice.js";
 import { chat, on, setView, toKeep, unseen } from "../shared/chat.js";
 import { isStuck } from "./list.js";
 import { areFound } from "./log/found.js";
@@ -57,7 +58,7 @@ export function goBack() {
   if (isLarge()) return hide(), true;
   const sheet = [...document.querySelectorAll("dialog[open]")].at(-1);
   if (sheet) return sheet.close(), true;
-  if (closeOver() || backTo()) return true;
+  if (stopVoice() || closeOver() || backTo()) return true;
   if (chat.view) return showNames(), true;
   return isAimed() && letGo();
 }

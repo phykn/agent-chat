@@ -3,6 +3,7 @@ import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, word
 import { agent, chat, isGuest, isOpen, kindOf, KINDS, on, post, PROGRAMS, putAway } from "../../shared/chat.js";
 import { known, MENTION, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
 import { closeList, keyInNames, typed } from "./names.js";
+import { check, hush, isListening } from "./voice.js";
 import { face } from "../list.js";
 import { toWhom } from "../log/items.js";
 import { aimAt, goAside } from "../log/log.js";
@@ -155,7 +156,8 @@ export function drawBox() {
   }
   goes.title = to.length > 1 ? names : to.length ? t("Choose whom it goes to", "받을 상대 고르기") : t("Everyone gets it. All may answer, and one does the work. Press to choose just one", "모두가 받아요. 다 같이 답하고, 일은 한\u00a0명이 맡아요. 누르면 한\u00a0명만 고를 수 있어요");
   const one = to.length === 1 && agent(to[0]), isAway = one ? one.state === "away" && !one.opens : !to.length && chat.loaded && chat.agents.every((a) => a.state === "away");
-  const hint = re ? t("Write your answer", "답을 쓰세요")
+  const hint = isListening() ? t("Listening. Say what you want to write", "듣고 있어요. 말하면 여기에 적어요")
+    : re ? t("Write your answer", "답을 쓰세요")
     : isAway ? one ? one.out ? t("It gets this once you bring it back", "글을 남기면 다시 부를 때 받아요") : t("It gets this when it is back", "글을 남기면 돌아와서 받아요")
       : chat.agents.some((a) => a.opens) ? t("Their windows are closed. Call one with @name", "창이 닫혀 있어요. @이름으로 부르면 와요")
       : t("No AI is here now. The next one that joins gets this", "지금 AI가 없어요. 글을 남기면 다음에 들어온 AI가 받아요")
@@ -180,7 +182,7 @@ function notice({ text, again, word, undo, waits }) {
     ...(undo ? [press("btn", "", undo, t("Undo", "되돌리기"))] : waits && onPhone ? [!isSaid && press("btn", "", again, t("Try Again", "다시 시도")), press("btn", "", close, t("Cancel", "취소"))]
       : [again && press("btn", "", again, word || t("Try Again", "다시 시도")), press("round small", t("Close", "닫기"), close, icon("x"))])));
 }
-function tellOwner(text, again, stays, word) {
+export function tellOwner(text, again, stays, word) {
   info = text && { text, again, word, stays, view: chat.view };
   drawBox();
 }
@@ -238,14 +240,25 @@ export function size() {
   $("send").disabled = !box.value.replace(/@[\p{L}\p{N}_-]*/gu, "").trim();
 }
 box.oninput = () => {
+  hush(); // from here on the owner writes by hand
+  changed();
+  typed();
+};
+// Puts there what was heard. at: where the cursor stands then.
+export function write(text, at) {
+  box.value = text;
+  box.setSelectionRange(at, at);
+  changed();
+  if (at === text.length) box.scrollTop = box.scrollHeight;
+}
+function changed() {
   now().text = box.value;
   if (info?.view === chat.view && !info.stays) info = null;
   gone = null;
   keep();
   size();
   drawBox();
-  typed();
-};
+}
 // Its lines break elsewhere when it gets wider or narrower: in another window, or beside a long name.
 let across = 0;
 new ResizeObserver(() => {
@@ -262,6 +275,7 @@ export function type(text) {
 }
 // Another view has its own draft and its own aim.
 export function showDraft() {
+  check();
   box.value = now().text;
   size();
   drawBox();
@@ -312,6 +326,7 @@ function warning(text) {
 function send() {
   const text = box.value.trim(), d = now();
   if (!text || $("send").disabled || flying) return;
+  hush();
   const problem = warning(text);
   if (problem) return tellOwner(problem);
   const asker = unknownAim();

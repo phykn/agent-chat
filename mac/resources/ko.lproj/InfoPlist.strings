@@ -1,1 +1,3 @@
 "NSBluetoothAlwaysUsageDescription" = "이 Mac을 Muse와 한 번 연결해, 새 글이 오면 Muse를 부를 수 있게 해요.";
+"NSMicrophoneUsageDescription" = "마이크 버튼을 누른 동안만 듣고, 말한 것을 글로 적어요.";
+"NSSpeechRecognitionUsageDescription" = "말한 것을 이 Mac 안에서 글로 바꿔요. 소리는 밖으로 보내지 않아요.";

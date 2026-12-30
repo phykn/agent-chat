@@ -109,7 +109,7 @@
 .phone .acts { margin-bottom: -16px; }
 .phone .talk.open .pair { position: sticky; top: 4px; z-index: 2; align-self: start; }
 .phone .ask.line-to:active { background: var(--press-2); }
-.phone :is(#send, #jump, .pic:enabled):active { filter: brightness(.85); }
+.phone :is(#send, #speak, #jump, .pic:enabled):active { filter: brightness(.85); }
 .phone .body a:active { background: var(--press-2); border-radius: 4px; }
 /* Whoever presses a picture, a link or an answer wants that, and not them as well. */
 .phone .item:has(> .in :is(a, button):hover) > .acts { visibility: hidden; }
@@ -136,12 +136,14 @@
 .phone #aim { padding-block: 9px 6px; margin-block: -7px -4px; }
 @media (max-width: 500px) {
   .phone #aim { margin-block: -9px -6px; }
-  /* The name goes on above the button that sends. */
-  .phone .write { margin-right: -46px; }
-  .phone #text { padding-right: 46px; }
+  /* The name goes on above the buttons. */
+  .phone #form { --beside: 46px; }
+  .phone #form:has(#speak:not([hidden])) { --beside: 94px; }
+  .phone .write { margin-right: calc(-1 * var(--beside)); }
+  .phone #text { padding-right: var(--beside); }
 }
 .phone #aim:has(+ #let-go[hidden]) { max-width: 100%; }
-.phone #send { width: 38px; height: 38px; border-radius: 19px; }
+.phone :is(#send, #speak) { width: 38px; height: 38px; border-radius: 19px; }
 .phone #text { font-size: 1.5rem; line-height: 1.6; max-height: max(1.6em + 4px, min(11.2em + 4px, 40vh)); max-height: calc(max(1.6em, min(11.2em, round(down, 40vh, 1.6em))) + 4px); }
 /* While nobody types, more of the room is for the chat. */
 .phone body:not(.typing) #text { max-height: min(4.8em + 4px, 40vh); }
