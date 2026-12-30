@@ -623,14 +623,14 @@ def test_all_that_can_be_marked_at_once_on_the_phone_is_one_message(chat):
 def test_the_box_is_as_high_as_its_text_however_wide_it_is(chat):
     page = chat.phone()
     page.js("text.focus(); document.body.classList.add('typing')")
-    page.type("창이 좁아지면 이 글은 여러 줄로 나뉘어요.")
+    page.type("창이 좁아지면 여러 줄로 나뉘어요.")
     fits = "return Math.abs(text.scrollHeight - text.clientHeight) < 2"
     page.until(fits)
     page.ask(size=[260, 760])
     page.until("return innerWidth", 260)
     page.until(fits)
     # Its place alone gets narrower.
-    page.js("window.was = text.clientHeight; form.style.width = '220px'")
+    page.js("window.was = text.clientHeight; form.style.width = '210px'")
     page.until("return text.clientHeight > was")
     page.until(fits)
     page.js("form.style.width = ''")
