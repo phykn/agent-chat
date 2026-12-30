@@ -208,7 +208,7 @@ def test_another_text_size_on_the_phone_leaves_what_is_read_in_its_place(chat):
     page.until("return jump.hidden", False)
     where = """
         const one = [...document.querySelectorAll("#flow [data-id]")].find((one) => one.getBoundingClientRect().bottom > bar.getBoundingClientRect().bottom);
-        return [one.dataset.id, Math.round(one.getBoundingClientRect().top)]"""
+        return [one.dataset.id, one.getBoundingClientRect().top]"""
     sizes = "return [Math.round(parseFloat(document.documentElement.style.fontSize)), document.documentElement.dataset.zoom]"
     assert page.js(sizes) == [13, "11"]
     for scale, size in ((0.9, 10), (1.6, 18), (1.2, 13)):
