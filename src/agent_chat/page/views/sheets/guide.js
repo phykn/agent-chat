@@ -13,14 +13,14 @@ const ASKS = t("If it asks for permission, choose “don't ask again”.", "허�
 // Whether its window may be closed: that differs, and nobody would guess it.
 const STAYS = {
   claude: t("You may close its window. It still comes when you call it by name.", "창은 닫아도 돼요. 이름으로 부르면 와요."),
-  codex: t("With its window closed, it cannot answer.", "창을 닫으면 답하지 못해요."),
+  codex: t("It can't answer once you close its window.", "창을 닫으면 답을 못 해요."),
 };
 const ON_MAC = onPhone ? [" on your Mac", "Mac에서 "] : ["", ""];
 const WHAT = {
-  pickle: t("An AI for errands such as bookings. It needs a free Cloudflare account.", "예약 같은 심부름을 하는 AI예요. 무료 Cloudflare 계정이 필요해요."),
-  muse: t("Meta's AI, which also draws. You connect it with your phone.", "그림도 그리는 Meta의 AI예요. 핸드폰으로 연결해요."),
-  claude: t(`Anthropic's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.claude}`, `코드를 짜는 Anthropic의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.claude}`),
-  codex: t(`OpenAI's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.codex}`, `코드를 짜는 OpenAI의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.codex}`),
+  pickle: t("An AI that runs errands, like bookings. You need a free Cloudflare account.", "예약 같은 심부름을 해 주는 AI예요. 무료 Cloudflare 계정이 있어야 해요."),
+  muse: t("Meta's AI. It can draw, too. You connect it with your phone.", "Meta에서 만든 AI예요. 그림도 그려 줘요. 핸드폰으로 연결해요."),
+  claude: t(`Anthropic's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.claude}`, `Anthropic에서 만든 코딩 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.claude}`),
+  codex: t(`OpenAI's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.codex}`, `OpenAI에서 만든 코딩 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.codex}`),
 };
 // How a Muse or a Pickle that is connected stands.
 export const stands = (a) => (a.out ? t("You removed it from the chat. Bring it back under “Not in the chat” at the end of the list.", "채팅에서 내보냈어요. 목록 맨 아래 “채팅에 없는 AI”에서 다시 부를 수 있어요.")
@@ -28,7 +28,7 @@ export const stands = (a) => (a.out ? t("You removed it from the chat. Bring it 
   : t("Connected. Write to it, and it comes right away.", "연결됐어요. 글을 쓰면 바로 와요."));
 function row(kind) {
   const [a] = chat.agents.filter((a) => a.kind === kind), names = chat.agents.filter((a) => a.kind === kind && a.state !== "away").map((a) => a.name).join(", ");
-  if (!isGuest(kind)) return [kind, names ? t(`Here now: ${names}. For another, write “${SHOWN}” in its window.`, `지금 있어요: ${names}. 더 부르려면 ${onPhone ? "Mac의 " : ""}다른 창에도 “${SHOWN}”라고 쓰세요.`) + " " + STAYS[kind] : WHAT[kind], t("Copy", "복사")];
+  if (!isGuest(kind)) return [kind, names ? t(`Here now: ${names}. For another, write “${SHOWN}” in its window.`, `지금 ${names} 있어요. 더 부르려면 ${onPhone ? "Mac의 " : ""}다른 창에도 “${SHOWN}”라고 쓰세요.`) + " " + STAYS[kind] : WHAT[kind], t("Copy", "복사")];
   return [kind, a && (kind !== "muse" || a.paired) ? stands(a) : WHAT[kind] + (onPhone ? t(" Do that on your Mac.", " 연결은 Mac에서 해요.") : ""), !a || kind === "muse" && !a.paired ? t("Connect", "연결") : kind === "pickle" && !a.seen ? t("Show Invitation", "초대장 보기") : t("Connection", "연결 보기")];
 }
 function copyJoin(e) {
@@ -42,7 +42,7 @@ export function drawRows(list) {
   if (list.dataset.look === look) return;
   list.dataset.look = look;
   const line = (name, mark, title, text, word, act) => el("li", name, el("span", "tile", mark), el("span", "", el("b", "", title), el("small", "", ...words(text))), act && press("btn", "", act, word));
-  const say = line("", ring("", { dot: true }), t("Say something", "말 걸기"), t("Everyone gets what you write. For just one, " + (onPhone ? "tap its name under “AIs”." : "click its name on the left."), "글을 쓰면 모두가 받아요. 한\u00a0명에게만 쓰려면 " + (onPhone ? "AI 메뉴" : "왼쪽") + "에서 이름을 누르세요."), t("Try It", "써 보기"), () => {
+  const say = line("", ring("", { dot: true }), t("Say something", "말 걸기"), t("What you write goes to everyone. To reach just one, " + (onPhone ? "tap its name under “AIs”." : "click its name on the left."), "글을 쓰면 모두에게 가요. 한\u00a0명에게만 쓰려면 " + (onPhone ? "AI 메뉴" : "왼쪽") + "에서 이름을 누르세요."), t("Try It", "써 보기"), () => {
     closeAll();
     closeOver();
     setView(null);
@@ -75,10 +75,10 @@ export function drawNothing() {
   const box = $("nothing");
   if (box.hidden) return;
   if (chat.view || chat.messages.length) {
-    const say = t(`No messages with ${chat.view} yet.`, `${chat.view}: 아직 나눈 글이 없어요.`);
+    const say = t(`No messages with ${chat.view} yet.`, `아직 ${chat.view}에게 말을 안 걸었어요.`);
     if (box.textContent !== say) box.replaceChildren(el("p", "none", say));
   } else if (!box.querySelector(".guide")) {
     box.replaceChildren(el("div", "start", ring("gather", { dot: true }), el("h1", "", t("Bring your AIs into one room", "내 AI들을 한 채팅방에 모으세요")),
-      el("p", "lead", el("span", "", t("Write here, and they read it and do the work.", "여기에 쓰면 AI들이 읽고 일해요.")), " ", el("span", "", t("You also see all they tell each other.", "AI끼리 나눈 이야기도 모두 보여요."))), rows("guide")));
+      el("p", "lead", el("span", "", t("Write here, and they read it and do the work.", "여기에 쓰면 AI들이 읽고 일해요.")), " ", el("span", "", t("You also see all they tell each other.", "AI끼리 나눈 이야기도 다 보여요."))), rows("guide")));
   }
 }

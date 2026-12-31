@@ -73,12 +73,12 @@ function openMore() {
 function buildMore() {
   const row = (name, text, button) => el("li", "", el("span", "", el("b", "", name), el("small", "", ...words(text))), button);
   const notify = toggle(t("New Messages", "새 글 알림"), (on) => tell({ set: { notify: on } }));
-  const lock = toggle(t("Lock", "열 때 잠금 확인"), (on) => tell({ set: { lock: on } }));
+  const lock = toggle(t("Lock", "앱 잠금"), (on) => tell({ set: { lock: on } }));
   const take = press("btn go", "", () => tell({ update: true })), update = row("", "", take), own = el("p", "version");
-  const awake = row(t("Without Delay", "늦지 않게 받기"), t("To save the battery, Android may hold notifications back. Allow it, and they come at once.", "배터리를 아끼느라 알림이 늦을 수 있어요. 허용하면 바로 와요."),
+  const awake = row(t("Instant Notifications", "알림 바로 받기"), t("Android may delay notifications to save battery. Allow this to get them right away.", "배터리를 아끼느라 알림이 늦을 수 있어요. 허용하면 바로 와요."),
     press("btn", "", () => tell({ allow: "battery" }), t("Allow", "허용")));
-  const line = row(t("Connection to Your Mac", "Mac과의 연결"), "", press("btn bad", "", async () => {
-    if (await sure(t("Disconnect this phone?", "이 핸드폰의 연결을 끊을까요?"), t("This removes the chat from this phone. To use it here again, scan the code on your Mac.", "이 핸드폰에서 채팅이 사라져요. 다시 쓰려면 Mac에 나오는 코드를 찍으세요."), t("Disconnect", "연결 끊기"))) tell({ disconnect: true });
+  const line = row(t("Connection to Your Mac", "Mac 연결"), "", press("btn bad", "", async () => {
+    if (await sure(t("Disconnect this phone?", "이 핸드폰 연결을 끊을까요?"), t("The chat will be removed from this phone. To use it here again, scan the code on your Mac.", "이 핸드폰에서 채팅이 사라져요. 다시 쓰려면 Mac에 나오는 코드를 찍으면 돼요."), t("Disconnect", "연결 끊기"))) tell({ disconnect: true });
   }, t("Disconnect", "끊기")));
   // The text is as large as everywhere on the phone, and how to use the chat stands under the AIs.
   $("more-in").replaceChildren(el("ul", "set", update, notify.li, awake, lock.li, line), own);
@@ -87,19 +87,19 @@ function buildMore() {
     update.hidden = !mine.update;
     update.querySelector("b").textContent = t(`New Version ${mine.newest}`, `새 버전 ${mine.newest}`);
     update.querySelector("small").textContent = {
-      soon: t("It comes by itself while you do not use the phone.", "핸드폰을 안 쓸 때 저절로 바뀌어요."),
-      failed: t("It did not work. If it fails again, remove the app and install it anew with the code on your Mac.", "바꾸지 못했어요. 또 안 되면 앱을 지우고 Mac에 나오는 코드로 새로 설치하세요."),
-    }[mine.update] || t("The app closes. Then open it again.", "앱이 닫히면 다시 열어 주세요.");
+      soon: t("It updates by itself while you're not using the phone.", "핸드폰을 안 쓸 때 알아서 업데이트돼요."),
+      failed: t("That didn't work. If it fails again, remove the app and reinstall it with the code on your Mac.", "업데이트를 못 했어요. 또 안 되면 앱을 지우고 Mac에 나오는 코드로 다시 설치해 주세요."),
+    }[mine.update] || t("The app will close. Just open it again.", "앱이 닫히면 다시 열어 주세요.");
     take.disabled = mine.update === "busy";
-    take.textContent = take.disabled ? t("Getting It…", "받는 중…") : t("Update", "업데이트");
+    take.textContent = take.disabled ? t("Downloading…", "받는 중…") : t("Update", "업데이트");
     notify.box.checked = Boolean(mine.notify && mine.allowed);
-    notify.say.textContent = mine.notify && !mine.allowed ? t("Android blocks them. Press the switch and allow them.", "안드로이드가 막고 있어요. 스위치를 눌러 허용해 주세요.")
-      : t("For messages to you while you are not looking here.", "채팅을 안 볼 때 나에게 온 글을 알려 줘요.");
+    notify.say.textContent = mine.notify && !mine.allowed ? t("Notifications are off in Android. Press the switch to allow them.", "안드로이드에서 알림이 꺼져 있어요. 스위치를 눌러서 허용해 주세요.")
+      : t("For messages to you while you're not looking at the chat.", "채팅을 안 볼 때 나에게 온 글을 알려 줘요.");
     awake.hidden = !(notify.box.checked && mine.saves);
     lock.box.checked = Boolean(mine.lock && mine.canLock);
     lock.box.disabled = !mine.canLock;
     lock.say.textContent = mine.canLock ? t("Your fingerprint or screen lock opens the chat. Screenshots stay black.", "지문이나 화면 잠금을 풀어야 채팅이 보여요. 화면 캡처도 안 돼요.")
-      : t("This phone has no screen lock. Set one up in its settings first.", "화면 잠금이 없어요. 핸드폰 설정에서 먼저 만드세요.");
+      : t("This phone has no screen lock. Set one up in its settings first.", "화면 잠금이 없어요. 핸드폰 설정에서 먼저 켜 주세요.");
     line.querySelector("small").textContent = phoneEvents.readyState ? t("Connected.", "연결돼 있어요.") : t("Not connected.", "연결이 끊겼어요.");
   };
 }

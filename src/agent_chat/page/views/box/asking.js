@@ -7,7 +7,7 @@ import { face } from "../list.js";
 import { goAside } from "../log/log.js";
 import { itemsOf, strip } from "../pictures/tiles.js";
 
-const titleOf = (m) => (isOpen(m.id) ? t(`${m.sender} asks`, `${m.sender}의 질문`) : t(`Answering ${m.sender}`, `${m.sender}의 글에 답하기`));
+const titleOf = (m) => (isOpen(m.id) ? t(`${m.sender} asks`, `${m.sender}의 질문`) : t(`Answering ${m.sender}`, `${m.sender}에게 답하기`));
 export function lineTo(m) {
   const asked = isOpen(m.id) && question(shown(m))[1];
   return press("ask line-to", "", () => goAside(m.id), face(m.sender, isOpen(m.id) ? "asks" : "", kindOf(m.sender, m)),
@@ -33,5 +33,5 @@ export function choices(m, isAim) {
   // The Mac has its cursor in the box already. On a phone this brings up the keyboard. The second click of two would meet the next
   // question.
   return el("div", "quick", (!isAim || onPhone) && press("btn to-answer", "", () => answer(m), t("Answer", "답하기")),
-    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), (e) => e.detail < 2 && drop(m), t("No Answer", "답 안 하기")));
+    press("btn quiet", t("Skip this question without answering", "답하지 않고 넘어가요"), (e) => e.detail < 2 && drop(m), t("No Answer", "답 안 하기")));
 }

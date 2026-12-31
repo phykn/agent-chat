@@ -76,7 +76,7 @@ def test_with_an_answer_to_the_last_line_the_ones_before_it_wait_no_more(chat, s
         store.set_working(name, False)
     store.db.execute("update messages set at = ?", (ago(minutes=5),))
     page.reload()
-    waits = "return [...document.querySelectorAll('.own .meta')].filter((m) => m.innerText.includes('답 없음')).length"
+    waits = "return [...document.querySelectorAll('.own .meta')].filter((m) => m.innerText.includes('답이 없어요')).length"
     page.until(waits, 2)
     chat.says("web", "고쳤어요", chat.get()["messages"][-1]["id"])
     page.until(waits, 0)
@@ -99,7 +99,7 @@ def test_four_kinds_of_ai_stand_on_one_level(chat, store, monkeypatch):
     page.count("#agents .you.stuck", 0)
     page.send("@lab 시험을 돌려 줘")
     page.count("#agents .you.stuck", 1)
-    page.shows(".own .meta", "lab에게.*그 창에서 멈췄어요")
+    page.shows(".own .meta", "lab에게.*창에서 멈춰 있어요")
     page.click("#fold")
     page.until("return Boolean(document.querySelector('.folded #agents .you.stuck')?.getBoundingClientRect().width)")
     # In the view of one the box says whom a nickname calls as well, and they get it.
@@ -121,7 +121,7 @@ def test_four_kinds_of_ai_stand_on_one_level(chat, store, monkeypatch):
             page.shows("dialog h2", "AI 연결")
         page.until("return [...document.querySelectorAll('dialog .ais b')].map((name) => name.innerText).slice(0, 4)", ["Pickle", "Muse", "Claude Code", "Codex"])
         assert page.js("return [...document.querySelectorAll('dialog .ais li')].slice(0, 4).every((row) => row.querySelector('.tile') && row.querySelector('small').innerText && row.querySelector('button'))")
-        page.shows("dialog .claude small", "지금 있어요: web, novel")
+        page.shows("dialog .claude small", "지금 web, novel 있어요")
         page.js("document.querySelector('dialog').close()")
 
 
@@ -138,7 +138,7 @@ def test_a_closed_codex_says_that_it_has_to_be_open(chat, store, monkeypatch):
     page.send("테스트 돌려 줘")
     page.shows(".own .meta", "닫혀 있어요. Codex에서 이 대화를 다시 열면 받아요")
     page.click("#help")
-    page.shows("dialog .codex small", "창을 닫으면 답하지 못해요")
+    page.shows("dialog .codex small", "창을 닫으면 답을 못 해요")
     page.shows("dialog .claude small", "창은 닫아도 돼요")
 
 
@@ -154,12 +154,12 @@ def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypat
     buttons = "return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)"
     assert page.js(buttons) == ["내보내기"]
     page.send("7장을 고쳐 줘")
-    page.shows("#agents .row[aria-pressed=true]", "부르는 중")
+    page.shows("#agents .row[aria-pressed=true]", "부르고 있어요")
     # It has begun, and nobody sees it.
     unseen.add("novel")
     chat.ask("novel", "read")
-    page.shows("#agents .row[aria-pressed=true]", "창 없이 일하는 중")
-    page.shows("#title .state", "끝날 때까지 그 창을 열지 마세요")
+    page.shows("#agents .row[aria-pressed=true]", "창 없이 일하고 있어요")
+    page.shows("#title .state", "끝날 때까지 창을 열지 마세요")
     page.count("#agents .you.stuck", 0)
     page.until(buttons, ["멈추기", "내보내기"])
     # In a small window the two leave room for what it is doing.
@@ -168,7 +168,7 @@ def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypat
     page.until(is_cut, False)
     page.ask(size=[1200, 600])
     page.click("#title .btn", "멈추기")
-    page.shows("dialog[open]", "novel: 멈출까요\\?.*지금 하던 일을 그만둬요")
+    page.shows("dialog[open]", "novel 멈출까요\\?.*지금 하던 일을 그만둬요")
     page.click("dialog[open] .btn", "멈추기")
     page.until(buttons, ["내보내기"])
     assert halted == ["novel"]
@@ -180,12 +180,12 @@ def test_a_closed_session_is_sent_out_and_taken_off_the_list(chat, store, monkey
     store.db.execute("update agents set seen = ? where name = 'novel'", (ago(minutes=10),))
     page = chat.open()
     page.click(".row", "novel")
-    page.shows("#title .state", "일하던 폴더나 대화가 없어져서 창을 열지 못해요")
+    page.shows("#title .state", "일하던 폴더나 대화가 없어져서 창을 못 열어요")
     page.click("#title .btn", "내보내기")
     page.click("dialog[open] .btn", "내보내기")
     page.until("return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)", ["다시 부르기", "목록에서 지우기"])
     page.click("#title .btn", "목록에서 지우기")
-    page.shows("dialog[open]", "novel: 목록에서 지울까요\\?.*나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요")
+    page.shows("dialog[open]", "novel 목록에서 지울까요\\?.*나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요")
     page.click("dialog[open] .btn", "지우기")
     page.until("return at.text('#agents').includes('novel')", False)
     page.shows("#agents .row[aria-pressed=true]", "전체 대화")
@@ -208,21 +208,21 @@ def test_one_is_sent_out_of_the_chat_and_brought_back(chat, store):
     page = chat.open()
     page.click(".row", "novel")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요\\?.*보거나 쓰지 못해요.*나눈 글은 남고, 다시 부를 수 있어요\\.\n")
+    page.shows("dialog[open]", "novel 채팅에서 내보낼까요\\?.*보지도 쓰지도 못해요.*나눈 글은 남고, 다시 부를 수 있어요\\.\n")
     page.click("dialog[open] .btn", "취소")
     page.count("dialog[open]", 0)
     assert [a["name"] for a in store.list_agents()] == ["web", "novel"]
     # At work, its answer would be lost, and the owner should know.
     page.send("7장을 고쳐 줘")
-    page.shows("#agents", "부르는 중")
+    page.shows("#agents", "부르고 있어요")
     chat.ask("novel", "read")
-    page.shows("#title .state", "작업 중")
+    page.shows("#title .state", "일하는 중")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "하던 일의 결과는 올라오지 않아요")
+    page.shows("dialog[open]", "하던 일 결과도 안 올라와요")
     page.click("dialog[open] .btn", "내보내기")
     page.shows("#title .state", "^방금 내보냈어요$")
     page.until(names, ["전체 대화", "web", "채팅에 없는 AI 1명", "novel"])
-    page.shows(".own .meta", "내보내서 답이 오지 않아요")
+    page.shows(".own .meta", "내보내서 답이 안 와요")
     # What is written to it waits for the owner to bring it back.
     page.until("return document.querySelector('#text').placeholder", "글을 남기면 다시 부를 때 받아요")
     page.send("8장도 봐 줘")
@@ -231,7 +231,7 @@ def test_one_is_sent_out_of_the_chat_and_brought_back(chat, store):
     page.click(".row", "전체 대화")
     page.until(names, ["전체 대화", "web", "채팅에 없는 AI 1명"])
     page.send("@all 다들 어때?")
-    page.shows("#agents", "부르는 중")
+    page.shows("#agents", "부르고 있어요")
     chat.ask("web", "read")
     page.until("return [...document.querySelectorAll('.own .meta')].at(-1).innerText.replace(/\\s+/g, ' ').replace(/오[전후] \\d+:\\d+/, '-')", "모두에게 - 읽음")
     page.type("@")
@@ -267,7 +267,7 @@ def test_a_pickle_that_is_out_says_so_where_its_connection_is(chat, store):
     page = chat.open()
     page.click(".row", "pickle")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "나눈 글과 연결은 남고, 다시 부를 수 있어요\\.\n")
+    page.shows("dialog[open]", "나눈 글과 연결은 남고, 언제든 다시 부를 수 있어요\\.\n")
     page.click("dialog[open] .btn", "내보내기")
     page.shows("#title .state", "방금 내보냈어요")
     page.click("#help")
@@ -936,20 +936,20 @@ def test_a_new_version_can_be_had_in_the_settings(chat):
     page.click("#open-settings")
     names = "return [...document.querySelectorAll('dialog .set:not(.ais) b')].filter((one) => one.offsetWidth).map((one) => one.innerText)"
     # What the app has not told does not show.
-    usual = ["알림", "글자 크기", "로그인할 때 열기", "AI 연결", "핸드폰에서 쓰기", "대화 기록 지우기"]
+    usual = ["알림", "글자 크기", "Mac 켤 때 같이 열기", "AI 연결", "핸드폰에서 쓰기", "대화 기록 지우기"]
     page.until(names, usual)
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '', busy: false, failed: false })")
     page.shows("dialog .version", "Agent Chat 0.3.0")
     assert page.js(names) == usual
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: false, failed: false })")
     page.until(names, ["새 버전 0.3.1", *usual])
-    page.shows("dialog", "새 버전 0.3.1\\s+앱이 다시 열려요. 대화와 연결은 그대로예요")
+    page.shows("dialog", "새 버전 0.3.1\\s+앱이 꺼졌다가 다시 켜져요. 대화와 연결은 그대로예요")
     page.click("dialog .btn", "업데이트")
     chat.until(lambda: page.told("update") is True)
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: true, failed: false })")
     page.until("return [...document.querySelectorAll('dialog .btn.go')].map((one) => [one.innerText, one.disabled])[0]", ["받는 중…", True])
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: false, failed: true })")
-    page.shows("dialog", "지난번에 켜지지 않아서 지금 버전으로 돌아왔어요")
+    page.shows("dialog", "지난번에 새 버전이 안 켜져서 지금 버전으로 돌아왔어요")
 
 
 def test_the_app_changes_its_version_only_while_nobody_would_notice(chat, store):
@@ -1037,7 +1037,7 @@ def test_the_phone_is_connected_in_three_steps(chat):
     page.until("return document.querySelector('.qr svg')?.getAttribute('viewBox')", "0 0 2 2")
     # If the Mac heard nothing of that, it says what helps.
     page.js("Object.assign(link, { came: true })")
-    page.shows("dialog[open]", "앱을 열면 이어져요. 핸드폰에서 끊었거나 앱을 새로 깔았으면 ‘새\\s코드’를 누르세요")
+    page.shows("dialog[open]", "앱을 열면 연결돼요. 핸드폰에서 끊었거나 앱을 새로 깔았으면 ‘새\\s코드’를 누르세요")
 
 
 def test_a_pickle_of_version_02_can_be_connected_anew(chat, store):
@@ -1049,13 +1049,13 @@ def test_a_pickle_of_version_02_can_be_connected_anew(chat, store):
     page.click("dialog .pickle button")
     page.shows("dialog[open]", "새로 연결하기")
     page.click("dialog button", "새로 연결하기")
-    page.shows("dialog.sure", "부를 때 바로 와요.*Cloudflare에서 ‘agent-chat-1a2b’를 지워도 돼요")
+    page.shows("dialog.sure", "부르자마자 와요.*Cloudflare에서 ‘agent-chat-1a2b’를 지워도 돼요")
     page.click("dialog.sure .btn", "취소")
     page.count("dialog.sure", 0)
     assert page.js("return posted") == []
     page.click("dialog button", "새로 연결하기")
     page.click("dialog.sure .btn", "새로 연결")
-    page.shows("dialog[open]", "복사해서 Pickle 앱에서 보내세요")
+    page.shows("dialog[open]", "복사해서 Pickle 앱에서 보내 주세요")
     assert page.js("return posted.map((one) => one.connect)") == [True]
     page.shows("dialog[open]", "초대장 복사")
 

@@ -18,8 +18,8 @@ func menuLines(_ state: [String: Any]) -> [MenuLine] {
     }
     let working = (state["working"] as? [Any] ?? []).compactMap { $0 as? String }
     let names = short(working.joined(separator: ", "))
-    let atWork = working.count > 3 ? t("\(working.count) AIs working", "AI \(working.count)명 작업 중")
-        : t("\(names) working", "\(names) 작업 중")
+    let atWork = working.count > 3 ? t("\(working.count) AIs working", "AI \(working.count)명 일하는 중")
+        : t("\(names) working", "\(names) 일하는 중")
     return questions.prefix(5) + (working.isEmpty ? [] : [MenuLine(title: atWork)])
 }
 

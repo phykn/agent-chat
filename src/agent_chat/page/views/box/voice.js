@@ -13,14 +13,14 @@ let heard = null;
 export const isListening = () => Boolean(heard?.isOn);
 
 const WHY = {
-  denied: onPhone ? t("Agent Chat may not use the microphone. Allow it in the phone's settings, under Apps › Agent Chat › Permissions.", "마이크 권한이 없어요. 핸드폰 설정의 앱 › Agent Chat › 권한에서 허용해 주세요.")
-    : t("Agent Chat may not listen. Allow it in System Settings › Privacy & Security, under Microphone and Speech Recognition.", "말을 들을 권한이 없어요. 시스템 설정 › 개인정보 보호 및 보안의 마이크와 음성 인식에서 허용해 주세요."),
+  denied: onPhone ? t("Agent Chat doesn't have permission to use the microphone. Allow it in the phone's settings, under Apps › Agent Chat › Permissions.", "마이크 권한이 없어요. 핸드폰 설정의 앱 › Agent Chat › 권한에서 허용해 주세요.")
+    : t("Agent Chat needs permission to use the microphone and speech recognition. Allow both in System Settings › Privacy & Security.", "마이크나 음성 인식 권한이 없어요. 시스템 설정 › 개인정보 보호 및 보안에서 둘 다 허용해 주세요."),
   none: t("This Mac has no microphone. Connect one, or earphones that have one.", "Mac에 마이크가 없어요. 마이크나 마이크가 있는 이어폰을 연결해 주세요."),
   off: t("Dictation is off. Turn it on in System Settings › Keyboard.", "받아쓰기가 꺼져 있어요. 시스템 설정 › 키보드에서 켜 주세요."),
-  language: onPhone ? t("This phone cannot turn your language into text by itself. Try the microphone of your keyboard.", "이 핸드폰은 말을 글로 바꾸지 못해요. 키보드에 있는 마이크를 써 보세요.")
-    : t("This Mac cannot turn your language into text by itself yet. Add it in System Settings › Keyboard › Dictation.", "이 Mac은 아직 말을 글로 바꾸지 못해요. 시스템 설정 › 키보드 › 받아쓰기에서 언어를 추가해 주세요."),
-  model: t("The phone is getting speech recognition for your language. Try again in a few minutes.", "핸드폰이 음성 인식 파일을 받고 있어요. 몇 분 뒤에 다시 눌러 주세요."),
-  failed: t("That could not be heard. Try again.", "말을 듣지 못했어요. 다시 눌러 주세요."),
+  language: onPhone ? t("Speech recognition doesn't work in your language on this phone. Try the microphone of your keyboard.", "이 핸드폰에서는 음성 인식이 안 돼요. 키보드에 있는 마이크를 써 보세요.")
+    : t("Speech recognition isn't set up for your language on this Mac. Add it in System Settings › Keyboard › Dictation.", "이 Mac에서는 아직 음성 인식이 안 돼요. 시스템 설정 › 키보드 › 받아쓰기에서 언어를 추가해 주세요."),
+  model: t("Your phone is downloading speech recognition for your language. Try again in a few minutes.", "핸드폰이 음성 인식 파일을 받고 있어요. 몇 분 뒤에 다시 눌러 주세요."),
+  failed: t("Didn't catch that. Try again.", "잘 못 들었어요. 다시 눌러 주세요."),
 };
 
 /* How loud the owner speaks: a bar for each moment, the latest at the right. Drawn only when the app tells of one. */

@@ -82,8 +82,8 @@ export function receipts() {
     }
     const read = (a) => a.read_upto >= m.id, owes = (a) => a.owes.includes(m.id);
     const done = (a) => read(a) && chat.posted.get(a.name) > m.id && !owes(a);
-    const waits = t(`read, no answer ${lasting(m.at)}`, `읽음, ${lasting(m.at)} 답 없음`), isLate = m.asks && age > 18e4;
-    const stands = (a) => (a.out ? read(a) ? [t("removed from the chat, so no answer will come", "내보내서 답이 오지 않아요")] : [t("removed from the chat. It gets this once you bring it back", "내보낸 AI예요. 다시 부르면 받아요"), true]
+    const waits = t(`read, no answer ${lasting(m.at)}`, `읽었는데 ${lasting(m.at)} 답이 없어요`), isLate = m.asks && age > 18e4;
+    const stands = (a) => (a.out ? read(a) ? [t("removed from the chat, so it won't answer", "내보내서 답이 안 와요")] : [t("removed from the chat. It gets this once you bring it back", "내보낸 AI예요. 다시 부르면 받아요"), true]
       : read(a) ? a.state !== "working" && isLate && owes(a) ? [waits, true] : [t("read", "읽음")]
       : a.note ? [noteText(a.note), true] : a.state === "away" && !a.opens ? [NOT_HERE(a), true] : m.to.includes("all") && isGone(a) && !a.waits ? [LONG_AWAY, true]
       : isSlow(a) && a.state === "listening" ? [t("comes within 5 minutes", "5분 안에 와요")] : [t("not read yet", "아직 안 읽음")]);

@@ -98,7 +98,7 @@ extension AppDelegate {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             Task {
-                _ = await ask(t("Could not change “Open at Login”", "“로그인할 때 열기”를 바꾸지 못했어요"), error.localizedDescription,
+                _ = await ask(t("Could not change “Open at Login”", "“Mac 켤 때 같이 열기”를 못 바꿨어요"), error.localizedDescription,
                               [t("OK", "확인")])
             }
         }
@@ -158,7 +158,7 @@ extension AppDelegate {
         if body["update"] as? Bool == true {
             Task {
                 guard let problem = await updates.take() else { return }
-                _ = await ask(t("The update did not work", "업데이트하지 못했어요"), problem, [t("OK", "확인")])
+                _ = await ask(t("The update didn't work", "업데이트를 못 했어요"), problem, [t("OK", "확인")])
             }
         }
         if let holes = body["holes"] as? [Any] {

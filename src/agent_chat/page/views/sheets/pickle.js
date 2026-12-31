@@ -17,12 +17,12 @@ export function connectPickle() {
   };
   const isLeft = () => t(` In Cloudflare you can then delete “${old}”.`, ` 그 뒤에 Cloudflare에서 ‘${old}’를 지워도 돼요.`);
   const renew = (ready) => async () => {
-    anew = await sure(t("Connect Pickle anew?", "Pickle을 새로 연결할까요?"), t("Pickle then comes at once when you call it. You have to send it a new invitation.",
-      "그러면 부를 때 바로 와요. 새 초대장을 Pickle에게 보내야 해요.") + (ready ? isLeft() : ""), t("Connect Anew", "새로 연결"));
+    anew = await sure(t("Reconnect Pickle?", "Pickle을 새로 연결할까요?"), t("Pickle will then come right away when you call it. You'll need to send it a new invitation.",
+      "그러면 부르자마자 와요. 대신 Pickle에게 초대장을 새로 보내야 해요.") + (ready ? isLeft() : ""), t("Reconnect", "새로 연결"));
   };
   const leave = async () => {
-    if (!await sure(t("Disconnect Pickle?", "Pickle 연결을 끊을까요?"), t("Pickle can no longer come in. Afterwards tell it in its app: “Delete the Agent Chat jobs.”",
-      "Pickle이 더는 들어오지 못해요. 끊은 뒤 Pickle 앱에서 “Agent Chat 작업을 모두 지워 줘”라고 하세요.") + (old ? isLeft() : ""), t("Disconnect", "연결 끊기"))) return;
+    if (!await sure(t("Disconnect Pickle?", "Pickle 연결을 끊을까요?"), t("Pickle won't be able to come in anymore. After this, tell it in its app: “Delete the Agent Chat jobs.”",
+      "이제 Pickle이 못 들어와요. 끊고 나서 Pickle 앱에서 “Agent Chat 작업을 모두 지워 줘”라고 해 주세요.") + (old ? isLeft() : ""), t("Disconnect", "연결 끊기"))) return;
     first.stop();
     await ask("/api/pickle", { disconnect: true });
   };
@@ -30,7 +30,7 @@ export function connectPickle() {
     path: "/api/pickle",
     title: t("Connect Pickle", "Pickle 연결"),
     lead: t("Pickle works outside this Mac, so the app connects the two through Cloudflare, an internet service. It is free.",
-      "Pickle은 이 Mac 밖에서 일해서, 인터넷 서비스인 Cloudflare로 이어요. 무료예요."),
+      "Pickle은 이 Mac 밖에서 일해서, 인터넷 서비스인 Cloudflare를 통해 연결해요. 무료예요."),
     names: [OVER_CLOUDFLARE, t("Send Pickle the invitation", "Pickle에게 초대장 보내기")],
     async now(link_, act) {
       old = link_.old;
@@ -38,13 +38,13 @@ export function connectPickle() {
       const at = !link_.set_up ? 0 : link_.came ? 2 : 1, pickle = agent("pickle");
       const body = at === 0 ? first.body(link_, act)
         : !link_.connected ? [pickle?.note ? wrong(noteText(pickle.note)) : el("p", "", ...words(CONNECTING))]
-        : link_.invites ? [el("p", "", ...words(t("Copy it and send it in the Pickle app. It is in English, but Pickle answers in your language. It holds the key to this chat, so send it to nobody else.",
-            "복사해서 Pickle 앱에서 보내세요. 글은 영어지만 답은 한국어로 해요. 채팅의 열쇠가 들어 있으니 다른 사람에게 보내지 마세요."))),
+        : link_.invites ? [el("p", "", ...words(t("Copy it and send it in the Pickle app. It is in English, but Pickle answers in your language. Anyone with it can get into your chat, so don't send it to others.",
+            "복사해서 Pickle 앱에서 보내 주세요. 글은 영어지만 답은 한국어로 해요. 초대장이 있으면 내 채팅에 들어올 수 있으니, 다른 사람에게 보내지 마세요."))),
           press("btn go", "", act(invite), copied ? t("Copy Again", "다시 복사") : t("Copy Invitation", "초대장 복사")), copied && el("p", "", t("Copied. Waiting for Pickle…", "복사했어요. Pickle을 기다리고 있어요…"))].filter(Boolean)
         : [el("p", "", ...words(t("Connected. Tell Pickle “join the chat” in the Pickle app.", "연결됐어요. Pickle 앱에서 “채팅 들어가”라고 하세요.")))];
       const says = pickle ? stands(pickle) : t("Connecting to Pickle…", "Pickle에 연결하고 있어요…");
-      const again = old ? el("p", "", ...words(t("Connected anew, it comes at once when you call it.", "새로 연결하면 부를 때 바로 와요.")), " ", press("more", "", act(renew(link_.ready)), t("Connect Anew", "새로 연결하기")))
-        : link_.invites && link_.connected && el("p", "", ...words(t("If Pickle forgot how to join, send it the invitation again.", "Pickle이 들어오는 방법을 잊었으면 초대장을 다시 보내세요.")), " ",
+      const again = old ? el("p", "", ...words(t("If you reconnect it, it will come right away when you call it.", "새로 연결하면 부르자마자 와요.")), " ", press("more", "", act(renew(link_.ready)), t("Reconnect", "새로 연결하기")))
+        : link_.invites && link_.connected && el("p", "", ...words(t("If Pickle forgot how to join, send it the invitation again.", "Pickle이 들어오는 법을 잊어버렸으면 초대장을 다시 보내 주세요.")), " ",
           press("more", "", act(invite), copied ? t("Copied", "복사됨") : t("Copy Invitation", "초대장 복사")));
       const behind = link_.left_behind && el("p", "", ...words(t(`You can delete “${link_.left_behind}” in Cloudflare now.`, `이제 Cloudflare에서 ‘${link_.left_behind}’를 지워도 돼요.`)), " ",
         press("more", "", act(() => ask("/api/pickle", { cleaned: true })), t("Done", "지웠어요")));

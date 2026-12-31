@@ -38,7 +38,7 @@ extension AppDelegate {
             return serverStopped(process, error.localizedDescription)
         }
         // A page that is there stays, and connects anew by itself.
-        if pagePort == nil { showWaiting(t("Starting the chat", "채팅을 시작하는 중")) }
+        if pagePort == nil { showWaiting(t("Starting the chat", "채팅을 열고 있어요")) }
         Task { await waitForHub(process) }
     }
 
@@ -68,7 +68,7 @@ extension AppDelegate {
             let waited = start.duration(to: clock.now)
             if waited > .seconds(90) {
                 if hub.isRunning { kill(hub.processIdentifier, SIGKILL) }
-                return serverStopped(hub, t("It did not answer for 90 seconds.", "90초 동안 응답하지 않았어요."))
+                return serverStopped(hub, t("It didn't respond for 90 seconds.", "90초 동안 응답이 없었어요."))
             }
             try? await Task.sleep(for: .milliseconds(waited < .seconds(3) ? 50 : 300))
         }
@@ -120,7 +120,7 @@ extension AppDelegate {
         let title = runsTwice ? t("Agent Chat is already running", "Agent Chat이 이미 켜져 있어요") : t("The chat stopped", "채팅이 멈췄어요")
         let text = runsTwice
             ? t("Quit the other Agent Chat, then press “Restart”.", "다른 Agent Chat을 종료하고 “다시 시작”을 누르세요.")
-            : [t("Press “Restart”, or “Reinstall” if it stops again. Your messages and the list stay.",
+            : [t("Press “Restart”, or “Reinstall” if it stops again. You'll keep your messages and the list.",
                  "“다시 시작”을 누르고, 또 멈추면 “다시 설치”를 누르세요. 대화와 목록은 그대로예요."),
                problem,
                said.isEmpty ? nil : t("Last lines of ~/.agent-chat/server.log:\n", "~/.agent-chat/server.log 마지막 줄:\n")
@@ -133,7 +133,7 @@ extension AppDelegate {
             case restart: startServer()
             case again: await reinstall()
             case newer:
-                showWaiting(t("Getting the new version", "새 버전을 받는 중"), after: 0)
+                showWaiting(t("Getting the new version", "새 버전을 받고 있어요"), after: 0)
                 if let problem = await updates.take() { askWhatNow(problem) }
             default: quit()
             }

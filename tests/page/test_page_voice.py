@@ -78,7 +78,7 @@ def test_what_the_owner_does_meanwhile_counts_more_than_what_is_heard(chat):
 
 def test_the_owner_hears_why_it_does_not_listen(chat):
     page = chat.open()
-    for how, why in (("none", "마이크가 없어요"), ("denied", "시스템 설정"), ("off", "받아쓰기가 꺼져"), ("something", "듣지 못했어요")):
+    for how, why in (("none", "마이크가 없어요"), ("denied", "시스템 설정"), ("off", "받아쓰기가 꺼져"), ("something", "잘 못 들었어요")):
         page.click("#speak")
         page.js(f"agentChat.hears({page.told('listen')['id']}, '', '{how}')")
         page.shows("#asks", why)

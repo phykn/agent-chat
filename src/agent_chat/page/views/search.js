@@ -75,7 +75,7 @@ async function find() {
   const text = $("query").value.trim(), mine = ++round;
   if (!text) return draw([], itemsOf(chat.messages).reverse());
   const said = await fetched(ask("/api/search?text=" + encodeURIComponent(text)), $("hits-in"), t("Searching…", "찾고 있어요…"),
-    t("It searches once you are connected.", "다시 이어지면 찾을게요."), find, () => mine === round);
+    t("It will search once you're connected again.", "다시 연결되면 찾아볼게요."), find, () => mine === round);
   if (!said || mine !== round) return;
   // A picture is found by its own message, and by what was asked for.
   const found = said.messages.reverse(), ids = new Set(found.map((m) => m.id));
@@ -94,12 +94,12 @@ function draw(found, pictures, text, most) {
     if (!list.length) continue;
     out.push(el("h2", "", name), ...list.slice(0, 12).map((m) => hit(m, marks)));
     if (list.length > 12) {
-      const rest = () => [...list.slice(12).map((m) => hit(m, marks)), list.length >= most && el("p", "rest", t(`Only the latest ${most}. Another word finds older ones.`, `최근 ${most}개만 보여요. 낱말을 더 쓰면 오래된 글도 찾아요.`))];
+      const rest = () => [...list.slice(12).map((m) => hit(m, marks)), list.length >= most && el("p", "rest", t(`Only the latest ${most}. Another word finds older ones.`, `최근 ${most}개만 보여요. 단어를 더 쓰면 오래된 글도 찾아요.`))];
       const more = press("more", "", () => more.replaceWith(...rest().filter(Boolean)), t(`${list.length - 12} more`, `${list.length - 12}개 더 보기`));
       out.push(more);
     }
   }
-  if (!out.length) out.push(el("p", "none", text ? t(`Nothing found for “${text}”`, `“${text}”에 맞는 글이 없어요`) : t("Finds words, names and pictures in the whole chat.", "모든 대화에서 글, 이름, 그림을 찾아요.")));
+  if (!out.length) out.push(el("p", "none", text ? t(`Nothing found for “${text}”`, `“${text}” 검색 결과가 없어요`) : t("Finds words, names and pictures in the whole chat.", "모든 대화에서 글, 이름, 그림을 찾아요.")));
   box.replaceChildren(...out);
   $("hits").scrollTop = 0;
   at = -1;

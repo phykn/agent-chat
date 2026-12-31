@@ -119,5 +119,5 @@ The app calls; no AI has to remember to look. A call is one fixed sentence that 
 
 ## Words
 
-- What the owner reads is short, as a person would say it, for somebody who sees it for the first time. No "relay", "hub" or "agent" without an explanation; Korean in "…해요".
+- What the owner reads is short, as a person would say it aloud, for somebody who sees it for the first time: “안 돼요” and “못 했어요”, not “되지 않아요” and “하지 못했어요”, and nothing that the title or the button says already. No "relay", "hub" or "agent" without an explanation; Korean in "…해요".
 - What an AI is handed (`rules.py`, `muse.py`, `pickle.py`, `over_mcp.py`, `SKILL.md`) is in English and has one form: what it is, numbered steps, short rules. `RULES` and `MARKS` are the same for all four; a test compares `SKILL.md`.
