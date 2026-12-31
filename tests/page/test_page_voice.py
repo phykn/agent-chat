@@ -103,3 +103,28 @@ def test_the_microphone_is_there_only_where_the_app_can_listen(chat):
     assert page.js("return toldPhone.at(-1)") == {"listen": False}
     page.js(f"agentChat.hears({id}, '핸드폰에서 말해요', 'denied')")
     page.shows("#asks", "핸드폰 설정")
+
+
+def test_bars_show_how_loud_the_owner_speaks_and_all_can_be_taken_back(chat):
+    # How high the bar at the right is, and one further left.
+    bars = """
+        const pen = wave.getContext("2d"), high = (from) => {
+          const { data, width } = pen.getImageData(Math.floor((wave.clientWidth - from) * devicePixelRatio), 0, 1, wave.height);
+          return data.filter((one, i) => i % 4 === 3 && one > 100).length / devicePixelRatio;
+        };
+        return [high(1.5), high(7.5)]"""
+    for page, told in ((chat.open(), "return null"), (chat.phone(), "return toldPhone.findLast((one) => one.listen)?.listen")):
+        assert page.js("return [wave.hidden, unsay.hidden]") == [True, True]
+        page.js("text.value = '먼저 쓴 글'; text.oninput()")
+        id = begin(page, told)
+        page.js(f"agentChat.loud({id}, 1); agentChat.loud({id}, 0)")
+        quiet, loud = page.js(bars)
+        assert quiet <= 4 and loud > 18
+        # The text stands above the bars, and nothing leaves the box.
+        page.js(f"agentChat.hears({id}, '그리고 말한 글', 'on')")
+        assert page.js("""
+            const [up, low, all] = [text, wave, form].map((one) => one.getBoundingClientRect());
+            return [up.bottom <= low.top + 1, low.bottom <= all.bottom, low.width > 100, send.getBoundingClientRect().right <= all.right]""") == [True] * 4
+        page.click("#unsay")
+        page.js(f"agentChat.hears({id}, '늦은 말', ''); agentChat.loud({id}, 1)")
+        assert page.js("return [text.value, wave.hidden, unsay.hidden]") == ["먼저 쓴 글", True, True]
