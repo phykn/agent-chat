@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -14,9 +15,10 @@ import android.speech.SpeechRecognizer
  * Turns what the owner says into text while they speak. The phone does that by itself: the sound never leaves it. Android ends at each
  * pause, so this begins anew until the owner stops it or says nothing more.
  *
+ * loud: the same number, and how loud the owner speaks, from 0 to 1.
  * tell: the number that the page gave, all the text so far, and how it stands ("on", "" when it is over, or why it does not work).
  */
-class Listening(private val window: Activity, private val tell: (Int, String, String) -> Unit) {
+class Listening(private val window: Activity, private val loud: (Int, Float) -> Unit, private val tell: (Int, String, String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var id = 0
@@ -25,6 +27,7 @@ class Listening(private val window: Activity, private val tell: (Int, String, St
     private var now = "" // and what still does
     private var empty = 0 // how often in a row nothing was heard
     private var isEnding = false
+    private var loudAt = 0L
 
     private val text get() = listOf(said, now).filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -110,7 +113,14 @@ class Listening(private val window: Activity, private val tell: (Int, String, St
         }
 
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(loud: Float) {}
+        /** Android tells it in a decibel of its own: about -2 is silence, and 10 is loud. */
+        override fun onRmsChanged(decibels: Float) {
+            val at = SystemClock.uptimeMillis()
+            if (recognizer !== from || isEnding || at - loudAt < BETWEEN) return
+            loudAt = at
+            loud(id, ((decibels + 2) / 12).coerceIn(0f, 1f))
+        }
+
         override fun onBufferReceived(sound: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(type: Int, params: Bundle?) {}
@@ -119,6 +129,7 @@ class Listening(private val window: Activity, private val tell: (Int, String, St
     private companion object {
         const val MOST_EMPTY = 2
         const val A_BREATH = 50L
+        const val BETWEEN = 80L
         const val LAST_WORDS = 2_000L
     }
 }

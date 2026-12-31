@@ -13,10 +13,26 @@ final class Ear: @unchecked Sendable {
         }
     }
 
-    func listen(at input: AVAudioInputNode) {
+    /// loud: how loud each moment is, from 0 to 1. It is called on the thread of the microphone.
+    func listen(at input: AVAudioInputNode, loud: @escaping @Sendable (Double) -> Void) {
         input.installTap(onBus: 0, bufferSize: 4800, format: nil) { sound, _ in
             self.lock.withLock { self.request?.append(sound) }
+            loud(Self.loudness(of: sound))
         }
+    }
+}
+
+extension Ear {
+    /// A quiet room is about -50 dB, and who speaks up close about -10.
+    static func loudness(of sound: AVAudioPCMBuffer) -> Double {
+        guard let wave = sound.floatChannelData?[0], sound.frameLength > 0 else { return 0 }
+        var sum = 0.0
+        for i in 0..<Int(sound.frameLength) {
+            let one = Double(wave[i * sound.stride])
+            sum += one * one
+        }
+        let decibels = 10 * log10(max(sum / Double(sound.frameLength), 1e-10))
+        return min(1, max(0, (decibels + 50) / 40))
     }
 }
 
@@ -27,6 +43,8 @@ final class Listening {
     private let recognizer: SFSpeechRecognizer?
     /// Tells the page: the number, all the text so far, and how it stands ("on", "" when it is over, or why it does not work).
     private let tell: (Int, String, String) -> Void
+    /// Tells the page how loud the owner speaks.
+    private let loud: @Sendable (Double) -> Void
     private let engine = AVAudioEngine()
     private let ear = Ear()
     private var task: SFSpeechRecognitionTask?
@@ -40,8 +58,9 @@ final class Listening {
     private var isOver = false
     private var watch: NSObjectProtocol?
 
-    init(id: Int, language: String, tell: @escaping (Int, String, String) -> Void) {
+    init(id: Int, language: String, loud: @escaping @Sendable (Double) -> Void, tell: @escaping (Int, String, String) -> Void) {
         self.id = id
+        self.loud = loud
         self.tell = tell
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: language))
     }
@@ -64,7 +83,7 @@ final class Listening {
         // Without a microphone that works, listening there would end the app.
         guard input.outputFormat(forBus: 0).sampleRate > 0, input.outputFormat(forBus: 0).channelCount > 0 else { return end("none") }
         begin()
-        ear.listen(at: input)
+        ear.listen(at: input, loud: loud)
         do { try engine.start() } catch { return end("failed") }
         // Another microphone, none any more, or earphones that change how they work: the engine has stopped by itself.
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
@@ -83,7 +102,7 @@ final class Listening {
               input.outputFormat(forBus: 0).channelCount > 0 else { return stop() }
         keep()
         begin()
-        ear.listen(at: input)
+        ear.listen(at: input, loud: loud)
         do { try engine.start() } catch { stop() }
     }
 
@@ -174,9 +193,11 @@ extension AppDelegate {
             return
         }
         listening?.end("")
-        let next = Listening(id: id, language: language) { [weak self] id, text, how in
+        let next = Listening(id: id, language: language, loud: { [weak self] level in
+            Task { @MainActor in await self?.callPage("loud", id, level) }
+        }, tell: { [weak self] id, text, how in
             Task { await self?.callPage("hears", id, text, how) }
-        }
+        })
         listening = next
         Task { await next.start() }
     }

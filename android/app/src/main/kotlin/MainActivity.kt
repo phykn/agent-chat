@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
     }
-    private val listening by lazy { Listening(this) { id, text, how -> if (isReady) call("agentChat.hears($id, ${JSONObject.quote(text)}, ${JSONObject.quote(how)})") } }
+    private val listening by lazy { Listening(this, { id, level -> if (isReady) call("agentChat.loud($id, $level)") }) { id, text, how -> if (isReady) call("agentChat.hears($id, ${JSONObject.quote(text)}, ${JSONObject.quote(how)})") } }
     private var wantsToSay: Pair<Int, String>? = null // what the page wants to hear once Android has allowed it
     private val allowListening = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
         val (id, language) = wantsToSay ?: return@registerForActivityResult

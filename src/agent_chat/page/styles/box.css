@@ -16,6 +16,11 @@
 @media (hover: hover) { #aim:hover { background: var(--press); } }
 #let-go { margin: var(--row) -4px 0 -6px; }
 #text { flex: 1; min-width: 0; min-height: 28px; max-height: calc(16.8rem + 4px); padding: 2px 0; font-size: 1.5rem; line-height: 2.4rem; border: 0; background: none; resize: none; overflow-y: auto; display: block; -webkit-user-select: text; user-select: text; }
+/* While the owner speaks, the text has the whole width, and below it stands how loud they are. */
+#form.hearing .write { grid-column: 2 / -1; }
+#unsay { grid-column: 1; width: 28px; height: 28px; justify-self: center; margin-bottom: var(--row); border-radius: 50%; background: var(--press); color: var(--ink); display: grid; place-items: center; }
+#wave { width: 100%; min-width: 0; height: 28px; margin-bottom: var(--row); color: var(--ink-2); }
+:is(#unsay, #wave)[hidden] { display: none; }
 #send, #speak { width: 28px; height: 28px; margin-bottom: var(--row); border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; transition: transform .2s var(--ease), opacity .15s; }
 #speak { background: none; color: var(--ink-2); }
 #speak[hidden] { display: none; }
