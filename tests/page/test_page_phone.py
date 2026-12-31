@@ -746,7 +746,7 @@ def test_the_phone_has_settings_of_its_own(chat):
     # What Android does not allow, and what this phone lacks, stands there.
     page.js("agentPhonePage.phone({ notify: true, allowed: false, saves: true, lock: true, canLock: false, own: '0.3.0', newest: '0.3.0', update: '' })")
     page.until(switches, [["새 글 알림", False, False], ["열 때 잠금 확인", False, True]])
-    page.shows("#more", "안드로이드가 막고 있어요.*이 핸드폰에는 화면 잠금이 없어요")
+    page.shows("#more", "안드로이드가 막고 있어요.*화면 잠금이 없어요. 핸드폰 설정에서 먼저 만드세요")
     page.js("agentPhonePage.phone({ notify: true, allowed: true, saves: true, lock: false, canLock: true, own: '0.3.0', newest: '0.3.0', update: '' })")
     page.until(names, ["새 글 알림", "늦지 않게 받기", "열 때 잠금 확인", "Mac과의 연결"])
     page.click("#more .btn", "허용")
@@ -778,14 +778,14 @@ def test_the_phone_says_that_there_is_a_new_version(chat):
     page.until(label, "설정, 새 버전 있음")
     page.click("#tabs button", "설정")
     page.until(label, "설정")
-    page.shows("#more", "새 버전 0.3.1\\s+앱이 닫히고 새 버전으로 바뀌어요")
+    page.shows("#more", "새 버전 0.3.1\\s+앱이 닫히면 다시 열어 주세요")
     page.shows("#more", "Agent Chat 0.3.0")
     page.click("#more .btn", "업데이트")
     page.until("return toldPhone.at(-1)", {"update": True})
     page.js(says % "busy")
     page.until("return [...document.querySelectorAll('#more .btn.go')].map((one) => [one.innerText, one.disabled])[0]", ["받는 중…", True])
     page.js(says % "failed")
-    page.shows("#more", "바꾸지 못했어요. 다시 해 보고")
+    page.shows("#more", "바꾸지 못했어요. 또 안 되면")
 
 
 def test_the_end_is_the_end_though_the_box_grows_on_the_way(chat):

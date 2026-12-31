@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="welcome">Your chat, on this phone</string>
-    <string name="welcome_text">On your Mac, open Agent Chat › Settings › Use It on Your Phone. Then scan the code that shows there.</string>
+    <string name="welcome_text">On your Mac, open Agent Chat › Settings › Use It on Your Phone and scan the code there.</string>
     <string name="scan">Scan the Code</string>
     <string name="scan_again">Scan another code</string>
     <string name="scan_text">Point the camera at the code on your Mac.</string>
-    <string name="no_camera">To scan the code, Agent Chat has to use the camera. Allow it in the settings, under Permissions.</string>
+    <string name="no_camera">Scanning needs the camera. Allow it in the settings, under Permissions.</string>
     <!-- Two of the scanner's own. -->
     <string name="zxing_app_name">Scan the Code</string>
-    <string name="zxing_msg_camera_framework_bug">The camera did not open. If another app is using it, close that one and try again.</string>
+    <string name="zxing_msg_camera_framework_bug">The camera did not open. Close any other app that uses it and try again.</string>
     <string name="open_settings">Open Settings</string>
     <string name="bad_code">This is not the code for the chat. Scan the one that Agent Chat shows on your Mac.</string>
-    <string name="app_code">This code is for getting the app. Press “It Is Installed” on your Mac and scan the code that comes then.</string>
-    <string name="connect_sure">Connect this phone with the Mac whose code this is? Only do so if you have just scanned it from your own Mac.</string>
+    <string name="app_code">This code is for getting the app. Press “It Is Installed” on your Mac and scan the next one.</string>
+    <string name="connect_sure">Connect to the Mac with this code? Only do so if you have just scanned it from your own Mac.</string>
     <string name="connect">Connect</string>
     <string name="cancel">Cancel</string>
     <string name="locked">Agent Chat is locked</string>
@@ -23,7 +23,7 @@
     <string name="no_net">No internet</string>
     <string name="no_net_text">This goes on by itself as soon as the phone is online.</string>
     <string name="no_way">This network does not let the chat through</string>
-    <string name="no_way_text">Try another one, such as mobile data instead of Wi-Fi. The app keeps trying.</string>
+    <string name="no_way_text">Try mobile data or another Wi-Fi.</string>
     <string name="busy">Cloudflare has a problem</string>
     <string name="busy_text">It connects this phone with your Mac. The app keeps trying.</string>
     <string name="other">Open on another phone</string>
@@ -35,10 +35,10 @@
     <string name="no_relay_text">Connect the phone again on your Mac, then scan the new code.</string>
     <string name="again">Try Again</string>
     <string name="battery">Get messages without delay?</string>
-    <string name="battery_text">So that they come at once, even while you do not use the phone, press “Allow” on the next screen.</string>
+    <string name="battery_text">Press “Allow” on the next screen, and they come at once even while you do not use the phone.</string>
     <string name="update">There is a new version</string>
-    <string name="update_text">The app closes and changes. Then open it again.</string>
-    <string name="update_allow">Turn on the switch on the next screen and go back. You do this only once: after that, new versions come by themselves.</string>
+    <string name="update_text">The app closes. Then open it again.</string>
+    <string name="update_allow">Turn on the switch on the next screen and go back. After that, new versions come by themselves.</string>
     <string name="update_allow_old">Turn on the switch on the next screen and go back.</string>
     <string name="update_now">Update</string>
     <string name="updated">Agent Chat is up to date</string>

@@ -8,12 +8,12 @@ import { sure } from "./sheet.js";
 const PAIRING = {
   waiting: [t("Waiting for your phone…", "핸드폰을 기다리고 있어요…")],
   phone: [t("Your phone found this Mac. Finish in the Muse app.", "핸드폰이 이 Mac을 찾았어요. Muse 앱에서 마저 진행하세요.")],
-  off: [t("Bluetooth is off. Turn it on in Control Center or System Settings, and this goes on by itself.", "Bluetooth가 꺼져 있어요. 제어 센터나 시스템 설정에서 켜면 바로 이어서 연결해요."), true],
-  denied: [t("Agent Chat may not use Bluetooth. Allow it in System Settings › Privacy & Security › Bluetooth, then try again.",
-             "Agent Chat이 Bluetooth를 쓸 수 없어요. 시스템 설정 › 개인정보 보호 및 보안 › Bluetooth에서 허용하고 다시 시도하세요."), true],
+  off: [t("Bluetooth is off. Turn it on, and this goes on by itself.", "Bluetooth가 꺼져 있어요. 켜면 이어서 연결해요."), true],
+  denied: [t("Agent Chat may not use Bluetooth. Allow it in System Settings › Privacy & Security › Bluetooth.",
+             "Bluetooth를 쓸 권한이 없어요. 시스템 설정 › 개인정보 보호 및 보안 › Bluetooth에서 허용하세요."), true],
   failed: [t("It did not work. Try again, or enter another key.", "연결하지 못했어요. 다시 시도하거나 키를 바꿔 보세요."), true],
-  expired: [t("Ten minutes passed without your phone. Put it next to this Mac, turn on its Bluetooth and try again.",
-              "10분 동안 핸드폰이 연결되지 않아서 멈췄어요. 핸드폰을 Mac 옆에 두고 Bluetooth를 켠 뒤 다시 시도하세요."), true],
+  expired: [t("Your phone did not come. Put it next to this Mac and turn on its Bluetooth.",
+              "핸드폰을 찾지 못했어요. Mac 옆에 두고 핸드폰의 Bluetooth를 켜세요."), true],
 };
 export function connectMuse() {
   const key = secret(t("Muse connection key (mgst_…)", "Muse 연결 키 (mgst_…)"));
@@ -27,8 +27,8 @@ export function connectMuse() {
   connecting({
     path: "/api/muse",
     title: t("Connect Muse", "Muse 연결"),
-    lead: t("You do this once. Keep the phone with your Muse app next to the Mac. Muse can read everything in this chat.",
-      "한\u00a0번만 하면 돼요. Muse 앱이 있는 핸드폰을 Mac 옆에 두세요. Muse는 이 채팅의 글을 모두 볼 수 있어요."),
+    lead: t("Keep the phone with your Muse app next to the Mac. Muse can read everything in this chat.",
+      "Muse 앱이 있는 핸드폰을 Mac 옆에 두세요. Muse는 이 채팅의 글을 모두 볼 수 있어요."),
     names: [t("Get a key for Muse", "Muse 연결 키 받기"), t("Add this Mac in the Muse app", "핸드폰의 Muse 앱에 이 Mac 추가하기")],
     closed: () => ask("/api/muse", { cancel: true }).catch(() => {}), // the Mac stops showing itself over Bluetooth
     now(link_, act) {
@@ -37,7 +37,7 @@ export function connectMuse() {
       // Made once: what is typed must stay while the sheet looks again and again.
       row ||= el("div", "key", key, press("btn go", "", act(async () => {
         try { await ask("/api/muse", { key: key.value }); } catch (e) {
-          throw e.silent ? e : new Error(t("This is not a Muse key. Copy all of it again.", "Muse 연결 키가 아니에요. 처음부터 끝까지 다시 복사하세요."));
+          throw e.silent ? e : new Error(t("This is not a Muse key. Copy all of it again.", "Muse 연결 키가 아니에요. 전체를 다시 복사하세요."));
         }
         key.value = "";
       }), t("Save", "저장")));

@@ -99,14 +99,14 @@ extension AppDelegate {
     // Why uv failed: in its own words, unless this Mac is just not connected.
     func explain(_ problem: String, first: Bool) async -> String {
         if await NWPathMonitor().first(where: { _ in true })?.status == .satisfied {
-            return t("The installer stopped with this message. More is in ~/.agent-chat/server.log.\n\n",
-                     "설치하다가 아래 오류로 멈췄어요. 자세한 기록은 ~/.agent-chat/server.log에 있어요.\n\n") + problem
+            return t("The installer stopped with the message below. More is in ~/.agent-chat/server.log.\n\n",
+                     "아래 오류로 설치가 멈췄어요. 기록은 ~/.agent-chat/server.log에 있어요.\n\n") + problem
         }
         return first
-            ? t("The first setup downloads some files. Connect this Mac to the internet and try again.",
-                "처음 한 번은 인터넷에서 파일을 받아야 해요. 인터넷에 연결하고 다시 시도하세요.")
-            : t("This version downloads some new files. Connect this Mac to the internet and try again.",
-                "새 버전은 인터넷에서 받을 파일이 있어요. 인터넷에 연결하고 다시 시도하세요.")
+            ? t("The first setup needs the internet. Connect this Mac and try again.",
+                "처음에는 인터넷이 필요해요. 연결하고 다시 시도하세요.")
+            : t("The new version needs the internet. Connect this Mac and try again.",
+                "새 버전을 준비하려면 인터넷이 필요해요. 연결하고 다시 시도하세요.")
     }
 
     // Two hubs may write for a moment, when another copy of the app still stops; with O_APPEND neither overwrites the other.

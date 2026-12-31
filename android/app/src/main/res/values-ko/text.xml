@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="welcome">내 채팅을 이 핸드폰에서</string>
-    <string name="welcome_text">Mac에서 Agent Chat의 설정 › 핸드폰에서 쓰기를 여세요. 거기 나오는 코드를 찍으면 돼요.</string>
+    <string name="welcome_text">Mac에서 Agent Chat의 설정 › 핸드폰에서 쓰기를 열고, 나오는 코드를 찍으세요.</string>
     <string name="scan">코드 찍기</string>
     <string name="scan_again">코드 다시 찍기</string>
     <string name="scan_text">Mac 화면의 코드를 비춰 주세요.</string>
-    <string name="no_camera">코드를 찍으려면 카메라가 필요해요. 설정의 ‘권한’에서 카메라를 허용해 주세요.</string>
+    <string name="no_camera">코드를 찍으려면 카메라가 필요해요. 설정의 ‘권한’에서 허용해 주세요.</string>
     <!-- Two of the scanner's own. -->
     <string name="zxing_app_name">코드 찍기</string>
-    <string name="zxing_msg_camera_framework_bug">카메라를 열지 못했어요. 다른 앱이 카메라를 쓰고 있으면 닫고 다시 해 보세요.</string>
+    <string name="zxing_msg_camera_framework_bug">카메라를 열지 못했어요. 카메라를 쓰는 다른 앱을 닫고 다시 해 보세요.</string>
     <string name="open_settings">설정 열기</string>
     <string name="bad_code">채팅에 연결하는 코드가 아니에요. Mac의 Agent Chat에 나온 코드를 찍으세요.</string>
-    <string name="app_code">앱을 받는 코드예요. Mac에서 ‘설치했어요’를 누르면 나오는 코드를 찍으세요.</string>
-    <string name="connect_sure">이 코드의 Mac과 연결할까요? 방금 내 Mac 화면에서 찍은 코드일 때만 연결하세요.</string>
+    <string name="app_code">앱을 받는 코드예요. Mac에서 ‘설치했어요’를 누르고 다음 코드를 찍으세요.</string>
+    <string name="connect_sure">이 코드의 Mac과 연결할까요? 방금 내 Mac에서 찍은 코드일 때만 연결하세요.</string>
     <string name="connect">연결</string>
     <string name="cancel">취소</string>
     <string name="locked">Agent Chat이 잠겨 있어요</string>
@@ -23,9 +23,9 @@
     <string name="no_net">인터넷이 끊겼어요</string>
     <string name="no_net_text">다시 연결되면 저절로 이어져요.</string>
     <string name="no_way">이 네트워크에서는 채팅에 연결되지 않아요</string>
-    <string name="no_way_text">Wi‑Fi를 끄고 데이터로 해 보거나, 다른 Wi‑Fi로 바꿔 보세요. 앱도 계속 다시 해 볼게요.</string>
+    <string name="no_way_text">모바일 데이터나 다른 Wi‑Fi로 바꿔 보세요.</string>
     <string name="busy">Cloudflare에 문제가 있어요</string>
-    <string name="busy_text">핸드폰과 Mac을 이어 주는 곳이에요. 앱이 계속 다시 연결해 볼게요.</string>
+    <string name="busy_text">핸드폰과 Mac을 이어 주는 서비스예요. 앱이 계속 시도해요.</string>
     <string name="other">다른 핸드폰에서 쓰고 있어요</string>
     <string name="other_text">채팅은 한 번에 한 핸드폰에서만 쓸 수 있어요.</string>
     <string name="use_here">여기서 쓰기</string>
@@ -35,10 +35,10 @@
     <string name="no_relay_text">Mac에서 핸드폰을 다시 연결하고 새 코드를 찍으세요.</string>
     <string name="again">다시 시도</string>
     <string name="battery">새 글을 바로 받을까요?</string>
-    <string name="battery_text">핸드폰을 안 쓰는 동안에도 새 글이 바로 오려면, 다음 화면에서 ‘허용’을 눌러 주세요.</string>
+    <string name="battery_text">다음 화면에서 ‘허용’을 누르면, 핸드폰을 안 쓸 때도 바로 와요.</string>
     <string name="update">새 버전이 있어요</string>
-    <string name="update_text">앱이 닫히고 새 버전으로 바뀌어요. 그다음 다시 여세요.</string>
-    <string name="update_allow">다음 화면에서 스위치를 켜고 뒤로 가세요. 한&#160;번만 하면 다음부터는 저절로 바뀌어요.</string>
+    <string name="update_text">앱이 닫히면 다시 열어 주세요.</string>
+    <string name="update_allow">다음 화면에서 스위치를 켜고 뒤로 가세요. 다음부터는 저절로 바뀌어요.</string>
     <string name="update_allow_old">다음 화면에서 스위치를 켜고 뒤로 가세요.</string>
     <string name="update_now">업데이트</string>
     <string name="updated">새 버전으로 바뀌었어요</string>

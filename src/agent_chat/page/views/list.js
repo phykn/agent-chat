@@ -158,16 +158,16 @@ export function drawList() {
 
 // Stops one that works with its window closed. Returns what went wrong.
 export async function halt(name) {
-  if (!await sure(t(`Stop ${name}?`, `${name}: 멈출까요?`), t("What it is doing now is dropped. Write to it when you need it again.", "지금 하던 일은 그만둬요. 다시 필요하면 글을 쓰세요."), t("Stop", "멈추기"))) return "";
+  if (!await sure(t(`Stop ${name}?`, `${name}: 멈출까요?`), t("What it is doing now is dropped.", "지금 하던 일을 그만둬요."), t("Stop", "멈추기"))) return "";
   try { await ask("/api/agents/stop", { name }); } catch (e) { return e.message; }
   return "";
 }
 // Sends one out of the chat, and brings it back. Each returns what went wrong.
 export async function sendOut(name) {
   const a = agent(name), isAtWork = a.state === "working" || a.owes.length;
-  if (!await sure(t(`Remove ${name} from the chat?`, `${name}: 채팅에서 내보낼까요?`), t("It can then neither read nor write here. ", "이 채팅을 더는 보거나 쓰지 못해요. ")
-    + (isGuest(name) ? t("Its messages and its connection stay, and you can bring it back here.", "나눈 글과 연결은 그대로 남고, 여기서 다시 부를 수 있어요.") : t("Its messages stay, and you can bring it back here.", "나눈 글은 그대로 남고, 여기서 다시 부를 수 있어요."))
-    + (isAtWork ? t(" What it is doing now will not come here, so ask another AI if you still need it.", " 하던 일의 결과도 올라오지 않으니, 필요하면 다른 AI에게 부탁하세요.") : ""), t("Remove", "내보내기"))) return "";
+  if (!await sure(t(`Remove ${name} from the chat?`, `${name}: 채팅에서 내보낼까요?`), t("It can then neither read nor write here. ", "채팅을 더는 보거나 쓰지 못해요. ")
+    + (isGuest(name) ? t("Its messages and its connection stay, and you can bring it back.", "나눈 글과 연결은 남고, 다시 부를 수 있어요.") : t("Its messages stay, and you can bring it back.", "나눈 글은 남고, 다시 부를 수 있어요."))
+    + (isAtWork ? t(" What it is doing now will not come here.", " 하던 일의 결과는 올라오지 않아요.") : ""), t("Remove", "내보내기"))) return "";
   try { await ask("/api/agents/out", { name }); } catch (e) { return e.message; }
   return "";
 }
