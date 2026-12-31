@@ -125,6 +125,23 @@ def test_four_kinds_of_ai_stand_on_one_level(chat, store, monkeypatch):
         page.js("document.querySelector('dialog').close()")
 
 
+def test_a_closed_codex_says_that_it_has_to_be_open(chat, store, monkeypatch):
+    monkeypatch.setattr(codex, "is_open", lambda agent: False)
+    store.add_agent("lab", "codex")
+    store.set_session("lab", "codex", "01a2a9e0-0000")
+    store.mark_seen("lab")
+    page = chat.open()
+    page.shows(".row[title^=lab] small", "^닫혀 있어요. 열어야 답해요$")
+    page.click(".row", "lab")
+    page.shows("#title .state", "^Codex가 닫혀 있어요")
+    page.until("return document.getElementById('text').placeholder", "글을 남기면 다시 열 때 받아요")
+    page.send("테스트 돌려 줘")
+    page.shows(".own .meta", "닫혀 있어요. Codex에서 이 대화를 다시 열면 받아요")
+    page.click("#help")
+    page.shows("dialog .codex small", "열어 두세요")
+    page.shows("dialog .claude small", "창은 닫아도 돼요")
+
+
 def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypatch):
     unseen, halted = set(), []
     monkeypatch.setattr(Hub, "opens", lambda self, row, msg=None: row["name"] == "novel" and (not msg or self.calls_closed(row, msg)))

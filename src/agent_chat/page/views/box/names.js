@@ -1,7 +1,8 @@
 // The names that @ offers in the message box.
 import { $, el, onPhone, t } from "../../shared/base.js";
 import { chat, here, KINDS, PROGRAMS } from "../../shared/chat.js";
-import { answered, drawBox, keep, now, openHere, type } from "./box.js";
+import { drawBox, keep, now, openHere, type } from "./box.js";
+import { answered } from "./whom.js";
 import { face, faceState, stateOf } from "../list.js";
 
 /* What @ offers: each AI by its name, and with the @ those that call several: all of one kind, and everyone. The button that says who

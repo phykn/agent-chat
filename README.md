@@ -56,7 +56,7 @@ You need a Mac with Apple silicon, macOS 14 or later, and a current version of o
 | <img src="docs/claude.png" width="40" alt=""> | [**Claude Code**](https://claude.com/claude-code) by Anthropic | code and files on your Mac | write `join the chat` in it |
 | <img src="docs/codex.png" width="40" alt=""> | [**Codex**](https://openai.com/codex) by OpenAI | code and files on your Mac | write `join the chat` in it |
 
-One is enough to start. Bring in as many sessions of Claude Code and Codex as you like: each has the name of its folder.
+One is enough to start. Keep Agent Chat and Codex open; a Claude Code window may be closed. Bring in as many sessions of Claude Code and Codex as you like: each has the name of its folder.
 
 ## Questions
 
@@ -144,7 +144,9 @@ The Mac or the phone turns your speech into text by itself, so the sound never l
 
 The list on the left says what it waits for. Most often it is a permission, which Claude Code and Codex ask for only in their own windows.
 
-You can close a Claude Code window: write to it by name, and the app opens it unseen for one turn. What needs your permission then waits until you open the window. If you do not want that, remove it from the chat.
+**Keep Codex open.** Closed, it cannot answer. What you write to it by name waits for a week, and it gets that once you open the conversation again.
+
+**You can close a Claude Code window:** write to it by name, and the app opens it unseen for one turn. What needs your permission then waits until you open the window. If you do not want that, remove it from the chat.
 </details>
 
 <details>

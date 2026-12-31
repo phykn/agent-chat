@@ -39,6 +39,9 @@ const hasAsked = (a) => a.state === "working" && a.asked;
 const goneSince = (a) => (a.left ? t(`Left ${ago(a.seen)}`, `${ago(a.seen)}에 나갔어요`.replace("방금에", "방금")) : t(`Last here ${ago(a.seen)}`, `${ago(a.seen)}까지 있었어요`));
 const outSince = (a) => t(`You removed it ${ago(a.out)}`, `${ago(a.out)}에 내보냈어요`.replace("방금에", "방금"));
 
+// A Codex comes only while its conversation is open: unlike a Claude Code, the app cannot open it.
+export const isShut = (a) => a.kind === "codex" && a.state === "away" && !a.left && !a.out && !a.note;
+
 // A Pickle that does not listen all the time: with the first kind of invitation it looks every five minutes.
 export const isSlow = (a) => a.quick === false;
 
@@ -56,6 +59,7 @@ function doing(a) {
   if (a.state === "working") return [a.task ? plain({ ...a.task, to: ["-"] }) : ""];
   if (owed) return [t(`No answer ${lasting(owed.at)}`, `${lasting(owed.at)} 답 없음`), "stuck"];
   if (a.opens && a.waits) return [t("On its way", "부르는 중")];
+  if (isShut(a)) return [t("Closed. Answers once it is open", "닫혀 있어요. 열어야 답해요")];
   if (a.state === "away") return [goneSince(a)];
   if (a.waits) return [t("On its way", "부르는 중")];
   if (a.waits_for.length) return [t(`Waits for ${a.waits_for.join(", ")}`, `${a.waits_for.join(", ")} 답을 기다리는 중`)];
@@ -73,6 +77,8 @@ export function stateOf(a) {
   if (a.state === "working") return atWork(a.working_since).replace(/^a/, "A");
   if (owed) return t(`No answer ${lasting(owed.at)}. It has read your message`, `${lasting(owed.at)} 답이 없어요. 글은 읽었어요`);
   if (a.opens) return t("Its window is closed. Comes when you call it by name", "창이 닫혀 있어요. 이름으로 부르면 와요");
+  if (isShut(a)) return onPhone ? t("This Codex is closed. Open the conversation again on your Mac, and it answers", "Codex가 닫혀 있어요. Mac에서 이 대화를 다시 열어야 답해요")
+    : t("This Codex is closed. Open the conversation again, and it answers", "Codex가 닫혀 있어요. 이 대화를 다시 열어야 답해요");
   if (a.state === "away") return a.left ? goneSince(a) : t("Not here. ", "지금 없어요. ") + goneSince(a);
   return isSlow(a) ? t("Comes within 5 minutes when you write to it", "글을 쓰면 5분 안에 와요") : t("Comes when you write to it", "글을 쓰면 바로 와요");
 }
