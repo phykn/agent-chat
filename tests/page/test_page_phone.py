@@ -977,7 +977,7 @@ def test_a_card_shows_all_that_a_yes_is_about(chat, store):
 
 def test_the_phone_names_the_mac(chat):
     says = "return (await import('/page/shared/base.js')).noteText('Stopped in its window. Write anything there, and it goes on')"
-    assert "Mac의 그 창에" in chat.phone().js(says)
+    assert "Mac에서 멈춰 있어요" in chat.phone().js(says)
     assert "창에서 멈춰 있어요" in chat.open().js(says)
 
 
