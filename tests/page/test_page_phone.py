@@ -18,7 +18,7 @@ def test_the_list_on_the_phone_says_since_when_somebody_is_at_work(chat, store):
     page.shows("#agents .when", "^오[전후] ")
     httpx2.post(chat.url + "/api/chat", json={"text": "@web 시험을 돌려 줘"}).raise_for_status()
     chat.ask("web", "read")
-    page.shows("#agents .when", "^작업 중$")
+    page.shows("#agents .when", "^일하는 중$")
     store.db.execute("update agents set working = ?", (ago(minutes=3),))
     page.reload()
     page.click("#tabs button", "AI")
@@ -74,7 +74,7 @@ def test_one_is_sent_out_and_brought_back_on_the_phone_too(chat, store):
     page.click("#tabs button", "AI")
     page.click("#agents .row", "novel")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요")
+    page.shows("dialog[open]", "novel 채팅에서 내보낼까요")
     # A second tap at once is no answer.
     page.click("dialog[open] .btn", "내보내기")
     time.sleep(0.6)
@@ -192,7 +192,7 @@ def test_what_stands_above_the_box_comes_once_while_the_chat_glides_to_its_end(c
         time.sleep(0.2)
         page.js("drawn.length = 0")
         page.click("#jump")
-        page.shows("#asks", "novel의 글에 답하기")
+        page.shows("#asks", "novel에게 답하기")
         page.until("return at.isEnd()")
         time.sleep(0.6)
         assert page.js("return drawn") == [1], high
@@ -254,9 +254,9 @@ def test_what_is_written_without_a_connection_goes_by_itself_as_soon_as_there_is
     asked = chat.says("web", "@owner 어느 색으로 할까요?\n\n1. 빨강\n2. 파랑")
     page = chat.phone()
     page.count(".quick .btn", 2)
-    waits = "아직 못 보냈어요. 다시 이어지면 저절로 보내요."
+    waits = "아직 못 보냈어요. 다시 연결되면 알아서 보낼게요."
     page.js("cut()")
-    page.shows("#strip.on", "인터넷이 끊겼어요\\s+다시 연결되면 저절로 이어져요")
+    page.shows("#strip.on", "인터넷이 끊겼어요\\s+인터넷이 다시 되면 알아서 연결돼요")
     # That there is no line is known by now, so nobody has to wait to hear that this waits as well. The list of who does what is
     # out of date, and says nothing.
     page.js("window.patience = 5000")
@@ -347,7 +347,7 @@ def test_an_answer_from_a_notification_goes_to_who_asked(chat):
     page.click("#send")
     page.click("#asks .btn", "취소")
     # What the notification led to is not here yet.
-    page.shows("#asks .bad", "이 글은 다시 이어지면 보여요")
+    page.shows("#asks .bad", "이 글은 다시 연결되면 보여요")
     page.js(f"agentPhonePage.takeOver([{{ text: '오늘 저녁', reply_to: {asked}, once: 'once-10' }}], [])")
     page.js("connect()")
     chat.until(lambda: chat.last() == ("오늘 저녁", ["web"], asked))
@@ -449,7 +449,7 @@ def test_an_answer_that_comes_too_late_goes_only_if_the_owner_wants_it(chat):
     # Meanwhile the owner answers on the Mac.
     httpx2.post(chat.url + "/api/chat", json={"text": "응", "reply_to": asked})
     page.js("connect()")
-    page.shows("#asks .bad", "보내지 못했어요. 그사이 끝난 질문이에요")
+    page.shows("#asks .bad", "못 보냈어요. 그사이에 끝난 질문이에요")
     assert chat.last()[0] == "응" and page.js("return text.value") == "밤에 올려 줘"
     page.click("#asks .btn", "그래도 보내기")
     chat.until(lambda: chat.last() == ("밤에 올려 줘", ["web"], asked))
@@ -457,7 +457,7 @@ def test_an_answer_that_comes_too_late_goes_only_if_the_owner_wants_it(chat):
     # The same if the app of the phone has heard it while the page was closed.
     page.js(f"""agentPhonePage.takeOver([{{ text: '아니다, 지금', reply_to: {asked}, once: 'once-4',
       refused: "This question is settled by now." }}], [])""")
-    page.shows("#asks .bad", "보내지 못했어요. 그사이 끝난 질문이에요")
+    page.shows("#asks .bad", "못 보냈어요. 그사이에 끝난 질문이에요")
     page.until("return text.value", "아니다, 지금")
     # A question that was put away without a connection stays away.
     chat.ask("web", "read")
@@ -513,7 +513,7 @@ def test_pictures_and_the_search_say_what_they_wait_for(chat):
     page.count("#wall-in img", 1)
     page.click("#tabs button", "찾기")
     page.js("query.value = '그림이에요'; query.oninput()")
-    page.shows("#hits-in", "다시 이어지면 찾을게요")
+    page.shows("#hits-in", "다시 연결되면 찾아볼게요")
     page.js("connect()")
     page.shows("#hits-in", "첫 그림이에요")
     # It stays as it is when the Mac has told of it as well, or it would flicker.
@@ -738,17 +738,17 @@ def test_the_phone_has_settings_of_its_own(chat):
     page.click("#tabs button", "설정")
     switches = "return [...document.querySelectorAll('#more input')].map((box) => [box.ariaLabel, box.checked, box.disabled])"
     names = "return [...document.querySelectorAll('#more b')].filter((one) => one.offsetWidth).map((one) => one.innerText)"
-    page.until(switches, [["새 글 알림", True, False], ["열 때 잠금 확인", True, False]])
-    assert page.js(names) == ["새 글 알림", "열 때 잠금 확인", "Mac과의 연결"]
+    page.until(switches, [["새 글 알림", True, False], ["앱 잠금", True, False]])
+    assert page.js(names) == ["새 글 알림", "앱 잠금", "Mac 연결"]
     asked = "return toldPhone.findLast((said) => said.set || said.allow || said.disconnect)"
     page.click("#more input")
     assert page.js(asked) == {"set": {"notify": False}}
     # What Android does not allow, and what this phone lacks, stands there.
     page.js("agentPhonePage.phone({ notify: true, allowed: false, saves: true, lock: true, canLock: false, own: '0.3.0', newest: '0.3.0', update: '' })")
-    page.until(switches, [["새 글 알림", False, False], ["열 때 잠금 확인", False, True]])
-    page.shows("#more", "안드로이드가 막고 있어요.*화면 잠금이 없어요. 핸드폰 설정에서 먼저 만드세요")
+    page.until(switches, [["새 글 알림", False, False], ["앱 잠금", False, True]])
+    page.shows("#more", "안드로이드에서 알림이 꺼져 있어요.*화면 잠금이 없어요. 핸드폰 설정에서 먼저 켜 주세요")
     page.js("agentPhonePage.phone({ notify: true, allowed: true, saves: true, lock: false, canLock: true, own: '0.3.0', newest: '0.3.0', update: '' })")
-    page.until(names, ["새 글 알림", "늦지 않게 받기", "열 때 잠금 확인", "Mac과의 연결"])
+    page.until(names, ["새 글 알림", "알림 바로 받기", "앱 잠금", "Mac 연결"])
     page.click("#more .btn", "허용")
     assert page.js(asked) == {"allow": "battery"}
     # The text is as large as the owner has made that of the whole phone.
@@ -785,7 +785,7 @@ def test_the_phone_says_that_there_is_a_new_version(chat):
     page.js(says % "busy")
     page.until("return [...document.querySelectorAll('#more .btn.go')].map((one) => [one.innerText, one.disabled])[0]", ["받는 중…", True])
     page.js(says % "failed")
-    page.shows("#more", "바꾸지 못했어요. 또 안 되면")
+    page.shows("#more", "업데이트를 못 했어요. 또 안 되면")
 
 
 def test_the_end_is_the_end_though_the_box_grows_on_the_way(chat):
@@ -941,7 +941,7 @@ def test_a_cleared_chat_begins_anew_at_its_end(chat):
     page.shows("#asks .bad", "아직 못 보냈어요")
     httpx2.post(chat.url + "/api/clear", json={})
     page.js("connect()")
-    page.shows("#asks .bad", "보내지 못했어요. 그사이 끝난 질문이에요")
+    page.shows("#asks .bad", "못 보냈어요. 그사이에 끝난 질문이에요")
     page.click("#asks .btn", "그래도 보내기")
     chat.until(lambda: chat.last() == ("응, 옮겨 줘", [], None))
     page.count("#asks .bad", 0)
@@ -977,8 +977,8 @@ def test_a_card_shows_all_that_a_yes_is_about(chat, store):
 
 def test_the_phone_names_the_mac(chat):
     says = "return (await import('/page/shared/base.js')).noteText('Stopped in its window. Write anything there, and it goes on')"
-    assert "Mac의 그 창에" in chat.phone().js(says)
-    assert "그 창에서 멈췄어요" in chat.open().js(says)
+    assert "Mac에서 멈춰 있어요" in chat.phone().js(says)
+    assert "창에서 멈춰 있어요" in chat.open().js(says)
 
 
 # Fingers, which the WebKit of a Mac does not know: where each of them is.

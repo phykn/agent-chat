@@ -83,7 +83,7 @@ export function drawBox() {
   const isOnItsWay = Boolean(flying) && now().waits?.once === flying;
   // Above the page of a phone may stand already that there is no line. Then it shows at once that this waits as well.
   const waits = isWaiting(now()) && (!isOnItsWay || isSaid) || beside.length > 0;
-  const bad = info?.view === chat.view ? info : waits ? { text: later(...beside.map((it) => it.text)), again: () => sendWaiting(), waits } : isMissing && isSaid ? { text: t("This message shows here once you are connected.", "이 글은 다시 이어지면 보여요.") } : null;
+  const bad = info?.view === chat.view ? info : waits ? { text: later(...beside.map((it) => it.text)), again: () => sendWaiting(), waits } : isMissing && isSaid ? { text: t("You'll see this message here once you're connected again.", "이 글은 다시 연결되면 보여요.") } : null;
   let card = bad ? null : re ? !isInSight(re.id) && re : open[0] && !isInSight(open[0].id) && open[0];
   // All of it shows only at the end of the chat: whoever reads further up gets a line that leads to it, unless they have chosen to
   // answer it. On a phone whoever writes the answer needs the question alone, and whoever writes something else no more than the line.
@@ -129,7 +129,7 @@ export function drawBox() {
       goes.textContent = t(`to ${some} and ${more} more`, `${some} 외 ${more}명에게`);
     }
   }
-  goes.title = to.length > 1 ? names : to.length ? t("Choose whom it goes to", "받을 상대 고르기") : t("Everyone gets it, and one does the work. Press to choose just one", "모두가 받고, 일은 한\u00a0명이 맡아요. 누르면 한\u00a0명만 고를 수 있어요");
+  goes.title = to.length > 1 ? names : to.length ? t("Choose whom it goes to", "누구에게 보낼지 고르기") : t("Everyone gets it, and one does the work. Press to choose just one", "모두가 받고, 일은 한\u00a0명이 맡아요. 누르면 한\u00a0명만 고를 수 있어요");
   const one = to.length === 1 && agent(to[0]), isAway = one ? one.state === "away" && !one.opens : !to.length && chat.loaded && chat.agents.every((a) => a.state === "away");
   const hint = isListening() ? t("Listening…", "듣고 있어요…")
     : re ? t("Write your answer", "답을 쓰세요")
@@ -237,9 +237,9 @@ const isWaiting = (d) => Boolean(d.waits) && d.text.trim().startsWith(d.waits.ty
 const unknownAim = () => (isWaiting(now()) && now().waits.id && !chat.byId.has(now().waits.id) ? now().waits.id : 0);
 const ANYWAY = t("Send It Anyway", "그래도 보내기");
 const cited = (texts) => (texts.length ? ": " + texts.map((text) => `“${text.length > 60 ? text.slice(0, 60) + "…" : text}”`).join(", ") : "") + ". ";
-const later = (...texts) => t("Not sent yet", "아직 못 보냈어요") + cited(texts) + (onPhone ? t("It goes out by itself once you are connected.", "다시 이어지면 저절로 보내요.")
-  : t("It goes out by itself once the app answers.", "앱이 다시 응답하면 저절로 보내요."));
-const refused = (why, ...texts) => t("Not sent", "보내지 못했어요") + cited(texts) + why;
+const later = (...texts) => t("Not sent yet", "아직 못 보냈어요") + cited(texts) + (onPhone ? t("It will be sent once you're connected again.", "다시 연결되면 알아서 보낼게요.")
+  : t("It will be sent once the app responds.", "앱이 다시 응답하면 알아서 보낼게요."));
+const refused = (why, ...texts) => t("Not sent", "못 보냈어요") + cited(texts) + why;
 function send() {
   const text = box.value.trim(), d = now();
   if (!text || $("send").disabled || flying) return;

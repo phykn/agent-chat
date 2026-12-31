@@ -25,7 +25,7 @@ extension AppDelegate {
         let version = try? String(contentsOf: resources.appending(path: "version"), encoding: .utf8)
         let first = !hasTool
         if first || version != nil && version != (try? String(contentsOf: stampURL, encoding: .utf8)) {
-            showWaiting(t("Setting up Agent Chat", "Agent Chat 준비 중"),
+            showWaiting(t("Setting up Agent Chat", "Agent Chat을 준비하고 있어요"),
                         first ? t("The first time takes about a minute.", "처음에는 1분쯤 걸려요.")
                             : t("This takes a moment.", "잠깐이면 돼요."), after: 0)
             while let problem = await runSetup(resources, first: first) {
@@ -33,7 +33,7 @@ extension AppDelegate {
                 // Asked anew: a setup that fails late may have taken the command away. The first public version, which had no
                 // lock yet, does not tell the app that it is there.
                 let works = hasTool && FileManager.default.fileExists(atPath: home.appending(path: ".agent-chat/hub.lock").path)
-                let choice = await ask(t("Setup failed", "준비하지 못했어요"), problem,
+                let choice = await ask(t("Setup failed", "준비하다가 문제가 생겼어요"), problem,
                                        [again] + (works ? [before] : []) + [t("Quit", "종료")])
                 // Nothing is noted down, so the next start tries the update again.
                 if choice == before { return true }
@@ -100,13 +100,13 @@ extension AppDelegate {
     func explain(_ problem: String, first: Bool) async -> String {
         if await NWPathMonitor().first(where: { _ in true })?.status == .satisfied {
             return t("The installer stopped with the message below. More is in ~/.agent-chat/server.log.\n\n",
-                     "아래 오류로 설치가 멈췄어요. 기록은 ~/.agent-chat/server.log에 있어요.\n\n") + problem
+                     "설치하다가 아래 오류가 나서 멈췄어요. 자세한 기록은 ~/.agent-chat/server.log에 있어요.\n\n") + problem
         }
         return first
             ? t("The first setup needs the internet. Connect this Mac and try again.",
-                "처음에는 인터넷이 필요해요. 연결하고 다시 시도하세요.")
+                "처음 한 번은 인터넷이 있어야 해요. 연결하고 다시 해 보세요.")
             : t("The new version needs the internet. Connect this Mac and try again.",
-                "새 버전을 준비하려면 인터넷이 필요해요. 연결하고 다시 시도하세요.")
+                "새 버전을 준비하려면 인터넷이 있어야 해요. 연결하고 다시 해 보세요.")
     }
 
     // Two hubs may write for a moment, when another copy of the app still stops; with O_APPEND neither overwrites the other.

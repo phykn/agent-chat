@@ -112,77 +112,77 @@ export function span(at) {
 export const isNow = (at) => Date.now() - ms(at) < 60000;
 export const ago = (at) => (isNow(at) ? t("just now", "방금") : t(`${span(at)} ago`, `${span(at)} 전`));
 export const lasting = (at) => t(`for ${span(at)}`, `${span(at)}째`);
-export const atWork = (at) => (isNow(at) ? t("at work", "작업 중") : t(`at work ${lasting(at)}`, `${lasting(at)} 작업 중`));
+export const atWork = (at) => (isNow(at) ? t("at work", "일하는 중") : t(`at work ${lasting(at)}`, `${lasting(at)} 일하는 중`));
 
 /* What the hub says by itself. {} is an agent's name; no Korean particle after it that would depend on how it sounds. */
 const LINES = {
-  "{} read this twice and did not answer. Ask again if you still need it.": "{}: 두 번 읽고도 답이 없어요. 필요하면 다시 말해 주세요.",
-  "{} left the chat without answering.": "{}: 답하지 않고 나갔어요.",
-  "{} cannot come right now. It gets this when it is back.": "{}: 지금은 못 와요. 돌아오면 받아요.",
-  "{} was stopped before it answered this.": "{}: 답하기 전에 멈췄어요.",
-  "The chat was cleared before {} answered this. Ask again if you still need it.": "{}의 답이 오기 전에 대화를 지웠어요. 필요하면 다시 부탁하세요.",
-  "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them.": "둘이 너무 많이 되물어서 멈췄어요. 이어 가려면 한쪽에 글을 쓰세요.",
-  "Muse is not connected. Connect it in Settings": "Muse가 연결돼 있지 않아요. 설정에서 연결하세요",
+  "{} read this twice and did not answer. Ask again if you still need it.": "글을 두 번이나 읽었는데 {} 답이 없어요. 필요하면 다시 말해 주세요.",
+  "{} left the chat without answering.": "{} 답 안 하고 나갔어요.",
+  "{} cannot come right now. It gets this when it is back.": "{} 지금은 못 와요. 돌아오면 이 글을 볼 거예요.",
+  "{} was stopped before it answered this.": "{} 답하기 전에 멈췄어요.",
+  "The chat was cleared before {} answered this. Ask again if you still need it.": "{} 답이 오기 전에 대화를 지웠어요. 필요하면 다시 부탁해 주세요.",
+  "These two asked each other too many questions, so they stop here. Only the owner can let them go on, by writing to one of them.": "둘이 계속 서로 되물어서 멈췄어요. 계속하게 하려면 한쪽에 말을 걸어 주세요.",
+  "Muse is not connected. Connect it in Settings": "Muse가 연결 안 돼 있어요. 설정에서 연결해 주세요",
   "Muse is asleep. Open the Muse app once": "Muse가 잠들었어요. Muse 앱을 한 번 열어 주세요",
-  "No connection to Muse. Check the internet, then open the Muse app": "Muse에 연결되지 않아요. 인터넷을 확인하고 Muse 앱을 열어 보세요",
+  "No connection to Muse. Check the internet, then open the Muse app": "Muse랑 연결이 안 돼요. 인터넷을 확인하고 Muse 앱을 열어 보세요",
   "Did not come. Say “check the chat” in the Muse app": "불러도 안 와요. Muse 앱에서 “채팅 확인해”라고 해 주세요",
-  "Did not come. Look at its window": "불러도 안 와요. 그 창을 확인해 주세요",
-  "Stopped in its window. Write anything there, and it goes on": "그 창에서 멈췄어요. 거기에 아무 말이나 쓰면 이어서 해요",
+  "Did not come. Look at its window": "불러도 안 와요. 창을 한번 봐 주세요",
+  "Stopped in its window. Write anything there, and it goes on": "창에서 멈춰 있어요. 거기에 아무 말이나 쓰면 다시 해요",
   "It has reached its usage limit. It goes on after the reset": "사용 한도를 다 썼어요. 한도가 풀리면 이어서 해요",
-  "Its last turn failed. Look at its window": "오류가 나서 멈췄어요. 그 창을 확인해 주세요",
-  "It could not work with its window closed. Open the window and look there": "창이 닫혀 있어서 일하지 못했어요. 열어서 확인해 주세요",
+  "Its last turn failed. Look at its window": "오류가 나서 멈췄어요. 창을 한번 봐 주세요",
+  "It could not work with its window closed. Open the window and look there": "창이 닫혀 있어서 일을 못 했어요. 열어서 한번 봐 주세요",
   "Its window is open, but the app cannot reach it. Write “join the chat” there": "창은 열려 있는데 연결이 끊겼어요. 그 창에 “채팅 들어가”라고 써 주세요",
-  "Pairing needs the Agent Chat app.": "Agent Chat 앱에서 연결하세요.",
+  "Pairing needs the Agent Chat app.": "Agent Chat 앱에서 연결해 주세요.",
   "Pickle has not come yet. Send it the invitation in Settings": "Pickle이 아직 안 왔어요. 설정에 있는 초대장을 보내 주세요",
   "Not here. Say “join the chat” in the Pickle app": "지금 없어요. Pickle 앱에서 “채팅 들어가”라고 해 주세요",
-  "No connection to Pickle. Check the internet": "Pickle에 연결되지 않아요. 인터넷을 확인하세요",
-  "The connection to Pickle is gone. Disconnect Pickle in Settings and connect it again": "Pickle과의 연결이 지워졌어요. 설정에서 연결을 끊고 다시 연결하세요",
-  "Cloudflare has a problem, so Pickle cannot be reached. The app keeps trying": "Cloudflare에 문제가 생겨 Pickle과 연결되지 않아요. 앱이 계속 시도해요",
+  "No connection to Pickle. Check the internet": "Pickle이랑 연결이 안 돼요. 인터넷을 확인해 주세요",
+  "The connection to Pickle is gone. Disconnect Pickle in Settings and connect it again": "Pickle 연결이 지워졌어요. 설정에서 끊고 다시 연결해 주세요",
+  "Cloudflare has a problem, so Pickle cannot be reached. The app keeps trying": "Cloudflare에 문제가 생겨서 Pickle이랑 연결이 안 돼요. 계속 다시 해 볼게요",
   "Pickle is already being connected.": "이미 연결하는 중이에요.",
-  "Cloudflare first wants your email address confirmed. Open the link it mailed you, then try again.": "Cloudflare 메일 인증이 아직 안 됐어요. 받은 메일의 링크를 누르고 다시 시도하세요.",
-  "Cloudflare did not accept this token. Make a new one with the link below and copy all of it.": "이 토큰은 쓸 수 없어요. 아래 링크에서 새로 만들어 끝까지 복사하세요.",
-  "This token is for several Cloudflare accounts. Make a new one and choose a single account under Account Resources.": "여러 Cloudflare 계정용 토큰이에요. Account Resources에서 계정을 하나만 골라 새로 만드세요.",
-  "Cloudflare cannot be reached. Check the internet and try again.": "Cloudflare에 연결되지 않아요. 인터넷을 확인하고 다시 시도하세요.",
-  "Cloudflare could not make the connection. Try again later.": "Cloudflare가 연결을 만들지 못했어요. 잠시 뒤 다시 시도하세요.",
-  "The connection in Cloudflare is gone. Make a new token to connect again.": "Cloudflare에 있던 연결이 지워졌어요. 토큰을 새로 만들어 다시 연결하세요.",
+  "Cloudflare first wants your email address confirmed. Open the link it mailed you, then try again.": "Cloudflare 메일 인증이 아직 안 됐어요. 받은 메일에서 링크를 누르고 다시 해 보세요.",
+  "Cloudflare did not accept this token. Make a new one with the link below and copy all of it.": "이 토큰은 안 돼요. 아래 링크에서 새로 만들어서 끝까지 복사해 주세요.",
+  "This token is for several Cloudflare accounts. Make a new one and choose a single account under Account Resources.": "Cloudflare 계정이 여러 개 들어 있는 토큰이에요. Account Resources에서 계정을 하나만 골라서 새로 만들어 주세요.",
+  "Cloudflare cannot be reached. Check the internet and try again.": "Cloudflare에 연결이 안 돼요. 인터넷을 확인하고 다시 해 보세요.",
+  "Cloudflare could not make the connection. Try again later.": "Cloudflare에서 연결을 못 만들었어요. 조금 있다가 다시 해 보세요.",
+  "The connection in Cloudflare is gone. Make a new token to connect again.": "Cloudflare에 있던 연결이 지워졌어요. 토큰을 새로 만들어서 다시 연결해 주세요.",
   "This Cloudflare account has a connection of Agent Chat already.": "이 Cloudflare 계정에는 Agent Chat 연결이 이미 있어요.",
-  "The disk with this picture is not connected.": "이 그림이 있는 디스크가 연결돼 있지 않아요.",
+  "The disk with this picture is not connected.": "이 그림이 있는 디스크가 연결 안 돼 있어요.",
   "This picture is no longer there.": "그림 파일이 없어졌어요.",
-  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": "Claude Code에 로그인이 안 돼 있어요. 창을 열거나, 터미널에서 claude를 실행해 로그인하세요",
-  "Its window is closed, and its folder or its conversation is gone. So it cannot be opened": "일하던 폴더나 대화가 없어져서 창을 열지 못해요",
-  "Its window is closed, and the app cannot open it. Open it yourself": "앱이 창을 열지 못해요. 직접 열어 주세요",
+  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": "Claude Code에 로그인이 안 돼 있어요. 창을 열거나, 터미널에서 claude를 실행해서 로그인해 주세요",
+  "Its window is closed, and its folder or its conversation is gone. So it cannot be opened": "일하던 폴더나 대화가 없어져서 창을 못 열어요",
+  "Its window is closed, and the app cannot open it. Open it yourself": "창을 못 열었어요. 직접 열어 주세요",
   "It is not at work any more.": "이미 일이 끝났어요.",
   "It is not in the chat any more.": "이미 채팅에서 나갔어요.",
-  "It cannot be brought back any more.": "이제는 여기서 다시 부를 수 없어요.",
-  "This question is settled by now.": "그사이 끝난 질문이에요.",
+  "It cannot be brought back any more.": "이제 여기서는 다시 못 불러요.",
+  "This question is settled by now.": "그사이에 끝난 질문이에요.",
   // As earlier versions wrote them into the chat.
-  "{} was stopped in its window before it answered this.": "{}: 답하기 전에 그 창에서 멈췄어요.",
-  "{} is not in the chat right now. It gets this once somebody says “join the chat” in its Claude Code.": "{}: 지금 채팅에 없어요. 그 Claude Code에서 “채팅 들어가”라고 하면 돌아와서 이 글을 받아요.",
-  "{} read this twice and did not answer.": "{}: 글을 두 번 읽고도 답하지 않았어요.",
-  "No connection to Cloudflare. Check the internet": "Cloudflare에 연결되지 않아요. 인터넷을 확인하세요",
-  "The connection for your phone is gone. Disconnect it and connect it again": "핸드폰 연결이 없어졌어요. 끊고 다시 연결하세요",
-  "Cloudflare has a problem, so your phone cannot reach this Mac. The app keeps trying": "Cloudflare에 문제가 있어 핸드폰이 이 Mac에 닿지 않아요. 앱이 계속 시도해요",
+  "{} was stopped in its window before it answered this.": "{} 답하기 전에 창에서 멈췄어요.",
+  "{} is not in the chat right now. It gets this once somebody says “join the chat” in its Claude Code.": "{} 지금 채팅에 없어요. 그 Claude Code에서 “채팅 들어가”라고 하면 돌아와서 이 글을 받아요.",
+  "{} read this twice and did not answer.": "글을 두 번이나 읽었는데 {} 답이 없어요.",
+  "No connection to Cloudflare. Check the internet": "Cloudflare에 연결이 안 돼요. 인터넷을 확인해 주세요",
+  "The connection for your phone is gone. Disconnect it and connect it again": "핸드폰 연결이 없어졌어요. 끊고 다시 연결해 주세요",
+  "Cloudflare has a problem, so your phone cannot reach this Mac. The app keeps trying": "Cloudflare에 문제가 생겨서 핸드폰이랑 연결이 안 돼요. 계속 다시 해 볼게요",
   "Your phone is already being connected.": "핸드폰을 이미 연결하고 있어요.",
   "Do this on your Mac.": "이건 Mac에서 해 주세요.",
   "Muse cannot come right now. Call it again later.": "Muse가 지금은 올 수 없어요.",
 };
 // Whoever reads them on the phone has to go to the Mac for some, and has to know that.
 const FROM_AFAR = onPhone ? {
-  "Muse is not connected. Connect it in Settings": t("Muse is not connected. Connect it on your Mac", "Muse가 연결돼 있지 않아요. Mac에서 연결하세요"),
-  "No connection to Muse. Check the internet, then open the Muse app": t("No connection to Muse. Open the Muse app", "Muse에 연결되지 않아요. Muse 앱을 열어 보세요"),
-  "Did not come. Look at its window": t("Did not come. Look at its window on your Mac", "불러도 안 와요. Mac에서 그 창을 확인해 주세요"),
-  "Stopped in its window. Write anything there, and it goes on": t("Stopped on your Mac. Write anything in its window there, and it goes on", "Mac에서 멈췄어요. Mac의 그 창에 아무 말이나 쓰면 이어서 해요"),
-  "Its last turn failed. Look at its window": t("Its last turn failed. Look at its window on your Mac", "오류가 나서 멈췄어요. Mac에서 그 창을 확인해 주세요"),
-  "It could not work with its window closed. Open the window and look there": t("It could not work with its window closed. Open the window on your Mac and look there", "창이 닫혀 있어서 일하지 못했어요. Mac에서 열어 확인해 주세요"),
+  "Muse is not connected. Connect it in Settings": t("Muse is not connected. Connect it on your Mac", "Muse가 연결 안 돼 있어요. Mac에서 연결해 주세요"),
+  "No connection to Muse. Check the internet, then open the Muse app": t("No connection to Muse. Open the Muse app", "Muse랑 연결이 안 돼요. Muse 앱을 열어 보세요"),
+  "Did not come. Look at its window": t("Did not come. Look at its window on your Mac", "불러도 안 와요. Mac에서 창을 한번 봐 주세요"),
+  "Stopped in its window. Write anything there, and it goes on": t("Stopped on your Mac. Write anything in its window there, and it goes on", "Mac에서 멈춰 있어요. 그 창에 아무 말이나 쓰면 다시 해요"),
+  "Its last turn failed. Look at its window": t("Its last turn failed. Look at its window on your Mac", "오류가 나서 멈췄어요. Mac에서 창을 한번 봐 주세요"),
+  "It could not work with its window closed. Open the window and look there": t("It could not work with its window closed. Open the window on your Mac and look there", "창이 닫혀 있어서 일을 못 했어요. Mac에서 열어서 한번 봐 주세요"),
   "Its window is open, but the app cannot reach it. Write “join the chat” there": t("Its window is open, but the app cannot reach it. Write “join the chat” there on your Mac", "창은 열려 있는데 연결이 끊겼어요. Mac의 그 창에 “채팅 들어가”라고 써 주세요"),
   "Pickle has not come yet. Send it the invitation in Settings": t("Pickle has not come yet. Send it the invitation from your Mac", "Pickle이 아직 안 왔어요. Mac의 설정에 있는 초대장을 보내 주세요"),
-  "The connection to Pickle is gone. Disconnect Pickle in Settings and connect it again": t("The connection to Pickle is gone. Connect it again on your Mac", "Pickle과의 연결이 지워졌어요. Mac에서 연결을 끊고 다시 연결하세요"),
-  "The disk with this picture is not connected.": t("The disk with this picture is not connected to your Mac.", "이 그림이 있는 디스크가 Mac에 연결돼 있지 않아요."),
+  "The connection to Pickle is gone. Disconnect Pickle in Settings and connect it again": t("The connection to Pickle is gone. Connect it again on your Mac", "Pickle 연결이 지워졌어요. Mac에서 끊고 다시 연결해 주세요"),
+  "The disk with this picture is not connected.": t("The disk with this picture is not connected to your Mac.", "이 그림이 있는 디스크가 Mac에 연결 안 돼 있어요."),
   "This picture is no longer there.": t("This picture is no longer on your Mac.", "그림 파일이 Mac에서 없어졌어요."),
-  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": t("Claude Code is not logged in. Open its window on your Mac, or run “claude” in Terminal there and log in", "Claude Code에 로그인이 안 돼 있어요. Mac에서 창을 열거나, 터미널에서 claude를 실행해 로그인하세요"),
-  "Its window is closed, and the app cannot open it. Open it yourself": t("Its window is closed, and the app cannot open it. Open it on your Mac", "앱이 창을 열지 못해요. Mac에서 열어 주세요"),
+  "Claude Code is not logged in. Open its window, or run “claude” in Terminal and log in": t("Claude Code is not logged in. Open its window on your Mac, or run “claude” in Terminal there and log in", "Claude Code에 로그인이 안 돼 있어요. Mac에서 창을 열거나, 터미널에서 claude를 실행해서 로그인해 주세요"),
+  "Its window is closed, and the app cannot open it. Open it yourself": t("Its window is closed, and the app cannot open it. Open it on your Mac", "창을 못 열었어요. Mac에서 열어 주세요"),
 } : {};
-export const LOOK_THERE = onPhone ? t("Look at its window on your Mac", "Mac에서 그 창을 확인해 주세요") : t("Look at its window", "그 창을 확인해 주세요");
+export const LOOK_THERE = onPhone ? t("Look at its window on your Mac", "Mac에서 창을 한번 봐 주세요") : t("Look at its window", "창을 한번 봐 주세요");
 const SPOKEN = Object.entries(LINES).filter(([line]) => line.includes("{}")).map(([line, korean]) =>
   [new RegExp("^" + line.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("{}", "(\\S+)") + "$"), korean]);
 export function noteText(line) {
@@ -197,7 +197,7 @@ export function noteText(line) {
 }
 
 /* The hub */
-const SILENT = onPhone ? t("Your Mac does not answer. Try again.", "Mac이 응답하지 않아요. 다시 시도하세요.") : t("The app does not answer. Try again.", "앱이 응답하지 않아요. 다시 시도하세요.");
+const SILENT = onPhone ? t("Your Mac isn't responding. Try again.", "Mac이 응답이 없어요. 다시 해 보세요.") : t("The app isn't responding. Try again.", "앱이 응답이 없어요. 다시 해 보세요.");
 // On the phone its app carries what this page asks to the Mac, as a request that a WebView makes hides its body from the app.
 const asked = new Map();
 let count = 0;

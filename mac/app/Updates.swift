@@ -96,7 +96,7 @@ final class Updates {
             app.sendState()
         }
         guard FileManager.default.isWritableFile(atPath: place.path) else {
-            return t("This account may not change the app. Use the account that installed it.", "이 계정으로는 앱을 바꿀 수 없어요. 앱을 설치한 계정에서 업데이트하세요.")
+            return t("You can't update the app from this account. Use the one that installed it.", "이 계정으로는 업데이트할 수 없어요. 앱을 설치한 계정으로 해 주세요.")
         }
         let script = folder.appending(path: "install.sh")
         if fetched != newest {
@@ -137,7 +137,7 @@ final class Updates {
     }
 
     private func noPlace(_ error: Error) -> String {
-        t("macOS did not allow the update. Nothing has changed.", "macOS가 업데이트를 막았어요. 바뀐 것은 없어요.")
+        t("macOS didn't allow the update. Your app hasn't changed.", "macOS가 막아서 업데이트를 못 했어요. 앱은 그대로예요.")
             + "\n\n" + error.localizedDescription
     }
 
@@ -150,12 +150,12 @@ final class Updates {
             try files.copyItem(at: Bundle.main.resourceURL!.appending(path: "install.sh"), to: script)
             let status = try await app.run(URL(filePath: "/bin/sh"), [script.path, "get", folder.path])
             if status == 3 {
-                return t("The new version is not signed by the maker of Agent Chat, so it was not installed.", "새 버전에 만든 사람의 서명이 없어서 설치하지 않았어요.")
+                return t("The new version isn't signed by the maker of Agent Chat, so it wasn't installed.", "새 버전에 만든 사람의 서명이 없어서 설치하지 않았어요.")
             }
             let version = status == 0
                 ? Bundle(url: folder.appending(path: "Agent Chat.app"))?.infoDictionary?["CFBundleShortVersionString"] as? String : nil
             guard let version, isNewer(version) else {
-                return t("The new version did not arrive. Check the internet and try again.", "새 버전을 받지 못했어요. 인터넷을 확인하고 다시 시도하세요.")
+                return t("Couldn't download the new version. Check the internet and try again.", "새 버전을 못 받았어요. 인터넷을 확인하고 다시 해 보세요.")
             }
         } catch {
             return error.localizedDescription
@@ -164,7 +164,7 @@ final class Updates {
         let resources = folder.appending(path: "Agent Chat.app/Contents/Resources"), trial = folder.appending(path: "trial")
         defer { try? files.removeItem(at: trial) }
         if let problem = await app.runSetup(resources, first: false, in: trial) { return problem }
-        return await starts(trial) ? nil : t("The new version does not run on this Mac.", "새 버전이 이 Mac에서 켜지지 않아요.")
+        return await starts(trial) ? nil : t("The new version doesn't run on this Mac.", "새 버전이 이 Mac에서 안 켜져요.")
     }
 
     /// Whether the chat of the new version comes up, with a home of its own and on a port that nobody else has.

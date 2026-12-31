@@ -16,7 +16,7 @@ function offers() {
     ...here().map((a) => ({ name: a.name, nicks: [...a.aliases, ...nicksOf([a.name])], face: () => face(a.name, faceState(a)), // That one comes when it is called is nothing to say of each.
       say: a.state === "listening" && !a.note ? "" : stateOf(a).split(/[,.]/)[0] })),
     ...several.map((kind) => ({ name: kind, isMany: true, nicks: nicksOf(chat.nicknames[kind].who), face: () => face(kind, "", kind), say: t(`All ${chat.nicknames[kind].who.length} of ${PROGRAMS[kind]}`, `${PROGRAMS[kind]} ${chat.nicknames[kind].who.length}명 모두`) })),
-    { name: "all", isMany: true, nicks: [t("everyone", "모두")], face: () => face("all"), say: t("Each of them has to answer", "빠짐없이 모두 답해요") }];
+    { name: "all", isMany: true, nicks: [t("everyone", "모두")], face: () => face("all"), say: t("Each of them has to answer", "한\u00a0명도 빠짐없이 답해요") }];
 }
 let picked = 0;
 const wordAt = () => box.value.slice(0, box.selectionStart).match(/(?:^|\s)@([\p{L}\p{N}_-]*)$/u)?.[1];

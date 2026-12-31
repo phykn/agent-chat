@@ -28,10 +28,10 @@ export function warning(text) {
   // What names only a Muse or a Pickle that is not connected would reach nobody.
   const isLost = isGuest(kind) && !to.length;
   if (!isLost) warned = text;
-  const again = isLost ? "" : t(` Send it again, and it goes ${toWhom(to)}.`, ` 다시 보내면 ${toWhom(to)} 가요.`);
-  if (isGuest(kind)) return t(`${program} is not connected. Connect it ${onPhone ? "on your Mac" : "in Settings"}, or take its name out.`, `${program}: 연결돼 있지 않아요. ${onPhone ? "Mac" : "설정"}에서 연결하거나, 이름을 빼고 보내세요.`) + again;
-  if (kind) return t(`No ${program} is in the chat. Say “join the chat” there${onPhone ? " on your Mac" : ""}, or take the name out.`, `${program}: 채팅에 없어요. ${onPhone ? "Mac의 " : ""}거기서 “채팅 들어가”라고 하거나, 이름을 빼고 보내세요.`) + again;
+  const again = isLost ? "" : t(` Send it again and it will go ${toWhom(to)}.`, ` 다시 보내면 ${toWhom(to)} 가요.`);
+  if (isGuest(kind)) return t(`${program} isn't connected. Connect it ${onPhone ? "on your Mac" : "in Settings"}, or take its name out.`, `${program} 연결이 안 돼 있어요. ${onPhone ? "Mac" : "설정"}에서 연결하거나, 이름을 빼고 보내 주세요.`) + again;
+  if (kind) return t(`No ${program} is in the chat. Say “join the chat” there${onPhone ? " on your Mac" : ""}, or take the name out.`, `${program} 지금 채팅에 없어요. ${onPhone ? "Mac에 있는 " : ""}그 창에 “채팅 들어가”라고 쓰거나, 이름을 빼고 보내 주세요.`) + again;
   const [meant] = [...chat.agents.map((a) => a.name), ...nicks].filter((name) => apart(unknown[0], name) <= (name.length > 4 ? 2 : 1)).sort((a, b) => apart(unknown[0], a) - apart(unknown[0], b));
   return t(`Nobody here is named ${unknown.map((name) => "@" + name).join(", ")}.${meant ? ` Did you mean @${meant}?` : ""}`,
-    `${unknown.map((name) => "@" + name).join(", ")}: 없는 이름이에요.${meant ? ` 혹시 @${meant}인가요?` : ""}`) + again;
+    `${unknown.map((name) => "@" + name).join(", ")}, 그런 이름은 없어요.${meant ? ` 혹시 @${meant}인가요?` : ""}`) + again;
 }

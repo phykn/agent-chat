@@ -119,7 +119,7 @@ extension AppDelegate {
         win.center()
         win.setFrameAutosaveName("AgentChat")
         window = win
-        showWaiting(t("Starting the chat", "채팅을 시작하는 중"))
+        showWaiting(t("Starting the chat", "채팅을 열고 있어요"))
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) { fullScreen = true }

@@ -30,7 +30,7 @@ async function loadWall() {
   if (loading) return;
   loading = true;
   const mine = round, said = await fetched(ask("/api/pictures" + (before ? "?before=" + before : "")), $("wall-in"), t("Getting the pictures…", "그림을 가져오고 있어요…"),
-    t("They show here once you are connected.", "다시 이어지면 여기에 보여요."), loadWall, () => mine === round && !wall.length);
+    t("You'll see them here once you're connected again.", "다시 연결되면 여기에 보여요."), loadWall, () => mine === round && !wall.length);
   if (mine !== round) return;
   loading = false;
   if (!said) return;

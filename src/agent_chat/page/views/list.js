@@ -53,16 +53,16 @@ function doing(a) {
   // What keeps it away matters once something waits for it.
   if (a.note) return [noteText(a.note), a.waits || a.owes.length ? "stuck" : "note"];
   // Whoever opens its window now does not see what it does there, and the one or the other gets lost.
-  if (a.unseen) return [t("At work, its window closed", "창 없이 일하는 중")];
-  if (hasAsked(a)) return [t("Asked for your OK. ", "허락을 물었어요. ") + LOOK_THERE, "stuck"];
-  if (isQuiet(a)) return [t(`Nothing heard ${lasting(heardOf(a))}`, `${lasting(heardOf(a))} 소식 없음`), "stuck"];
+  if (a.unseen) return [t("Working with its window closed", "창 없이 일하고 있어요")];
+  if (hasAsked(a)) return [t("Waiting for your OK. ", "허락을 기다려요. ") + LOOK_THERE, "stuck"];
+  if (isQuiet(a)) return [t(`No word ${lasting(heardOf(a))}`, `${lasting(heardOf(a))} 소식이 없어요`), "stuck"];
   if (a.state === "working") return [a.task ? plain({ ...a.task, to: ["-"] }) : ""];
-  if (owed) return [t(`No answer ${lasting(owed.at)}`, `${lasting(owed.at)} 답 없음`), "stuck"];
-  if (a.opens && a.waits) return [t("On its way", "부르는 중")];
+  if (owed) return [t(`No answer ${lasting(owed.at)}`, `${lasting(owed.at)} 답이 없어요`), "stuck"];
+  if (a.opens && a.waits) return [t("On its way", "부르고 있어요")];
   if (isShut(a)) return [t("Closed. Answers once it is open", "닫혀 있어요. 열어야 답해요")];
   if (a.state === "away") return [goneSince(a)];
-  if (a.waits) return [t("On its way", "부르는 중")];
-  if (a.waits_for.length) return [t(`Waits for ${a.waits_for.join(", ")}`, `${a.waits_for.join(", ")} 답을 기다리는 중`)];
+  if (a.waits) return [t("On its way", "부르고 있어요")];
+  if (a.waits_for.length) return [t(`Waits for ${a.waits_for.join(", ")}`, `${a.waits_for.join(", ")} 답을 기다려요`)];
   return [""];
 }
 export const isStuck = (a) => doing(a)[1] === "stuck";
@@ -71,9 +71,9 @@ export function stateOf(a) {
   const owed = late(a);
   if (a.out) return outSince(a);
   if (a.note) return noteText(a.note);
-  if (a.unseen) return t("At work with its window closed. Do not open the window until it is done", "창 없이 일하고 있어요. 끝날 때까지 그 창을 열지 마세요");
-  if (hasAsked(a)) return t(`Asked for your OK at ${timeOf(a.asked)}. `, `${timeOf(a.asked)}에 허락을 물었어요. `) + LOOK_THERE;
-  if (isQuiet(a)) return t(`Nothing heard ${lasting(heardOf(a))}. It may be waiting for your OK. `, `${lasting(heardOf(a))} 소식이 없어요. 허락을 기다리는 중일 수 있어요. `) + LOOK_THERE;
+  if (a.unseen) return t("Working with its window closed. Don't open the window until it's done", "창 없이 일하고 있어요. 끝날 때까지 창을 열지 마세요");
+  if (hasAsked(a)) return t(`Waiting for your OK since ${timeOf(a.asked)}. `, `${timeOf(a.asked)}부터 허락을 기다리고 있어요. `) + LOOK_THERE;
+  if (isQuiet(a)) return t(`No word ${lasting(heardOf(a))}. It may be waiting for your OK. `, `${lasting(heardOf(a))} 소식이 없어요. 허락을 기다리는지도 몰라요. `) + LOOK_THERE;
   if (a.state === "working") return atWork(a.working_since).replace(/^a/, "A");
   if (owed) return t(`No answer ${lasting(owed.at)}. It has read your message`, `${lasting(owed.at)} 답이 없어요. 글은 읽었어요`);
   if (a.opens) return t("Its window is closed. Comes when you call it by name", "창이 닫혀 있어요. 이름으로 부르면 와요");
@@ -158,16 +158,16 @@ export function drawList() {
 
 // Stops one that works with its window closed. Returns what went wrong.
 export async function halt(name) {
-  if (!await sure(t(`Stop ${name}?`, `${name}: 멈출까요?`), t("What it is doing now is dropped.", "지금 하던 일을 그만둬요."), t("Stop", "멈추기"))) return "";
+  if (!await sure(t(`Stop ${name}?`, `${name} 멈출까요?`), t("It will drop what it's doing now.", "지금 하던 일을 그만둬요."), t("Stop", "멈추기"))) return "";
   try { await ask("/api/agents/stop", { name }); } catch (e) { return e.message; }
   return "";
 }
 // Sends one out of the chat, and brings it back. Each returns what went wrong.
 export async function sendOut(name) {
   const a = agent(name), isAtWork = a.state === "working" || a.owes.length;
-  if (!await sure(t(`Remove ${name} from the chat?`, `${name}: 채팅에서 내보낼까요?`), t("It can then neither read nor write here. ", "채팅을 더는 보거나 쓰지 못해요. ")
-    + (isGuest(name) ? t("Its messages and its connection stay, and you can bring it back.", "나눈 글과 연결은 남고, 다시 부를 수 있어요.") : t("Its messages stay, and you can bring it back.", "나눈 글은 남고, 다시 부를 수 있어요."))
-    + (isAtWork ? t(" What it is doing now will not come here.", " 하던 일의 결과는 올라오지 않아요.") : ""), t("Remove", "내보내기"))) return "";
+  if (!await sure(t(`Remove ${name} from the chat?`, `${name} 채팅에서 내보낼까요?`), t("It won't be able to read or write here anymore. ", "이제 채팅을 보지도 쓰지도 못해요. ")
+    + (isGuest(name) ? t("Its messages and its connection stay, and you can bring it back.", "나눈 글과 연결은 남고, 언제든 다시 부를 수 있어요.") : t("Its messages stay, and you can bring it back.", "나눈 글은 남고, 다시 부를 수 있어요."))
+    + (isAtWork ? t(" You won't get the result of what it's doing now.", " 하던 일 결과도 안 올라와요.") : ""), t("Remove", "내보내기"))) return "";
   try { await ask("/api/agents/out", { name }); } catch (e) { return e.message; }
   return "";
 }
@@ -177,10 +177,10 @@ export async function bringBack(name) {
 }
 // One that comes back joins the list again by itself.
 export async function forget(name) {
-  if (!await sure(t(`Remove ${name} from the list?`, `${name}: 목록에서 지울까요?`), t("Its messages stay. To have it back, write “join the chat” in its window.", "나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요."),
+  if (!await sure(t(`Remove ${name} from the list?`, `${name} 목록에서 지울까요?`), t("Its messages stay. To have it back, write “join the chat” in its window.", "나눈 글은 남아요. 그 창에 “채팅 들어가”라고 쓰면 다시 들어와요."),
     t("Remove", "지우기"))) return "";
   try { await ask("/api/agents/forget", { name }); } catch (e) {
-    return e.silent ? e.message : t(`${name} is back, so it stays in the list.`, "방금 돌아와서 목록에 그대로 있어요.");
+    return e.silent ? e.message : t(`${name} is back, so it stays in the list.`, "그사이에 돌아와서 목록에 남겨 뒀어요.");
   }
   setView(null);
   refresh().catch(() => {});

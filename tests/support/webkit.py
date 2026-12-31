@@ -64,7 +64,7 @@ window.connect = () => {
   events.onopen = () => agentPhonePage.line(true, null);
   events.onmessage = (e) => agentPhonePage.says(e.data);
 };
-window.offline = { what: "인터넷이 끊겼어요", more: "다시 연결되면 저절로 이어져요.", again: "다시 시도" };
+window.offline = { what: "인터넷이 끊겼어요", more: "인터넷이 다시 되면 알아서 연결돼요.", again: "다시 시도" };
 window.cut = (why = offline) => {
   window.isCut = true;
   events.close();
