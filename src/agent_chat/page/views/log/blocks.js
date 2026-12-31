@@ -2,7 +2,7 @@
 // pair. Draws nothing.
 import { lasting, ms, noteText, onPhone, t } from "../../shared/base.js";
 import { chat, dayOfMessage, HUB, isGone, isGuest, isOpen, PROGRAMS } from "../../shared/chat.js";
-import { isSlow } from "../list.js";
+import { isShut, isSlow } from "../list.js";
 
 /* What stands in the log */
 // What the owner says to nobody in particular is for everyone.
@@ -65,6 +65,7 @@ export const firstWhole = (all) => (chat.more ? Math.max(0, Math.min(all.length 
 /* How it stands with what the owner wrote: by message, [text, whether the owner has to do something] */
 const LONG_AWAY = t("not called, as it was away for days. Call it by name", "며칠째 안 와서 @all로는 안 불렀어요. 이름으로 부르면 와요");
 const NOT_HERE = (a) => (isGuest(a.name) ? t("not here. It gets this when it is back", "지금 없어요. 돌아오면 받아요")
+  : isShut(a) ? t(`closed. Open the conversation again in Codex${onPhone ? " on your Mac" : ""}, and it gets this`, `닫혀 있어요. ${onPhone ? "Mac의 " : ""}Codex에서 이 대화를 다시 열면 받아요`)
   : t(`not here. Say “join the chat” in its ${PROGRAMS[a.kind]}${onPhone ? " on your Mac" : ""}, and it gets this`, `지금 없어요. ${onPhone ? "Mac의 " : ""}그 ${PROGRAMS[a.kind]}에서 “채팅 들어가”라고 하면 받아요`));
 const CALLS_FOR = 6e5; // so long the hub calls the others for what somebody has answered already (TALK_MINUTES)
 export function receipts() {

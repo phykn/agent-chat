@@ -20,17 +20,12 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
-import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
-import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
@@ -57,7 +52,6 @@ class MainActivity : FragmentActivity() {
     private var isDrawn = false // and shows it
     private var isFresh = false // as it is now, since the window was opened last
     private var until = 0L // so long the owner sees nothing before that
-    private var isAsking = false
     private var wanted = 0L // the message to which a notification leads
     private var cameFor = 0L // the same, until its notification is gone
     private var tryingUntil = 0L // the owner has just pressed "Try Again"
@@ -69,24 +63,10 @@ class MainActivity : FragmentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
     }
-    private val listening by lazy { Listening(this, { id, level -> if (isReady) call("agentChat.loud($id, $level)") }) { id, text, how -> if (isReady) call("agentChat.hears($id, ${JSONObject.quote(text)}, ${JSONObject.quote(how)})") } }
-    private var wantsToSay: Pair<Int, String>? = null // what the page wants to hear once Android has allowed it
-    private val allowListening = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
-        val (id, language) = wantsToSay ?: return@registerForActivityResult
-        wantsToSay = null
-        if (isAllowed) listening.start(id, language) else listening.refuse(id, "denied")
+    private val microphone = Microphone(this, { id, level -> if (isReady) call("agentChat.loud($id, $level)") }) { id, text, how ->
+        if (isReady) call("agentChat.hears($id, ${JSONObject.quote(text)}, ${JSONObject.quote(how)})")
     }
-
-    /** what: a number and a language, or nothing to stop. */
-    private fun listen(what: JSONObject?) {
-        wantsToSay = null
-        if (what == null) return listening.stop()
-        val id = what.getInt("id")
-        val language = what.getString("language")
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return listening.start(id, language)
-        wantsToSay = id to language
-        allowListening.launch(Manifest.permission.RECORD_AUDIO)
-    }
+    private val lock = Lock(this, ::unlocked)
 
     private var allowAskedAt = 0L
     private val allow = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed ->
@@ -135,7 +115,7 @@ class MainActivity : FragmentActivity() {
 
     /** The chat that is kept here stands after a moment, and is the first that the owner sees. When the app starts, the picture with which
      * Android does so stays until then. When it only comes back, Android shows how it looked last until it draws again. */
-    private fun isWaiting() = !isFresh && app.kept.hasCode && !isLocked() && app.shelf.hasChat && SystemClock.uptimeMillis() < until
+    private fun isWaiting() = !isFresh && app.kept.hasCode && !lock.isOn && app.shelf.hasChat && SystemClock.uptimeMillis() < until
 
     private fun waitForChat() {
         if (!isDrawn || !isWaiting()) return
@@ -187,7 +167,7 @@ class MainActivity : FragmentActivity() {
         web.resumeTimers()
         web.onResume()
         app.open()
-        letIn()
+        lock.letIn()
         if (isReady) {
             sayLine()
             catchUp()
@@ -197,15 +177,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (letIn()) {
+        if (lock.letIn()) {
             draw()
             catchUp()
         }
         waitForChat()
-        app.isWatched = !isLocked() && app.kept.hasCode
+        app.isWatched = !lock.isOn && app.kept.hasCode
         clearNews()
         sayWatched()
-        if (isLocked() && app.kept.hasCode && !isAsking) unlock()
+        if (lock.isOn && app.kept.hasCode && !lock.isAsking) lock.open()
         // The owner may come from the settings of Android.
         if (isAllowing) {
             isAllowing = false
@@ -222,7 +202,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onPause() {
-        listening.end()
+        microphone.end()
         app.isWatched = false
         sayWatched()
         super.onPause()
@@ -282,7 +262,7 @@ class MainActivity : FragmentActivity() {
     fun sayPhone() {
         if (!isReady) return
         val how = JSONObject().put("notify", app.kept.notify).put("allowed", app.news.isAllowed()).put("saves", isHeldBack())
-            .put("lock", app.kept.lock).put("canLock", canLock()).put("own", app.updates.own).put("newest", app.updates.other).put("update", app.updates.state)
+            .put("lock", app.kept.lock).put("canLock", lock.canLock).put("own", app.updates.own).put("newest", app.updates.other).put("update", app.updates.state)
         call("agentPhonePage.phone($how)")
     }
 
@@ -299,7 +279,7 @@ class MainActivity : FragmentActivity() {
 
     /** The Mac has another page than this one, which stays until the new one is there. */
     fun renew() {
-        listening.end()
+        microphone.end()
         isReady = false
         load()
     }
@@ -309,42 +289,20 @@ class MainActivity : FragmentActivity() {
     /** The page hears what happened without it: what was not sent, what went out meanwhile, and where a notification leads. Returns
      * whether it is there. */
     fun catchUp(): Boolean {
-        if (!app.isOpen || !isReady || !isLoaded || isLocked()) return false
+        if (!app.isOpen || !isReady || !isLoaded || lock.isOn) return false
         app.outbox.handOver()?.let { (left, gone) -> call("agentPhonePage.takeOver($left, $gone)") }
         if (wanted > 0) call("agentChat.showNews($wanted)")
         wanted = 0
         return true
     }
 
-    /* The lock */
-
-    /** Whoever has just unlocked the phone need not unlock the chat as well. Returns whether this opened it. */
-    private fun letIn(): Boolean {
-        if (!isLocked() || !app.kept.isOwnerHere()) return false
-        app.isUnlocked = true
-        return true
-    }
-
-    private fun canLock() = BiometricManager.from(this).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
-    private fun isLocked() = !app.isUnlocked && app.kept.lock && canLock()
-
-    private fun unlock() {
-        isAsking = true
-        val asked = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                isAsking = false
-                app.isUnlocked = true
-                app.isWatched = true
-                clearNews()
-                sayWatched()
-                draw()
-                offerUpdate()
-                catchUp()
-            }
-
-            override fun onAuthenticationError(code: Int, why: CharSequence) { isAsking = false }
-        })
-        asked.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Agent Chat").setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL).build())
+    private fun unlocked() {
+        app.isWatched = true
+        clearNews()
+        sayWatched()
+        draw()
+        offerUpdate()
+        catchUp()
     }
 
     /* The code */
@@ -395,7 +353,7 @@ class MainActivity : FragmentActivity() {
     /** Once for each version. Not when the owner has come for a message. */
     private fun offerUpdate() {
         val kept = app.kept
-        if (!app.updates.isThere || app.updates.goesAlone || kept.offered == kept.newest || !kept.hasCode || isLocked() || wanted > 0) return
+        if (!app.updates.isThere || app.updates.goesAlone || kept.offered == kept.newest || !kept.hasCode || lock.isOn || wanted > 0) return
         kept.offered = kept.newest
         update()
     }
@@ -409,7 +367,7 @@ class MainActivity : FragmentActivity() {
     }
 
     fun forgetPage() {
-        listening.end()
+        microphone.end()
         isReady = false
         isLoaded = false
         isDrawn = false
@@ -425,9 +383,9 @@ class MainActivity : FragmentActivity() {
     private fun draw() {
         val state = app.line.state
         val hasCode = app.kept.hasCode
-        guard()
+        lock.guard()
         // Without that a new code is needed, which the page cannot scan. The chat stays: the connection may be there again.
-        val hides = !hasCode || isLocked() || !isDrawn || state == State.NO_RELAY
+        val hides = !hasCode || lock.isOn || !isDrawn || state == State.NO_RELAY
         cover.visibility = if (hides) View.VISIBLE else View.GONE
         val waits = !isDrawn && isWaiting()
         cover.isEmpty = waits
@@ -438,7 +396,7 @@ class MainActivity : FragmentActivity() {
             setLayerSize(0, size, size)
         }
         // While it loads, it is drawn under the cover, so that it stands when that goes.
-        web.visibility = if (!hasCode || isLocked()) View.INVISIBLE else View.VISIBLE
+        web.visibility = if (!hasCode || lock.isOn) View.INVISIBLE else View.VISIBLE
         web.importantForAccessibility = if (hides) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (!hides) {
             if (!web.hasFocus()) web.requestFocus()
@@ -448,13 +406,13 @@ class MainActivity : FragmentActivity() {
         val why = if (SystemClock.uptimeMillis() < tryingUntil) null else why()
         val (what, more) = when {
             !hasCode -> R.string.welcome to R.string.welcome_text
-            isLocked() -> R.string.locked to null
+            lock.isOn -> R.string.locked to null
             else -> why ?: (R.string.trying to null)
         }
         cover.says(what, more)
         val needsCode = !hasCode || state == State.CUT_OFF || state == State.NO_RELAY
-        if (hasCode && isLocked()) {
-            cover.first.does(R.string.unlock, ::unlock)
+        if (hasCode && lock.isOn) {
+            cover.first.does(R.string.unlock, lock::open)
             cover.second.does(null) {}
         } else if (needsCode) {
             cover.first.does(R.string.scan, ::scanCode)
@@ -478,12 +436,6 @@ class MainActivity : FragmentActivity() {
         val next = AlertDialog.Builder(this).setMessage(whole(what)).setNegativeButton(no, null).setPositiveButton(yes) { _, _ -> act() }
         title?.let(next::setTitle)
         asked = next.show().apply { findViewById<TextView>(android.R.id.message)?.contentDescription = getString(what) }
-    }
-
-    /** With the lock on, neither the list of recent apps nor a screenshot shows the chat. */
-    private fun guard() {
-        val on = app.kept.lock && app.kept.hasCode && canLock()
-        window.setFlags(if (on) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -598,7 +550,7 @@ class MainActivity : FragmentActivity() {
             if (message.has("copy")) getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Agent Chat", message.getString("copy")))
             if (message.has("shade")) shade(message.getString("shade"))
             if (message.optBoolean("again")) app.line.tryAgain()
-            if (message.has("listen")) listen(message.optJSONObject("listen"))
+            if (message.has("listen")) microphone.listen(message.optJSONObject("listen"))
             message.optJSONArray("waits")?.let(app.outbox::takeBack)
             if (message.has("picture")) gallery.takeOut(message.getString("picture"), message.getString("type"), message.optString("name"), message.optBoolean("save"), SOON)
             message.optJSONObject("set")?.let { set ->
@@ -606,7 +558,7 @@ class MainActivity : FragmentActivity() {
                 if (set.has("lock")) {
                     app.kept.lock = set.getBoolean("lock")
                     app.isUnlocked = true
-                    guard()
+                    lock.guard()
                 }
                 sayPhone()
             }

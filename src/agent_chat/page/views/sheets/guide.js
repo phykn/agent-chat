@@ -10,12 +10,17 @@ import { closeAll, done, foot, sheet } from "./sheet.js";
 
 const JOIN = t("join the chat", "채팅 들어가"), SHOWN = JOIN.replaceAll(" ", "\u00a0"); // in one piece where it is read
 const ASKS = t("If it asks for permission, choose “don't ask again”.", "허락을 물으면 “don't ask again”을 고르세요.");
+// Whether its window may be closed: that differs, and nobody would guess it.
+const STAYS = {
+  claude: t("You may close its window: call it by name, and it comes.", "창은 닫아도 돼요. 이름으로 부르면 와요."),
+  codex: t("Keep it open: closed, it cannot answer.", "닫으면 답하지 못하니 열어 두세요."),
+};
 const ON_MAC = onPhone ? [" on your Mac", "Mac에서 "] : ["", ""];
 const WHAT = {
   pickle: t("An AI for errands such as bookings. Connect it once, with a free Cloudflare account.", "예약 같은 심부름을 하는 AI예요. 무료 Cloudflare 계정으로 한\u00a0번만 연결하면 돼요."),
   muse: t("Meta's AI, which also draws. Connect it once, with your phone.", "Meta의 AI예요. 그림도 그려요. 핸드폰으로 한\u00a0번만 연결하면 돼요."),
-  claude: t(`Anthropic's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS}`, `코드를 짜는 Anthropic의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS}`),
-  codex: t(`OpenAI's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS}`, `코드를 짜는 OpenAI의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS}`),
+  claude: t(`Anthropic's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.claude}`, `코드를 짜는 Anthropic의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.claude}`),
+  codex: t(`OpenAI's AI for code. Open it${ON_MAC[0]} and write “${SHOWN}”. ${ASKS} ${STAYS.codex}`, `코드를 짜는 OpenAI의 AI예요. ${ON_MAC[1]}열어서 “${SHOWN}”라고 쓰세요. ${ASKS} ${STAYS.codex}`),
 };
 // How a Muse or a Pickle that is connected stands.
 export const stands = (a) => (a.out ? t("Connected, but not in the chat: you removed it. To bring it back, open “Not in the chat” at the end of the list.", "채팅에서 내보냈어요. 다시 부르려면 목록 맨 아래에서 “채팅에 없는 AI”를 누르세요.")
@@ -23,7 +28,7 @@ export const stands = (a) => (a.out ? t("Connected, but not in the chat: you rem
   : t("Connected. Write to it, and it comes right away.", "연결됐어요. 글을 쓰면 바로 와요."));
 function row(kind) {
   const [a] = chat.agents.filter((a) => a.kind === kind), names = chat.agents.filter((a) => a.kind === kind && a.state !== "away").map((a) => a.name).join(", ");
-  if (!isGuest(kind)) return [kind, names ? t(`Here now: ${names}. For another, write “${SHOWN}” in its window.`, `지금 있어요: ${names}. 더 부르려면 ${onPhone ? "Mac의 " : ""}다른 창에도 “${SHOWN}”라고 쓰세요.`) : WHAT[kind], t("Copy", "복사")];
+  if (!isGuest(kind)) return [kind, names ? t(`Here now: ${names}. For another, write “${SHOWN}” in its window.`, `지금 있어요: ${names}. 더 부르려면 ${onPhone ? "Mac의 " : ""}다른 창에도 “${SHOWN}”라고 쓰세요.`) + " " + STAYS[kind] : WHAT[kind], t("Copy", "복사")];
   return [kind, a && (kind !== "muse" || a.paired) ? stands(a) : WHAT[kind] + (onPhone ? t(" Do that on your Mac.", " 연결은 Mac에서 해요.") : ""), !a || kind === "muse" && !a.paired ? t("Connect", "연결") : kind === "pickle" && !a.seen ? t("Show Invitation", "초대장 보기") : t("Connection", "연결 보기")];
 }
 function copyJoin(e) {

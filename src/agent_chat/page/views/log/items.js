@@ -2,7 +2,8 @@
 import { atWork, copyButton, dayOf, el, icon, KO, many, noteText, onPhone, press, t, timeOf, timesOf, words } from "../../shared/base.js";
 import { agent, chat, HUB, isOpen, kindOf } from "../../shared/chat.js";
 import { known, markdown, named, plain, question, said, shown } from "../../shared/text.js";
-import { answer, choices } from "../box/box.js";
+import { choices } from "../box/asking.js";
+import { answer } from "../box/box.js";
 import { face, faceOf } from "../list.js";
 import { draw, goAside, hold, toggle } from "./log.js";
 import { itemsOf, remote, strip } from "../pictures/tiles.js";

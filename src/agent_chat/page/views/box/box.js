@@ -1,15 +1,16 @@
-// The message box: whom it goes to, the question it answers, and sending.
-import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell, words } from "../../shared/base.js";
-import { agent, chat, isGuest, isOpen, kindOf, KINDS, on, post, PROGRAMS, putAway } from "../../shared/chat.js";
-import { known, MENTION, plain, plainLines, question, QUOTED, shown } from "../../shared/text.js";
+// The message box: what is half written, the question it answers, and sending.
+import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell } from "../../shared/base.js";
+import { agent, chat, isOpen, on, post, putAway } from "../../shared/chat.js";
+import { about, lineTo } from "./asking.js";
 import { closeList, keyInNames, typed } from "./names.js";
 import { check, hush, isListening } from "./voice.js";
-import { face } from "../list.js";
+import { warning } from "./warning.js";
+import { answered, namesIn, whom } from "./whom.js";
+import { isShut } from "../list.js";
 import { toWhom } from "../log/items.js";
-import { aimAt, goAside } from "../log/log.js";
+import { aimAt } from "../log/log.js";
 import { isInSight, toTheEnd } from "../log/sight.js";
 import { isSaid } from "../phone.js";
-import { itemsOf, strip } from "../pictures/tiles.js";
 import { closeOver } from "../search.js";
 
 const box = $("text"), form = $("form");
@@ -30,31 +31,6 @@ export function misses(is) {
   if (is === isMissing) return;
   isMissing = is;
   drawBox();
-}
-
-/* Whom it goes to */
-const safe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// The names in a text, read as the hub reads them. A nickname may mean several, and some call somebody without @ too if they
-// open the text.
-function namesIn(text, mayOpen = true) {
-  const said = text.replace(QUOTED, " "), out = new Set([...said.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => known.has(name)));
-  mayOpen &&= !out.size;
-  for (const [nick, { who, opens }] of Object.entries(chat.nicknames)) {
-    const end = /[\x00-\x7f]$/.test(nick) ? "(?![a-z0-9_-])" : "";
-    if (new RegExp(`(?<![\\p{L}\\p{N}_@])@${safe(nick)}${end}`, "iu").test(said)
-      || mayOpen && opens && new RegExp(`^\\s*${safe(nick)}[야아님]?(?![\\p{L}\\p{N}_'’-]|\\.[\\p{L}\\p{N}_])`, "iu").test(said)) who.forEach((name) => out.add(name));
-  }
-  return [...out];
-}
-// The message that is answered, if it is one.
-export const answered = () => chat.byId.get(now().re);
-// Whom the text goes to; empty: everyone.
-function whom() {
-  const named = namesIn(box.value), re = answered();
-  if (named.includes("all")) return ["all"];
-  // Aimed at a question only by itself, it goes to another as soon as the owner names one.
-  if (re && !(now().auto && named.length && !named.includes(re.sender))) return [...new Set([re.sender, ...named])];
-  return chat.view ? [...new Set([chat.view, ...named])] : named;
 }
 
 /* The question that waits */
@@ -157,7 +133,7 @@ export function drawBox() {
   const one = to.length === 1 && agent(to[0]), isAway = one ? one.state === "away" && !one.opens : !to.length && chat.loaded && chat.agents.every((a) => a.state === "away");
   const hint = isListening() ? t("Listening. Say what you want to write", "듣고 있어요. 말하면 여기에 적어요")
     : re ? t("Write your answer", "답을 쓰세요")
-    : isAway ? one ? one.out ? t("It gets this once you bring it back", "글을 남기면 다시 부를 때 받아요") : t("It gets this when it is back", "글을 남기면 돌아와서 받아요")
+    : isAway ? one ? one.out ? t("It gets this once you bring it back", "글을 남기면 다시 부를 때 받아요") : isShut(one) ? t("It gets this once you open it again", "글을 남기면 다시 열 때 받아요") : t("It gets this when it is back", "글을 남기면 돌아와서 받아요")
       : chat.agents.some((a) => a.opens) ? t("Their windows are closed. Call one with @name", "창이 닫혀 있어요. @이름으로 부르면 와요")
       : t("No AI is here now. The next one that joins gets this", "지금 AI가 없어요. 글을 남기면 다음에 들어온 AI가 받아요")
     : !to.length && innerWidth > 760 ? t("Write a message. Use @ to call just one", "할 말을 쓰세요. 한\u00a0명만 부를 땐 @이름") : t("Write a message", "할 말을 쓰세요");
@@ -185,37 +161,9 @@ export function tellOwner(text, again, stays, word) {
   info = text && { text, again, word, stays, view: chat.view };
   drawBox();
 }
-const titleOf = (m) => (isOpen(m.id) ? t(`${m.sender} asks`, `${m.sender}의 질문`) : t(`Answering ${m.sender}`, `${m.sender}의 글에 답하기`));
-function lineTo(m) {
-  const asked = isOpen(m.id) && question(shown(m))[1];
-  return press("ask line-to", "", () => goAside(m.id), face(m.sender, isOpen(m.id) ? "asks" : "", kindOf(m.sender, m)),
-    el("span", "", el("b", "", chat.view === m.sender && isOpen(m.id) ? t("Question", "질문") : titleOf(m)), " ", plain(asked ? { ...m, text: asked, to: ["-"] } : m)), icon("right"));
-}
-function about(m, isAim, others) {
-  const asks = isOpen(m.id), [before, asked, after] = asks ? question(shown(m)) : ["", "", ""], part = (text) => ({ ...m, text, to: ["-"] });
-  // The time changes by itself, which VoiceOver need not say.
-  const time = el("span", "when", ago(m.at));
-  time.ariaHidden = "true";
-  const title = el("div", "title", el("b", "", titleOf(m)), time,
-    others > 0 && asks && el("span", "", onPhone ? t(`${others} more`, `${others}개 더`) : t(`${others} more after this`, `질문이 ${others}개 더 있어요`)));
-  const first = asked && plain(part([before, after].join("\n"))), lines = plainLines(asked ? part(asked) : m);
-  const say = el("div", "words", title, ...(asks ? [first && el("p", "", ...words(first)), el("div", "q", ...(lines.length ? lines : [plain(m)]).map((line) => el("p", "", ...words(line))))]
-    : [el("p", "", ...words(plain(m)))]));
-  say.title = t("Show in Chat", "대화에서 보기");
-  say.onclick = () => getSelection().isCollapsed && goAside(m.id);
-  return el("div", "ask" + (asks ? "" : " quote"), face(m.sender, asks ? "asks" : "", kindOf(m.sender, m)),
-    el("div", "", say, asks && strip(itemsOf([m]), { high: 72, most: 7 }), asks && choices(m, isAim)));
-}
-// What can be done with an open question: the same in the chat and above the box. isAim: the box answers it already.
-export function choices(m, isAim) {
-  // The Mac has its cursor in the box already. On a phone this brings up the keyboard. The second click of two would meet the next
-  // question.
-  return el("div", "quick", (!isAim || onPhone) && press("btn to-answer", "", () => answer(m), t("Answer", "답하기")),
-    press("btn quiet", t("Takes the question away without an answer", "답하지 않고 질문을 치워요"), (e) => e.detail < 2 && drop(m), t("No Answer", "답 안 하기")));
-}
 // A press beside something else on a phone is quickly done, so for a while it can be taken back.
 let gone = null; // what stands above the box then
-function drop(m) {
+export function drop(m) {
   const wasAimed = now().re === m.id, { auto } = now();
   if (wasAimed) now().re = now().waits = null;
   const mine = gone = { id: m.id, text: t(`${m.sender}'s question is put away.`, `${m.sender}의 질문을 치웠어요.`), undo() {
@@ -292,36 +240,6 @@ const cited = (texts) => (texts.length ? ": " + texts.map((text) => `“${text.l
 const later = (...texts) => t("Not sent yet", "아직 못 보냈어요") + cited(texts) + (onPhone ? t("It goes out by itself once you are connected.", "다시 이어지면 저절로 보내요.")
   : t("It goes out by itself once the app answers.", "앱이 다시 응답하면 저절로 보내요."));
 const refused = (why, ...texts) => t("Not sent", "보내지 못했어요") + cited(texts) + why;
-let warned = "";
-// How many letters lie between two words.
-function apart(a, b) {
-  let row = [...Array(b.length + 1).keys()];
-  for (let i = 1; i <= a.length; i++) row = row.reduce((next, up, j) => [...next, j ? Math.min(next[j - 1] + 1, up + 1, row[j - 1] + (a[i - 1] !== b[j - 1])) : i], []);
-  return row.at(-1);
-}
-const CALLED = { pickle: /^(pickle|피클)/, muse: /^(muse|뮤즈)/, claude: /^(claude|클로드)/, codex: /^(codex|코덱스)/ };
-function warning(text) {
-  const most = 20000;
-  if (text.length > most) return t(`Too long: ${text.length.toLocaleString()} characters. One message takes ${most.toLocaleString()}, so split it.`,
-    `너무 길어요. 지금 ${text.length.toLocaleString()}자인데, 한 번에 ${most.toLocaleString()}자까지 돼요. 나눠서 보내세요.`);
-  // Before the chat is there, no name is known.
-  if (warned === text || !chat.loaded) return "";
-  const said = text.replace(QUOTED, " "), nicks = Object.keys(chat.nicknames).map((nick) => nick.toLowerCase()), to = whom();
-  const names = [...said.matchAll(MENTION)].map((m) => m[1].toLowerCase()).filter((name) => !known.has(name) && !nicks.includes(name) && name !== "owner");
-  const korean = [...said.matchAll(/(?<![\p{L}\p{N}_./])@(?=[가-힣])([\p{L}\p{N}_-]+)/gu)].map((m) => m[1]).filter((name) => !nicks.some((nick) => name.startsWith(nick)));
-  const unknown = [...new Set([...names, ...korean])];
-  if (!unknown.length) return "";
-  const kind = KINDS.find((kind) => CALLED[kind].test(unknown[0])), program = PROGRAMS[kind];
-  // What names only a Muse or a Pickle that is not connected would reach nobody.
-  const isLost = isGuest(kind) && !to.length;
-  if (!isLost) warned = text;
-  const again = isLost ? "" : t(` If you send it again as it is, it goes ${toWhom(to)}.`, ` 그대로 한 번 더 보내면 ${toWhom(to)} 가요.`);
-  if (isGuest(kind)) return t(`${program} is not connected. Connect it ${onPhone ? "on your Mac" : "in Settings"}, or take its name out.`, `${program}: 연결돼 있지 않아요. ${onPhone ? "Mac" : "설정"}에서 연결하거나, 이름을 빼고 보내세요.`) + again;
-  if (kind) return t(`No ${program} is in the chat. Say “join the chat” there${onPhone ? " on your Mac" : ""}, or take the name out.`, `${program}: 채팅에 없어요. ${onPhone ? "Mac의 " : ""}거기서 “채팅 들어가”라고 하거나, 이름을 빼고 보내세요.`) + again;
-  const [meant] = [...chat.agents.map((a) => a.name), ...nicks].filter((name) => apart(unknown[0], name) <= (name.length > 4 ? 2 : 1)).sort((a, b) => apart(unknown[0], a) - apart(unknown[0], b));
-  return t(`Nobody here is named ${unknown.map((name) => "@" + name).join(", ")}.${meant ? ` Did you mean @${meant}?` : ""}`,
-    `${unknown.map((name) => "@" + name).join(", ")}: 이런 이름은 없어요.${meant ? ` 혹시 @${meant}인가요?` : ""}`) + again;
-}
 function send() {
   const text = box.value.trim(), d = now();
   if (!text || $("send").disabled || flying) return;

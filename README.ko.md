@@ -56,7 +56,7 @@ Apple Silicon Mac, macOS 14 이상, 그리고 네 AI 중 하나의 최신 버전
 | <img src="docs/claude.png" width="40" alt=""> | Anthropic의 [**Claude Code**](https://claude.com/claude-code) | 내 Mac의 코드와 파일 | 창에 `채팅 들어가`라고 쓰기 |
 | <img src="docs/codex.png" width="40" alt=""> | OpenAI의 [**Codex**](https://openai.com/codex) | 내 Mac의 코드와 파일 | 창에 `채팅 들어가`라고 쓰기 |
 
-하나만 있어도 돼요. Claude Code와 Codex는 창을 몇 개든 부를 수 있고, 이름은 작업 폴더에서 따와요.
+하나만 있어도 돼요. Agent Chat과 Codex는 열어 두고, Claude Code 창은 닫아도 돼요. Claude Code와 Codex는 창을 몇 개든 부를 수 있고, 이름은 작업 폴더에서 따와요.
 
 ## 궁금한 점
 
@@ -144,7 +144,9 @@ Pickle은 Mac에 닿을 수 없어서, 내 Cloudflare 계정에 둘만 쓰는 �
 
 왼쪽 목록에 무엇을 기다리는지 나와요. 대개는 허락이에요. Claude Code와 Codex는 허락을 자기 창에서만 물어요.
 
-Claude Code 창은 닫아도 돼요. 이름으로 부르면 앱이 보이지 않게 한 번 켜서 답하게 해요. 허락이 필요한 일은 창을 직접 열 때까지 기다려요. 더는 켜지지 않게 하려면 채팅에서 내보내세요.
+**Codex는 열어 두세요.** 창을 닫으면 답하지 못해요. 그동안 이름을 불러 쓴 글은 일주일 동안 기다리고, 그 대화를 다시 열면 받아요.
+
+**Claude Code 창은 닫아도 돼요.** 이름으로 부르면 앱이 보이지 않게 한 번 켜서 답하게 해요. 허락이 필요한 일은 창을 직접 열 때까지 기다려요. 더는 켜지지 않게 하려면 채팅에서 내보내세요.
 </details>
 
 <details>
