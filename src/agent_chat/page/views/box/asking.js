@@ -19,7 +19,7 @@ export function about(m, isAim, others) {
   const time = el("span", "when", ago(m.at));
   time.ariaHidden = "true";
   const title = el("div", "title", el("b", "", titleOf(m)), time,
-    others > 0 && asks && el("span", "", onPhone ? t(`${others} more`, `${others}개 더`) : t(`${others} more after this`, `질문이 ${others}개 더 있어요`)));
+    others > 0 && asks && el("span", "", t(`${others} more`, `${others}개 더`)));
   const first = asked && plain(part([before, after].join("\n"))), lines = plainLines(asked ? part(asked) : m);
   const say = el("div", "words", title, ...(asks ? [first && el("p", "", ...words(first)), el("div", "q", ...(lines.length ? lines : [plain(m)]).map((line) => el("p", "", ...words(line))))]
     : [el("p", "", ...words(plain(m)))]));

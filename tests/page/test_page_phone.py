@@ -785,7 +785,7 @@ def test_the_phone_says_that_there_is_a_new_version(chat):
     page.js(says % "busy")
     page.until("return [...document.querySelectorAll('#more .btn.go')].map((one) => [one.innerText, one.disabled])[0]", ["받는 중…", True])
     page.js(says % "failed")
-    page.shows("#more", "바꾸지 못했어요. 다시 해 보고")
+    page.shows("#more", "바꾸지 못했어요. 또 안 되면")
 
 
 def test_the_end_is_the_end_though_the_box_grows_on_the_way(chat):

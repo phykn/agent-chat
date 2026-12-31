@@ -120,8 +120,8 @@ extension AppDelegate {
         let title = runsTwice ? t("Agent Chat is already running", "Agent Chat이 이미 켜져 있어요") : t("The chat stopped", "채팅이 멈췄어요")
         let text = runsTwice
             ? t("Quit the other Agent Chat, then press “Restart”.", "다른 Agent Chat을 종료하고 “다시 시작”을 누르세요.")
-            : [t("Press “Restart”. If it stops again, press “Reinstall”. Your messages and everyone in the list stay.",
-                 "“다시 시작”을 누르세요. 또 멈추면 “다시 설치”를 누르세요. 대화와 목록은 그대로 남아요."),
+            : [t("Press “Restart”, or “Reinstall” if it stops again. Your messages and the list stay.",
+                 "“다시 시작”을 누르고, 또 멈추면 “다시 설치”를 누르세요. 대화와 목록은 그대로예요."),
                problem,
                said.isEmpty ? nil : t("Last lines of ~/.agent-chat/server.log:\n", "~/.agent-chat/server.log 마지막 줄:\n")
                    + said.suffix(6).joined(separator: "\n")].compactMap { $0 }.joined(separator: "\n\n")

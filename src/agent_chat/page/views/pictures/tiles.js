@@ -50,7 +50,7 @@ export function tile(p, high, list, more) {
     // Of one that has just come the copy is on its way. Only if it takes long does this say what it is.
     node.classList.toggle("soon", Date.now() - ms(p.at) < 1e4);
     node.append(icon("photo"), el("span", "", nameOf(p)));
-    node.title = t("Show this picture. macOS may ask whether Agent Chat may look there.", "이 그림 보기. Agent Chat이 이 폴더를 봐도 되는지 macOS가 물을 수 있어요.");
+    node.title = t("Show this picture. macOS may ask you to allow it.", "이 그림 보기. macOS가 허락을 물을 수 있어요.");
   }
   if (more) {
     node.append(el("span", "plus", "+" + more));

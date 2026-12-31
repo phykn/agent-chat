@@ -137,7 +137,7 @@ final class Updates {
     }
 
     private func noPlace(_ error: Error) -> String {
-        t("macOS did not let the new version take its place, so all is as it was.", "macOS가 새 버전으로 바꾸는 걸 막아서 그대로 두었어요.")
+        t("macOS did not allow the update. Nothing has changed.", "macOS가 업데이트를 막았어요. 바뀐 것은 없어요.")
             + "\n\n" + error.localizedDescription
     }
 

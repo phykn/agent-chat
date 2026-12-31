@@ -348,7 +348,7 @@ for (const [id, name, label] of [["open-find", "find", t("Search (⌘F)", "찾�
 $("fold").append(icon("side"));
 $("help").append(icon("help"), el("span", "label", el("b", "", t("How to Use", "사용법"))));
 $("help").title = t("How to Use", "사용법");
-$("nobody").textContent = t("No AI is here now. “How to Use” shows how to bring one in.", "지금 AI가 없어요. 부르는 방법은 아래 사용법에 있어요.");
+$("nobody").textContent = t("No AI is here now. See “How to Use”.", "지금 AI가 없어요. 아래 사용법을 보세요.");
 $("query").placeholder = t("Words, names, pictures", "글, 이름, 그림 찾기");
 $("query").ariaLabel = t("Search", "찾기");
 $("agents").ariaLabel = t("Who is in the chat", "채팅에 있는 AI");

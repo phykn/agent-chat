@@ -43,24 +43,23 @@ export function openSettings() {
   const line = (name, say, button) => el("li", "", el("span", "", el("b", "", name), say), button), opens = (act) => press("btn", "", act, t("Open", "열기"));
   const what = el("b", ""), how = el("small", ""), take = press("btn go", "", () => tell({ update: true }));
   const newOne = el("li", "", el("span", "", what, how), take), own = el("small", "left version");
-  const problem = el("p", "problem"), phoneSay = el("small", "", t("The same chat on an Android phone, also away from home.", "안드로이드 핸드폰에서 같은 채팅을 해요. 집 밖에서도 돼요."));
+  const problem = el("p", "problem"), phoneSay = el("small", "", t("The same chat on Android, also away from home.", "안드로이드 핸드폰으로 집 밖에서도 채팅해요."));
   ask("/api/phone").then((link) => link.set_up && phoneSay.replaceChildren(...words(phoneStands(link))), () => {});
   drawSettings = () => {
     // Only the app can open itself at login.
     atLogin.box.disabled = !inApp || login === undefined;
     atLogin.box.checked = Boolean(login);
-    atLogin.say.textContent = t("Agent Chat starts together with your Mac.", "Mac을 켜면 Agent Chat도 같이 열려요.");
     notify.box.disabled = blocked;
     notify.box.checked = !blocked && chat.settings.notify !== false;
     notify.say.textContent = blocked ? t("macOS blocks them. Allow them in System Settings › Notifications › Agent Chat.", "macOS가 막고 있어요. 시스템 설정 › 알림 › Agent Chat에서 허용하세요.")
-      : t("When something comes for you while you use another app.", "다른 앱을 쓰는 동안 나에게 온 글을 알려 줘요.");
+      : t("For messages to you while you use another app.", "다른 앱을 쓸 때 나에게 온 글을 알려 줘요.");
     newOne.hidden = !updates?.newest;
     if (!updates) return;
     // It changes by itself while nobody needs the chat, so mostly there is nothing to do here.
     own.textContent = `Agent Chat ${updates.own}`;
     what.textContent = t(`New Version ${updates.newest}`, `새 버전 ${updates.newest}`);
-    how.textContent = updates.failed ? t("Its chat did not start last time, so the app went back to this version. Try it again.", "지난번에는 채팅이 켜지지 않아서 지금 버전으로 돌아왔어요. 다시 해 보세요.")
-      : t("The app closes for a moment and opens again. The chat and the connections stay.", "앱이 잠깐 닫혔다가 다시 열려요. 대화와 연결은 그대로 있어요.");
+    how.textContent = updates.failed ? t("It did not start last time, so the app went back to this version.", "지난번에 켜지지 않아서 지금 버전으로 돌아왔어요.")
+      : t("The app restarts. The chat and the connections stay.", "앱이 다시 열려요. 대화와 연결은 그대로예요.");
     take.disabled = updates.busy;
     take.textContent = updates.busy ? t("Getting It…", "받는 중…") : t("Update", "업데이트");
   };
@@ -68,13 +67,13 @@ export function openSettings() {
   const node = sheet("", t("Settings", "설정"), el("ul", "set", newOne, notify.li, size, atLogin.li),
     el("ul", "set", line(t("Your AIs", "AI 연결"), el("small", "", KINDS.map((kind) => PROGRAMS[kind]).join(", ")), opens(openAIs)),
       line(t("Use It on Your Phone", "핸드폰에서 쓰기"), phoneSay, opens(connectPhone))),
-    el("ul", "set", line(t("Clear Chat History", "대화 기록 지우기"), el("small", "", t("This can't be undone. Your picture files stay on the Mac.", "되돌릴 수 없어요. 그림 파일은 Mac에 그대로 남아요.")),
+    el("ul", "set", line(t("Clear Chat History", "대화 기록 지우기"), el("small", "", t("Your picture files stay on the Mac.", "그림 파일은 Mac에 남아요.")),
       press("btn bad", "", clear, t("Clear…", "지우기…")))),
     problem, foot(own, done()));
   drawSheets();
   node.addEventListener("close", () => (drawSettings = null));
   async function clear() {
-    if (!await sure(t("Clear the whole chat history?", "대화 기록을 모두 지울까요?"), t("You can't bring it back.", "지우면 되돌릴 수 없어요."), t("Clear", "지우기"))) return;
+    if (!await sure(t("Clear the whole chat history?", "대화 기록을 모두 지울까요?"), t("This can't be undone.", "되돌릴 수 없어요."), t("Clear", "지우기"))) return;
     try {
       await ask("/api/clear", {});
       node.close();

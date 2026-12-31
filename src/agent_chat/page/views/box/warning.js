@@ -15,8 +15,8 @@ function apart(a, b) {
 const CALLED = { pickle: /^(pickle|피클)/, muse: /^(muse|뮤즈)/, claude: /^(claude|클로드)/, codex: /^(codex|코덱스)/ };
 export function warning(text) {
   const most = 20000;
-  if (text.length > most) return t(`Too long: ${text.length.toLocaleString()} characters. One message takes ${most.toLocaleString()}, so split it.`,
-    `너무 길어요. 지금 ${text.length.toLocaleString()}자인데, 한 번에 ${most.toLocaleString()}자까지 돼요. 나눠서 보내세요.`);
+  if (text.length > most) return t(`Too long: ${text.length.toLocaleString()} characters. One message takes ${most.toLocaleString()}.`,
+    `너무 길어요. 지금 ${text.length.toLocaleString()}자예요. ${most.toLocaleString()}자까지 보낼 수 있어요.`);
   // Before the chat is there, no name is known.
   if (warned === text || !chat.loaded) return "";
   const said = text.replace(QUOTED, " "), nicks = Object.keys(chat.nicknames).map((nick) => nick.toLowerCase()), to = whom();
@@ -28,10 +28,10 @@ export function warning(text) {
   // What names only a Muse or a Pickle that is not connected would reach nobody.
   const isLost = isGuest(kind) && !to.length;
   if (!isLost) warned = text;
-  const again = isLost ? "" : t(` If you send it again as it is, it goes ${toWhom(to)}.`, ` 그대로 한 번 더 보내면 ${toWhom(to)} 가요.`);
+  const again = isLost ? "" : t(` Send it again, and it goes ${toWhom(to)}.`, ` 다시 보내면 ${toWhom(to)} 가요.`);
   if (isGuest(kind)) return t(`${program} is not connected. Connect it ${onPhone ? "on your Mac" : "in Settings"}, or take its name out.`, `${program}: 연결돼 있지 않아요. ${onPhone ? "Mac" : "설정"}에서 연결하거나, 이름을 빼고 보내세요.`) + again;
   if (kind) return t(`No ${program} is in the chat. Say “join the chat” there${onPhone ? " on your Mac" : ""}, or take the name out.`, `${program}: 채팅에 없어요. ${onPhone ? "Mac의 " : ""}거기서 “채팅 들어가”라고 하거나, 이름을 빼고 보내세요.`) + again;
   const [meant] = [...chat.agents.map((a) => a.name), ...nicks].filter((name) => apart(unknown[0], name) <= (name.length > 4 ? 2 : 1)).sort((a, b) => apart(unknown[0], a) - apart(unknown[0], b));
   return t(`Nobody here is named ${unknown.map((name) => "@" + name).join(", ")}.${meant ? ` Did you mean @${meant}?` : ""}`,
-    `${unknown.map((name) => "@" + name).join(", ")}: 이런 이름은 없어요.${meant ? ` 혹시 @${meant}인가요?` : ""}`) + again;
+    `${unknown.map((name) => "@" + name).join(", ")}: 없는 이름이에요.${meant ? ` 혹시 @${meant}인가요?` : ""}`) + again;
 }

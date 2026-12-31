@@ -138,7 +138,7 @@ def test_a_closed_codex_says_that_it_has_to_be_open(chat, store, monkeypatch):
     page.send("테스트 돌려 줘")
     page.shows(".own .meta", "닫혀 있어요. Codex에서 이 대화를 다시 열면 받아요")
     page.click("#help")
-    page.shows("dialog .codex small", "열어 두세요")
+    page.shows("dialog .codex small", "창을 닫으면 답하지 못해요")
     page.shows("dialog .claude small", "창은 닫아도 돼요")
 
 
@@ -180,7 +180,7 @@ def test_a_closed_session_is_sent_out_and_taken_off_the_list(chat, store, monkey
     store.db.execute("update agents set seen = ? where name = 'novel'", (ago(minutes=10),))
     page = chat.open()
     page.click(".row", "novel")
-    page.shows("#title .state", "창이 닫혀 있고, 일하던 폴더나 대화가 없어져서 열지 못해요")
+    page.shows("#title .state", "일하던 폴더나 대화가 없어져서 창을 열지 못해요")
     page.click("#title .btn", "내보내기")
     page.click("dialog[open] .btn", "내보내기")
     page.until("return [...document.querySelectorAll('#title .btn')].map((one) => one.innerText)", ["다시 부르기", "목록에서 지우기"])
@@ -218,7 +218,7 @@ def test_one_is_sent_out_of_the_chat_and_brought_back(chat, store):
     chat.ask("novel", "read")
     page.shows("#title .state", "작업 중")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "하던 일의 결과도 올라오지 않으니, 필요하면 다른 AI에게 부탁하세요")
+    page.shows("dialog[open]", "하던 일의 결과는 올라오지 않아요")
     page.click("dialog[open] .btn", "내보내기")
     page.shows("#title .state", "^방금 내보냈어요$")
     page.until(names, ["전체 대화", "web", "채팅에 없는 AI 1명", "novel"])
@@ -271,7 +271,7 @@ def test_a_pickle_that_is_out_says_so_where_its_connection_is(chat, store):
     page.click("dialog[open] .btn", "내보내기")
     page.shows("#title .state", "방금 내보냈어요")
     page.click("#help")
-    page.shows("dialog .pickle small", "채팅에서 내보냈어요. 다시 부르려면 목록 맨 아래에서 “채팅에 없는 AI”를 누르세요")
+    page.shows("dialog .pickle small", "채팅에서 내보냈어요. 목록 맨 아래 “채팅에 없는 AI”에서 다시 부를 수 있어요")
 
 
 def test_all_says_whom_it_does_not_call(chat, store, monkeypatch):
@@ -949,7 +949,7 @@ def test_a_new_version_can_be_had_in_the_settings(chat):
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: true, failed: false })")
     page.until("return [...document.querySelectorAll('dialog .btn.go')].map((one) => [one.innerText, one.disabled])[0]", ["받는 중…", True])
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: false, failed: true })")
-    page.shows("dialog", "지난번에는 채팅이 켜지지 않아서 지금 버전으로 돌아왔어요")
+    page.shows("dialog", "지난번에 켜지지 않아서 지금 버전으로 돌아왔어요")
 
 
 def test_the_app_changes_its_version_only_while_nobody_would_notice(chat, store):
@@ -1055,7 +1055,7 @@ def test_a_pickle_of_version_02_can_be_connected_anew(chat, store):
     assert page.js("return posted") == []
     page.click("dialog button", "새로 연결하기")
     page.click("dialog.sure .btn", "새로 연결")
-    page.shows("dialog[open]", "복사해서 Pickle 앱에서 Pickle에게 보내세요")
+    page.shows("dialog[open]", "복사해서 Pickle 앱에서 보내세요")
     assert page.js("return posted.map((one) => one.connect)") == [True]
     page.shows("dialog[open]", "초대장 복사")
 
