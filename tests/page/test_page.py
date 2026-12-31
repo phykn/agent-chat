@@ -168,7 +168,7 @@ def test_what_works_with_its_window_closed_can_be_stopped(chat, store, monkeypat
     page.until(is_cut, False)
     page.ask(size=[1200, 600])
     page.click("#title .btn", "멈추기")
-    page.shows("dialog[open]", "novel: 멈출까요\\?.*지금 하던 일은 그만둬요")
+    page.shows("dialog[open]", "novel: 멈출까요\\?.*지금 하던 일을 그만둬요")
     page.click("dialog[open] .btn", "멈추기")
     page.until(buttons, ["내보내기"])
     assert halted == ["novel"]
@@ -208,7 +208,7 @@ def test_one_is_sent_out_of_the_chat_and_brought_back(chat, store):
     page = chat.open()
     page.click(".row", "novel")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요\\?.*보거나 쓰지 못해요.*여기서 다시 부를 수 있어요\\.\n")
+    page.shows("dialog[open]", "novel: 채팅에서 내보낼까요\\?.*보거나 쓰지 못해요.*나눈 글은 남고, 다시 부를 수 있어요\\.\n")
     page.click("dialog[open] .btn", "취소")
     page.count("dialog[open]", 0)
     assert [a["name"] for a in store.list_agents()] == ["web", "novel"]
@@ -267,7 +267,7 @@ def test_a_pickle_that_is_out_says_so_where_its_connection_is(chat, store):
     page = chat.open()
     page.click(".row", "pickle")
     page.click("#title .btn", "내보내기")
-    page.shows("dialog[open]", "나눈 글과 연결은 그대로 남고, 여기서 다시 부를 수 있어요\\.\n")
+    page.shows("dialog[open]", "나눈 글과 연결은 남고, 다시 부를 수 있어요\\.\n")
     page.click("dialog[open] .btn", "내보내기")
     page.shows("#title .state", "방금 내보냈어요")
     page.click("#help")
@@ -943,7 +943,7 @@ def test_a_new_version_can_be_had_in_the_settings(chat):
     assert page.js(names) == usual
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: false, failed: false })")
     page.until(names, ["새 버전 0.3.1", *usual])
-    page.shows("dialog", "새 버전 0.3.1\\s+앱이 잠깐 닫혔다가 다시 열려요")
+    page.shows("dialog", "새 버전 0.3.1\\s+앱이 다시 열려요. 대화와 연결은 그대로예요")
     page.click("dialog .btn", "업데이트")
     chat.until(lambda: page.told("update") is True)
     page.js("agentChat.setUpdates({ own: '0.3.0', newest: '0.3.1', busy: true, failed: false })")
@@ -1037,7 +1037,7 @@ def test_the_phone_is_connected_in_three_steps(chat):
     page.until("return document.querySelector('.qr svg')?.getAttribute('viewBox')", "0 0 2 2")
     # If the Mac heard nothing of that, it says what helps.
     page.js("Object.assign(link, { came: true })")
-    page.shows("dialog[open]", "앱을 열면 다시 이어져요. 핸드폰에서 끊었거나 앱을 새로 깔았으면 ‘새\\s코드’를 누르세요")
+    page.shows("dialog[open]", "앱을 열면 이어져요. 핸드폰에서 끊었거나 앱을 새로 깔았으면 ‘새\\s코드’를 누르세요")
 
 
 def test_a_pickle_of_version_02_can_be_connected_anew(chat, store):
