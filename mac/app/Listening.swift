@@ -15,7 +15,7 @@ final class Ear: @unchecked Sendable {
 
     /// loud: how loud each moment is, from 0 to 1. It is called on the thread of the microphone.
     func listen(at input: AVAudioInputNode, loud: @escaping @Sendable (Double) -> Void) {
-        input.installTap(onBus: 0, bufferSize: 4800, format: nil) { sound, _ in
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { sound, _ in
             self.lock.withLock { self.request?.append(sound) }
             loud(Self.loudness(of: sound))
         }
@@ -56,6 +56,7 @@ final class Listening {
     private var changes = 0
     private var isEnding = false
     private var isOver = false
+    private var isQuiet = true
     private var watch: NSObjectProtocol?
 
     init(id: Int, language: String, loud: @escaping @Sendable (Double) -> Void, tell: @escaping (Int, String, String) -> Void) {
@@ -82,6 +83,7 @@ final class Listening {
         let input = engine.inputNode
         // Without a microphone that works, listening there would end the app.
         guard input.outputFormat(forBus: 0).sampleRate > 0, input.outputFormat(forBus: 0).channelCount > 0 else { return end("none") }
+        isQuiet = false
         begin()
         ear.listen(at: input, loud: loud)
         do { try engine.start() } catch { return end("failed") }
@@ -141,7 +143,8 @@ final class Listening {
         }
         guard isDone else { return }
         keep()
-        if isEnding { end("") } else { begin() }
+        // In the last moment after the button it still hears.
+        if isEnding, isQuiet { end("") } else { begin() }
     }
 
     /// Some versions of macOS begin the new text without a word about it. After a pause it has fewer words then, and begins with
@@ -156,19 +159,23 @@ final class Listening {
         now = ""
     }
 
-    /// The owner has said all. The last words come a moment later.
+    /// The owner has said all. Who presses the button is often still at the last syllable, so this hears on for a moment. The last
+    /// words come after that.
     func stop() {
         guard !isOver, !isEnding else { return }
         isEnding = true
         guard engine.isRunning || task != nil else { return end("") }
-        silence()
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .milliseconds(500))
+            silence()
+            try? await Task.sleep(for: .seconds(3))
             end("")
         }
     }
 
     private func silence() {
+        if isQuiet { return }
+        isQuiet = true
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         ear.turn(to: nil)
@@ -178,7 +185,7 @@ final class Listening {
         guard !isOver else { return }
         isOver = true
         if let watch { NotificationCenter.default.removeObserver(watch) }
-        if task != nil, !isEnding { silence() }
+        silence()
         task?.cancel()
         task = nil
         tell(id, text, how)
