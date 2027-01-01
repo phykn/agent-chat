@@ -26,6 +26,7 @@ class Listening(private val window: Activity, private val loud: (Int, Float) -> 
     private var said = "" // what does not change any more
     private var now = "" // and what still does
     private var empty = 0 // how often in a row nothing was heard
+    private var isOpen = false // Android hears, or still writes down what it has heard
     private var isEnding = false
     private var loudAt = 0L
 
@@ -51,14 +52,21 @@ class Listening(private val window: Activity, private val loud: (Int, Float) -> 
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
 
-    private fun listen() { recognizer?.startListening(request()) }
+    private fun listen() {
+        isOpen = true
+        recognizer?.startListening(request())
+    }
 
-    /** The owner has said all. The last words come a moment later. */
+    /** The owner has said all. Who presses the button is often still at the last syllable, so this hears on for a moment. The last words
+     * come after that. */
     fun stop() {
         val mine = recognizer ?: return
         if (isEnding) return
         isEnding = true
-        mine.stopListening()
+        if (!isOpen) return end()
+        main.postDelayed({
+            if (recognizer === mine) mine.stopListening()
+        }, LAST_SYLLABLE)
         main.postDelayed({ if (recognizer === mine) end() }, LAST_WORDS)
     }
 
@@ -71,6 +79,7 @@ class Listening(private val window: Activity, private val loud: (Int, Float) -> 
 
     /** A part is over: what was heard stays, and the next one begins. */
     private fun next(heard: String) {
+        isOpen = false
         now = heard
         said = text
         now = ""
@@ -116,7 +125,7 @@ class Listening(private val window: Activity, private val loud: (Int, Float) -> 
         /** Android tells it in a decibel of its own: about -2 is silence, and 10 is loud. */
         override fun onRmsChanged(decibels: Float) {
             val at = SystemClock.uptimeMillis()
-            if (recognizer !== from || isEnding || at - loudAt < BETWEEN) return
+            if (recognizer !== from || at - loudAt < BETWEEN) return
             loudAt = at
             loud(id, ((decibels + 2) / 12).coerceIn(0f, 1f))
         }
@@ -129,7 +138,8 @@ class Listening(private val window: Activity, private val loud: (Int, Float) -> 
     private companion object {
         const val MOST_EMPTY = 2
         const val A_BREATH = 50L
-        const val BETWEEN = 80L
-        const val LAST_WORDS = 2_000L
+        const val BETWEEN = 25L
+        const val LAST_SYLLABLE = 500L
+        const val LAST_WORDS = 3_500L
     }
 }

@@ -3,7 +3,7 @@ import { $, ago, calm, el, icon, memory, noteText, onPhone, press, t, tell } fro
 import { agent, chat, isOpen, on, post, putAway } from "../../shared/chat.js";
 import { about, lineTo } from "./asking.js";
 import { closeList, keyInNames, typed } from "./names.js";
-import { check, hush, isListening } from "./voice.js";
+import { check, hush, isListening, isSending, sendsLater } from "./voice.js";
 import { warning } from "./warning.js";
 import { answered, namesIn, whom } from "./whom.js";
 import { isShut } from "../list.js";
@@ -116,7 +116,7 @@ export function drawBox() {
   if (time && time.textContent !== ago(card.at)) time.textContent = ago(card.at);
   aimAt(re?.id);
   form.classList.toggle("asked", Boolean(asked));
-  form.classList.toggle("sending", isOnItsWay);
+  form.classList.toggle("sending", isOnItsWay || isSending());
   $("let-go").hidden = !re;
   const goes = $("aim"), room = names + form.clientWidth;
   if (goes.dataset.room !== room) {
@@ -240,10 +240,10 @@ const cited = (texts) => (texts.length ? ": " + texts.map((text) => `“${text.l
 const later = (...texts) => t("Not sent yet", "아직 못 보냈어요") + cited(texts) + (onPhone ? t("It will be sent once you're connected again.", "다시 연결되면 알아서 보낼게요.")
   : t("It will be sent once the app responds.", "앱이 다시 응답하면 알아서 보낼게요."));
 const refused = (why, ...texts) => t("Not sent", "못 보냈어요") + cited(texts) + why;
-function send() {
+export function send() {
+  if (sendsLater()) return;
   const text = box.value.trim(), d = now();
   if (!text || $("send").disabled || flying) return;
-  hush();
   const problem = warning(text);
   if (problem) return tellOwner(problem);
   const asker = unknownAim();

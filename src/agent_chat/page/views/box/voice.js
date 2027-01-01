@@ -1,16 +1,18 @@
 // The microphone: what the owner says is written into the box while they speak. The app around the page listens and turns it into
 // text by itself, without the internet. Nothing is sent by itself.
-import { $, canListen, icon, KO, named, onPhone, t, tell } from "../../shared/base.js";
+import { $, canListen, el, icon, KO, named, onPhone, t, tell } from "../../shared/base.js";
 import { chat } from "../../shared/chat.js";
-import { drawBox, now, tellOwner, write } from "./box.js";
+import { drawBox, now, send, tellOwner, write } from "./box.js";
 
 const box = $("text"), button = $("speak"), unsay = $("unsay"), wave = $("wave");
 const LONGEST = 30000; // so long the microphone stays on while nobody speaks
+const LAST = 6000; // the last words come sooner, unless the app is stuck
 let count = 0;
 // What is being heard: its number, the view, what stood in the box (had) and on both sides of the cursor, what stands there by now
-// (last), and isOn: the app listens.
+// (last), isOn: the app listens, isEnding: only the last words are still to come, and sends: then it goes out.
 let heard = null;
 export const isListening = () => Boolean(heard?.isOn);
+export const isSending = () => Boolean(heard?.sends);
 
 const WHY = {
   denied: onPhone ? t("Agent Chat doesn't have permission to use the microphone. Allow it in the phone's settings, under Apps › Agent Chat › Permissions.", "마이크 권한이 없어요. 핸드폰 설정의 앱 › Agent Chat › 권한에서 허용해 주세요.")
@@ -23,34 +25,76 @@ const WHY = {
   failed: t("Didn't catch that. Try again.", "잘 못 들었어요. 다시 눌러 주세요."),
 };
 
-/* How loud the owner speaks: a bar for each moment, the latest at the right. Drawn only when the app tells of one. */
-const BAR = 3, STEP = 6; // how wide a bar is, and how far it is to the next one
-let bars = [];
-function drawWave() {
+/* How loud the owner speaks: bars that go to the left, the latest at the right. The app tells it unevenly, some ten to forty times a
+   second, so the picture goes by its own clock, and only while the microphone is on. */
+const BAR = 3, STEP = 6, EACH = 50; // how wide a bar is, how far it is to the next one, and how many milliseconds it stands for
+let bars = [], level = 0, told = 0, toldAt = 0, begun = 0, last = 0, running = 0, color = "";
+function drawWave(time) {
+  running = heard ? requestAnimationFrame(drawWave) : 0;
   const { clientWidth: wide, clientHeight: high } = wave, sharp = devicePixelRatio, pen = wave.getContext("2d");
-  if (!wide) return;
-  wave.width = Math.round(wide * sharp);
-  wave.height = Math.round(high * sharp);
-  pen.scale(sharp, sharp);
-  pen.fillStyle = getComputedStyle(wave).color;
-  const most = Math.floor((wide + STEP - BAR) / STEP);
-  bars = bars.slice(-most);
+  if (!running || !wide) return;
+  begun ||= time;
+  // It rises at once and falls more slowly, as the ear hears it. Nothing told for a while is silence.
+  const aim = time - toldAt > 250 ? 0 : told, by = Math.min(100, time - (last || time));
+  last = time;
+  level += (aim - level) * (1 - Math.exp(-by / (aim > level ? 25 : 90)));
+  const at = (time - begun) / EACH, count = Math.floor(at) + 1;
+  while (bars.length < count) bars.push(0);
+  bars[count - 1] = Math.max(bars[count - 1], level);
+  const size = [Math.round(wide * sharp), Math.round(high * sharp)];
+  if (wave.width !== size[0] || wave.height !== size[1]) [wave.width, wave.height] = size;
+  color ||= getComputedStyle(wave).color;
+  pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+  pen.clearRect(0, 0, wide, high);
+  pen.fillStyle = color;
   pen.beginPath();
-  for (let i = 0; i < most; i++) {
-    const tall = BAR + (bars.at(-1 - i) || 0) * (high - 4 - BAR);
-    pen.roundRect(wide - BAR - i * STEP, (high - tall) / 2, BAR, tall, BAR / 2);
+  for (let i = 0, x = wide - (at % 1) * STEP; x > -BAR; i++, x -= STEP) {
+    const tall = BAR + (bars[count - 1 - i] || 0) * (high - 4 - BAR);
+    pen.roundRect(x, (high - tall) / 2, BAR, tall, BAR / 2);
   }
   pen.fill();
 }
-new ResizeObserver(drawWave).observe(wave);
-// What the app calls some ten times a second. level: from 0, silence, to 1.
-export function loud(id, level) {
-  if (heard?.id !== id || !heard.isOn || heard.isEnding) return;
-  bars.push(Math.min(1, Math.max(0, level)));
-  drawWave();
+function startWave() {
+  bars = [];
+  level = told = begun = last = 0;
+  color = "";
+  running ||= requestAnimationFrame(drawWave);
+}
+// What the app calls. level: from 0, silence, to 1.
+export function loud(id, now) {
+  if (heard?.id !== id || !heard.isOn) return;
+  told = Math.min(1, Math.max(0, now));
+  toldAt = performance.now();
 }
 
+/* What is heard, in gray over the box. New letters come one after the other, but all within a moment. */
+const over = $("unsure");
+let shown = "";
+function place() {
+  if (over.hidden) return;
+  const look = getComputedStyle(box);
+  for (const what of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "wordBreak", "overflowWrap", "lineBreak", "textAlign", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight"]) over.style[what] = look[what];
+  Object.assign(over.style, { left: box.offsetLeft + "px", top: box.offsetTop + "px", width: box.clientWidth + "px", height: box.clientHeight + "px" });
+  over.scrollTop = box.scrollTop;
+}
+function showUnsure(front, text, rest) {
+  over.hidden = !text;
+  $("form").classList.toggle("unsure", Boolean(text));
+  if (!text) return void (shown = "");
+  const old = text.slice(0, shown.length), more = [...text.slice(shown.length)];
+  if (text !== shown) over.replaceChildren(front, el("span", "doubt", old, ...more.map((letter, i) => {
+    const node = el("span", "letter", letter);
+    node.style.animationDelay = Math.min(25, 200 / more.length) * i + "ms";
+    return node;
+  })), rest + "\u200b"); // so that an empty last line has its height as in the box
+  shown = text;
+  place();
+}
+new ResizeObserver(place).observe(box);
+box.addEventListener("scroll", place);
+
 function draw() {
+  if (!heard) showUnsure("", "", "");
   unsay.hidden = wave.hidden = !heard;
   $("form").classList.toggle("hearing", Boolean(heard));
   const isOn = Boolean(heard) && !heard.isEnding;
@@ -62,11 +106,11 @@ function draw() {
 }
 function begin() {
   tellOwner(null);
-  bars = [];
   const from = box.selectionStart, to = box.selectionEnd;
-  heard = { id: ++count, view: chat.view, had: box.value, last: box.value, before: box.value.slice(0, from), after: box.value.slice(to), from };
+  heard = { id: ++count, view: chat.view, had: box.value, last: box.value, text: "", before: box.value.slice(0, from), after: box.value.slice(to), from };
   tell({ listen: { id: heard.id, language: KO ? "ko-KR" : navigator.language } });
   draw();
+  startWave();
 }
 function wait() {
   clearTimeout(heard.timer);
@@ -77,14 +121,25 @@ export function stopVoice() {
   if (!heard || heard.isEnding) return false;
   heard.isEnding = true;
   clearTimeout(heard.timer);
+  const { id } = heard;
+  heard.timer = setTimeout(() => heard?.id === id && hears(id, heard.text, ""), LAST);
   tell({ listen: false });
   draw();
+  return true;
+}
+// The owner sends while they speak: the last words go along, so it waits for them. Returns whether it does.
+export function sendsLater() {
+  if (!heard) return false;
+  stopVoice();
+  heard.sends = true;
+  drawBox();
   return true;
 }
 // The owner goes on without it: nothing more is written into the box.
 export function hush() {
   if (!heard) return;
   stopVoice();
+  clearTimeout(heard.timer);
   heard = null;
   draw();
 }
@@ -104,7 +159,8 @@ export function check() {
 export function hears(id, text, how) {
   check();
   if (heard?.id !== id) return;
-  const { before, after, had, from } = heard;
+  const { before, after, had, from, sends } = heard;
+  heard.text = text;
   if (how === "on") {
     heard.isOn = true;
     if (!heard.isEnding) wait();
@@ -115,6 +171,7 @@ export function hears(id, text, how) {
     heard.last = next;
     write(next, text ? front.length : from);
   }
+  showUnsure(front.slice(0, front.length - text.length), text, text ? whole.slice(front.length) : "");
   if (how !== "on") {
     clearTimeout(heard.timer);
     heard = null;
@@ -122,6 +179,7 @@ export function hears(id, text, how) {
   }
   draw();
   drawBox();
+  if (sends && !how) send();
 }
 
 button.hidden = !canListen;
